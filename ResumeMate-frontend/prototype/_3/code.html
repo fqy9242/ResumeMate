@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>智能简历系统 - 个人信息</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "inverse-on-surface": "#eff1f3",
+                        "on-tertiary-fixed-variant": "#832600",
+                        "on-tertiary-container": "#fff6f4",
+                        "surface-bright": "#f7f9fb",
+                        "surface": "#f7f9fb",
+                        "surface-dim": "#d8dadc",
+                        "inverse-surface": "#2d3133",
+                        "surface-container": "#eceef0",
+                        "outline-variant": "#c2c6d8",
+                        "primary-fixed-dim": "#b3c5ff",
+                        "on-secondary-fixed": "#001f28",
+                        "primary-fixed": "#dae1ff",
+                        "on-tertiary": "#ffffff",
+                        "tertiary-fixed": "#ffdbd0",
+                        "on-secondary-container": "#005266",
+                        "on-primary-fixed": "#001849",
+                        "on-surface-variant": "#424656",
+                        "secondary-fixed": "#b7eaff",
+                        "error": "#ba1a1a",
+                        "surface-tint": "#0054d6",
+                        "surface-container-high": "#e6e8ea",
+                        "surface-container-lowest": "#ffffff",
+                        "tertiary-container": "#cc4204",
+                        "background": "#f7f9fb",
+                        "on-surface": "#191c1e",
+                        "surface-variant": "#e0e3e5",
+                        "outline": "#727687",
+                        "on-error": "#ffffff",
+                        "on-error-container": "#93000a",
+                        "on-primary-container": "#f8f7ff",
+                        "tertiary": "#a33200",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "on-secondary": "#ffffff",
+                        "secondary-fixed-dim": "#4cd6ff",
+                        "error-container": "#ffdad6",
+                        "primary-container": "#0066ff",
+                        "inverse-primary": "#b3c5ff",
+                        "on-secondary-fixed-variant": "#004e60",
+                        "secondary": "#00677f",
+                        "primary": "#0050cb",
+                        "on-primary": "#ffffff",
+                        "surface-container-highest": "#e0e3e5",
+                        "secondary-container": "#00ccf9",
+                        "on-background": "#191c1e",
+                        "on-primary-fixed-variant": "#003fa4",
+                        "on-tertiary-fixed": "#390c00",
+                        "surface-container-low": "#f2f4f6"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "margin-desktop": "40px",
+                        "stack-sm": "8px",
+                        "margin-mobile": "16px",
+                        "container-max": "1280px",
+                        "stack-md": "16px",
+                        "unit": "4px",
+                        "gutter": "24px",
+                        "stack-lg": "32px"
+                    },
+                    "fontFamily": {
+                        "display-lg": ["Inter", "PingFang SC", "sans-serif"],
+                        "label-sm": ["Inter", "PingFang SC", "sans-serif"],
+                        "headline-md": ["Inter", "PingFang SC", "sans-serif"],
+                        "body-md": ["Inter", "PingFang SC", "sans-serif"],
+                        "headline-lg-mobile": ["Inter", "PingFang SC", "sans-serif"],
+                        "body-lg": ["Inter", "PingFang SC", "sans-serif"],
+                        "headline-lg": ["Inter", "PingFang SC", "sans-serif"]
+                    },
+                    "fontSize": {
+                        "display-lg": ["48px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "label-sm": ["14px", { "lineHeight": "1.4", "letterSpacing": "0.01em", "fontWeight": "500" }],
+                        "headline-md": ["24px", { "lineHeight": "1.4", "fontWeight": "600" }],
+                        "body-md": ["16px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "1.3", "fontWeight": "600" }],
+                        "body-lg": ["18px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                        "headline-lg": ["32px", { "lineHeight": "1.3", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body-md min-h-screen flex antialiased">
+<nav class="hidden md:flex fixed left-0 top-0 h-full w-72 flex-col p-4 z-50 bg-surface/70 backdrop-blur-xl border-r border-outline-variant shadow-sm">
+<div class="mb-8 px-4 mt-2">
+<h1 class="text-headline-md font-headline-md font-bold text-primary">智能简历系统</h1>
+<p class="text-label-sm font-label-sm text-on-surface-variant mt-1">AI-Powered Career Tool</p>
+</div>
+<div class="flex-1 overflow-y-auto py-2 space-y-2 pr-2">
+<a class="flex items-center gap-3 px-4 py-3 bg-primary-container text-on-primary-container rounded-xl font-semibold scale-95 duration-150 ease-in-out" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">person</span>
+<span class="text-label-sm font-label-sm">个人信息</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl transition-colors hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">developer_board</span>
+<span class="text-label-sm font-label-sm">项目经验</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl transition-colors hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">psychology</span>
+<span class="text-label-sm font-label-sm">技能特长</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl transition-colors hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">content_paste_search</span>
+<span class="text-label-sm font-label-sm">JD分析</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl transition-colors hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">auto_awesome</span>
+<span class="text-label-sm font-label-sm">简历生成</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl transition-colors hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">analytics</span>
+<span class="text-label-sm font-label-sm">匹配分析</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl transition-colors hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">published_with_changes</span>
+<span class="text-label-sm font-label-sm">优化建议</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl transition-colors hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">history</span>
+<span class="text-label-sm font-label-sm">历史记录</span>
+</a>
+</div>
+<div class="mt-auto pt-4 border-t border-outline-variant/30">
+<button class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-primary to-surface-tint text-on-primary py-3 rounded-xl font-label-sm text-label-sm shadow-sm hover:shadow-md transition-all">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">add</span>
+                新建简历
+            </button>
+</div>
+</nav>
+<header class="hidden md:flex fixed top-0 right-0 left-72 h-16 justify-between items-center px-8 z-40 bg-surface/70 backdrop-blur-md border-b border-outline-variant/30">
+<div class="text-headline-md font-headline-md font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary-container">
+            智能简历生成与岗位匹配分析系统
+        </div>
+<div class="flex items-center gap-4">
+<button class="text-on-surface-variant hover:text-primary transition-all p-2 rounded-full hover:bg-surface-container-highest">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-all p-2 rounded-full hover:bg-surface-container-highest">
+<span class="material-symbols-outlined">settings</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-all p-2 rounded-full hover:bg-surface-container-highest">
+<span class="material-symbols-outlined">help</span>
+</button>
+<div class="w-8 h-8 rounded-full bg-primary-container text-primary flex items-center justify-center border border-primary/20 ml-2 overflow-hidden cursor-pointer">
+<img alt="User Profile" class="w-full h-full object-cover" data-alt="A professional headshot of a young individual with a neutral expression, well-lit with soft studio lighting, set against a clean white background, suitable for a corporate or professional networking profile avatar." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB74ZDmMXspQnCjnLq8ptHeugSzPMrCmk7IsvqClzce4Xed7RNGqSRnXRrQFWRRhXDQLs3d5askCMQquyhTRxEXgUj9nMJejigShI0N4rVjkF-d8B8vnRRuXBhy6-JScJd1f1qax8lzuax1pbQMAnq8SQRtxsCjVJ7h84gwyFqVsqmc6Szy7HvpjRzKN9pHT9mJdmB9iHsP5wu61gbNRfV14e2Bue_uoa3GG_ZURtRkvSCabg_tD3UUp5ScNfOpdjy17ynnj8uTdp8L"/>
+</div>
+</div>
+</header>
+<main class="flex-1 w-full md:pl-72 md:pt-16">
+<div class="max-w-[1280px] mx-auto px-margin-mobile md:px-margin-desktop py-stack-lg">
+<div class="mb-stack-lg">
+<h2 class="text-headline-lg font-headline-lg text-on-surface mb-2">基础档案</h2>
+<p class="text-body-md font-body-md text-on-surface-variant">完善您的个人信息，AI 将为您量身定制简历内容。</p>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-12 gap-gutter items-start">
+<div class="md:col-span-8 bg-surface-container-lowest rounded-xl shadow-[0_4px_20px_rgba(15,23,42,0.05)] border border-outline-variant/30 p-6 md:p-8">
+<form class="space-y-stack-md">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-stack-md">
+<div class="space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">姓名 <span class="text-error">*</span></label>
+<input class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none" placeholder="请输入您的真实姓名" type="text"/>
+</div>
+<div class="space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">性别</label>
+<select class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none appearance-none">
+<option disabled="" selected="" value="">请选择性别</option>
+<option value="male">男</option>
+<option value="female">女</option>
+</select>
+</div>
+<div class="space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">出生日期</label>
+<input class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none" type="date"/>
+</div>
+<div class="space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">手机号码 <span class="text-error">*</span></label>
+<input class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none" placeholder="请输入11位手机号" type="tel"/>
+</div>
+<div class="space-y-1 md:col-span-2">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">电子邮箱 <span class="text-error">*</span></label>
+<input class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none" placeholder="example@email.com" type="email"/>
+</div>
+<div class="space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">最高学历 <span class="text-error">*</span></label>
+<select class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none appearance-none">
+<option disabled="" selected="" value="">请选择学历</option>
+<option value="bachelor">本科</option>
+<option value="master">硕士</option>
+<option value="phd">博士</option>
+<option value="other">其他</option>
+</select>
+</div>
+<div class="space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">毕业院校 <span class="text-error">*</span></label>
+<input class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none" placeholder="请输入学校全称" type="text"/>
+</div>
+<div class="space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">所学专业 <span class="text-error">*</span></label>
+<input class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none" placeholder="请输入专业名称" type="text"/>
+</div>
+<div class="space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">求职意向</label>
+<input class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none" placeholder="例如：前端开发工程师、产品经理" type="text"/>
+</div>
+<div class="space-y-1 md:col-span-2">
+<div class="flex justify-between items-center mb-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant pl-1">自我介绍</label>
+<span class="text-label-sm font-label-sm text-primary flex items-center gap-1 cursor-pointer hover:text-surface-tint">
+<span class="material-symbols-outlined text-[16px]">draw</span> AI 帮我写
+                                    </span>
+</div>
+<textarea class="w-full bg-surface border border-outline-variant rounded-lg px-4 py-3 text-body-md font-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all outline-none resize-none" placeholder="简述您的核心优势、工作态度及职业规划..." rows="5"></textarea>
+</div>
+</div>
+<div class="pt-stack-md flex justify-end gap-4 border-t border-outline-variant/30 mt-6">
+<button class="px-6 py-2.5 rounded-lg border border-outline text-on-surface font-label-sm text-label-sm hover:bg-surface-container-low transition-colors" type="button">取消</button>
+<button class="px-6 py-2.5 rounded-lg bg-gradient-to-r from-primary to-surface-tint text-on-primary font-label-sm text-label-sm shadow-sm hover:shadow-md transition-all" type="button">保存并继续</button>
+</div>
+</form>
+</div>
+<div class="md:col-span-4 space-y-stack-md">
+<div class="glass-panel rounded-xl p-6 relative overflow-hidden">
+<div class="absolute -right-10 -top-10 w-32 h-32 bg-secondary-container/30 rounded-full blur-3xl pointer-events-none"></div>
+<div class="absolute -left-10 -bottom-10 w-32 h-32 bg-primary-container/20 rounded-full blur-3xl pointer-events-none"></div>
+<div class="flex items-center gap-3 mb-4 relative z-10">
+<div class="w-10 h-10 rounded-full bg-gradient-to-br from-secondary-container to-primary flex items-center justify-center text-on-primary shadow-sm">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<h3 class="text-headline-md font-headline-md text-on-surface">AI 洞察与建议</h3>
+</div>
+<div class="space-y-4 relative z-10">
+<div class="bg-surface-container-lowest/80 border border-secondary-fixed-dim/30 rounded-lg p-4">
+<p class="text-label-sm font-label-sm text-secondary mb-2 flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">tips_and_updates</span> 填写策略
+                                </p>
+<p class="text-body-md font-body-md text-on-surface-variant leading-relaxed">
+                                    在“自我介绍”部分，建议您重点<strong class="text-primary font-semibold">突出您的专业优势</strong>。结合您填写的求职意向，系统检测到量化数据能显著提升简历吸引力。
+                                </p>
+</div>
+<div class="bg-surface-container-lowest/80 border border-secondary-fixed-dim/30 rounded-lg p-4">
+<p class="text-label-sm font-label-sm text-secondary mb-2 flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">format_ink_highlighter</span> 话术参考
+                                </p>
+<ul class="text-body-md font-body-md text-on-surface-variant space-y-2 list-disc list-inside">
+<li>"具备扎实的[专业]理论基础..."</li>
+<li>"曾主导完成[项目]，效率提升..."</li>
+<li>"对[行业趋势]有深入研究..."</li>
+</ul>
+</div>
+</div>
+<div class="mt-6 relative z-10">
+<button class="w-full flex items-center justify-center gap-2 py-3 rounded-lg bg-secondary-fixed/50 border border-secondary-fixed-dim text-on-secondary-container font-label-sm text-label-sm hover:bg-secondary-fixed transition-colors">
+<span class="material-symbols-outlined">auto_fix</span>
+                                AI 一键诊断当前填写内容
+                            </button>
+</div>
+</div>
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-6 shadow-sm">
+<div class="flex items-center justify-between mb-4">
+<h4 class="text-label-sm font-label-sm text-on-surface font-semibold">资料完整度</h4>
+<span class="text-primary font-bold text-label-sm">45%</span>
+</div>
+<div class="w-full h-2 bg-surface-variant rounded-full overflow-hidden">
+<div class="h-full bg-gradient-to-r from-primary to-secondary-container w-[45%] rounded-full"></div>
+</div>
+<p class="text-[12px] text-on-surface-variant mt-3 text-center">完善基础信息可提升简历匹配精度</p>
+</div>
+</div>
+</div>
+</div>
+</main>
+<div class="md:hidden fixed bottom-0 left-0 w-full bg-surface-container-lowest border-t border-outline-variant/30 flex justify-around items-center py-2 px-4 z-50 pb-safe">
+<a class="flex flex-col items-center gap-1 text-primary" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">person</span>
+<span class="text-[10px] font-label-sm">信息</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant" href="#">
+<span class="material-symbols-outlined">developer_board</span>
+<span class="text-[10px] font-label-sm">项目</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant" href="#">
+<span class="material-symbols-outlined">auto_awesome</span>
+<span class="text-[10px] font-label-sm">生成</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant" href="#">
+<span class="material-symbols-outlined">analytics</span>
+<span class="text-[10px] font-label-sm">匹配</span>
+</a>
+</div>
+</body></html>

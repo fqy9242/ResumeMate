@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>简历优化建议 - 智能简历生成与岗位匹配分析系统</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "inverse-on-surface": "#eff1f3",
+                        "on-tertiary-fixed-variant": "#832600",
+                        "on-tertiary-container": "#fff6f4",
+                        "surface-bright": "#f7f9fb",
+                        "surface": "#f7f9fb",
+                        "surface-dim": "#d8dadc",
+                        "inverse-surface": "#2d3133",
+                        "surface-container": "#eceef0",
+                        "outline-variant": "#c2c6d8",
+                        "primary-fixed-dim": "#b3c5ff",
+                        "on-secondary-fixed": "#001f28",
+                        "primary-fixed": "#dae1ff",
+                        "on-tertiary": "#ffffff",
+                        "tertiary-fixed": "#ffdbd0",
+                        "on-secondary-container": "#005266",
+                        "on-primary-fixed": "#001849",
+                        "on-surface-variant": "#424656",
+                        "secondary-fixed": "#b7eaff",
+                        "error": "#ba1a1a",
+                        "surface-tint": "#0054d6",
+                        "surface-container-high": "#e6e8ea",
+                        "surface-container-lowest": "#ffffff",
+                        "tertiary-container": "#cc4204",
+                        "background": "#f7f9fb",
+                        "on-surface": "#191c1e",
+                        "surface-variant": "#e0e3e5",
+                        "outline": "#727687",
+                        "on-error": "#ffffff",
+                        "on-error-container": "#93000a",
+                        "on-primary-container": "#f8f7ff",
+                        "tertiary": "#a33200",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "on-secondary": "#ffffff",
+                        "secondary-fixed-dim": "#4cd6ff",
+                        "error-container": "#ffdad6",
+                        "primary-container": "#0066ff",
+                        "inverse-primary": "#b3c5ff",
+                        "on-secondary-fixed-variant": "#004e60",
+                        "secondary": "#00677f",
+                        "primary": "#0050cb",
+                        "on-primary": "#ffffff",
+                        "surface-container-highest": "#e0e3e5",
+                        "secondary-container": "#00ccf9",
+                        "on-background": "#191c1e",
+                        "on-primary-fixed-variant": "#003fa4",
+                        "on-tertiary-fixed": "#390c00",
+                        "surface-container-low": "#f2f4f6"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "margin-desktop": "40px",
+                        "stack-sm": "8px",
+                        "margin-mobile": "16px",
+                        "container-max": "1280px",
+                        "stack-md": "16px",
+                        "unit": "4px",
+                        "gutter": "24px",
+                        "stack-lg": "32px"
+                    },
+                    "fontFamily": {
+                        "display-lg": ["Inter", "sans-serif"],
+                        "label-sm": ["Inter", "sans-serif"],
+                        "headline-md": ["Inter", "sans-serif"],
+                        "body-md": ["Inter", "sans-serif"],
+                        "headline-lg-mobile": ["Inter", "sans-serif"],
+                        "body-lg": ["Inter", "sans-serif"],
+                        "headline-lg": ["Inter", "sans-serif"]
+                    },
+                    "fontSize": {
+                        "display-lg": ["48px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "label-sm": ["14px", { "lineHeight": "1.4", "letterSpacing": "0.01em", "fontWeight": "500" }],
+                        "headline-md": ["24px", { "lineHeight": "1.4", "fontWeight": "600" }],
+                        "body-md": ["16px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "1.3", "fontWeight": "600" }],
+                        "body-lg": ["18px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                        "headline-lg": ["32px", { "lineHeight": "1.3", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-background text-on-background min-h-screen">
+<!-- SideNavBar (Shared Component) -->
+<nav class="fixed left-0 top-0 h-full flex flex-col p-4 z-50 docked left-0 top-0 h-full w-72 bg-surface/70 dark:bg-inverse-surface/70 backdrop-blur-xl border-r border-outline-variant dark:border-outline shadow-sm bg-surface dark:bg-inverse-surface">
+<div class="flex items-center gap-3 px-4 py-4 mb-8">
+<div class="w-10 h-10 rounded-full bg-primary-container flex items-center justify-center text-primary font-bold overflow-hidden">
+<span class="material-symbols-outlined" data-weight="fill" style="font-variation-settings: 'FILL' 1;">robot_2</span>
+</div>
+<div>
+<h1 class="text-headline-md font-headline-md font-bold text-primary dark:text-inverse-primary truncate">智能简历系统</h1>
+<p class="text-label-sm font-label-sm text-on-surface-variant truncate">AI-Powered Career Tool</p>
+</div>
+</div>
+<ul class="flex flex-col gap-2 flex-1">
+<li><a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-variant/10 rounded-xl transition-colors" href="#"><span class="material-symbols-outlined">person</span><span class="text-label-sm font-label-sm">个人信息</span></a></li>
+<li><a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-variant/10 rounded-xl transition-colors" href="#"><span class="material-symbols-outlined">developer_board</span><span class="text-label-sm font-label-sm">项目经验</span></a></li>
+<li><a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-variant/10 rounded-xl transition-colors" href="#"><span class="material-symbols-outlined">psychology</span><span class="text-label-sm font-label-sm">技能特长</span></a></li>
+<li><a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-variant/10 rounded-xl transition-colors" href="#"><span class="material-symbols-outlined">content_paste_search</span><span class="text-label-sm font-label-sm">JD分析</span></a></li>
+<li><a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-variant/10 rounded-xl transition-colors" href="#"><span class="material-symbols-outlined">auto_awesome</span><span class="text-label-sm font-label-sm">简历生成</span></a></li>
+<li><a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-variant/10 rounded-xl transition-colors" href="#"><span class="material-symbols-outlined">analytics</span><span class="text-label-sm font-label-sm">匹配分析</span></a></li>
+<!-- Active Tab -->
+<li><a class="flex items-center gap-3 px-4 py-3 bg-primary-container dark:bg-on-primary-fixed-variant text-on-primary-container dark:text-primary-fixed rounded-xl font-semibold scale-95 duration-150 ease-in-out" href="#"><span class="material-symbols-outlined" data-weight="fill" style="font-variation-settings: 'FILL' 1;">published_with_changes</span><span class="text-label-sm font-label-sm">优化建议</span></a></li>
+<li><a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-variant/10 rounded-xl transition-colors" href="#"><span class="material-symbols-outlined">history</span><span class="text-label-sm font-label-sm">历史记录</span></a></li>
+</ul>
+<div class="mt-auto pt-4 border-t border-outline-variant/30">
+<button class="w-full flex items-center justify-center gap-2 px-4 py-3 bg-primary text-on-primary rounded-xl font-label-sm text-label-sm hover:bg-on-primary-fixed-variant transition-colors shadow-sm">
+<span class="material-symbols-outlined">add</span>
+                新建简历
+            </button>
+</div>
+</nav>
+<!-- TopAppBar (Shared Component) -->
+<header class="fixed top-0 right-0 left-72 h-16 flex justify-between items-center px-8 z-40 docked full-width top-0 bg-surface/70 dark:bg-inverse-surface/70 backdrop-blur-md border-b border-outline-variant/30 flat no shadows">
+<div class="text-headline-md font-headline-md font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary-container">
+            智能简历生成与岗位匹配分析系统
+        </div>
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-4 text-on-surface-variant dark:text-surface-variant">
+<button class="hover:text-primary dark:hover:text-primary-fixed-dim transition-all opacity-80 duration-100"><span class="material-symbols-outlined">notifications</span></button>
+<button class="hover:text-primary dark:hover:text-primary-fixed-dim transition-all opacity-80 duration-100"><span class="material-symbols-outlined">settings</span></button>
+<button class="hover:text-primary dark:hover:text-primary-fixed-dim transition-all opacity-80 duration-100"><span class="material-symbols-outlined">help</span></button>
+</div>
+<div class="w-8 h-8 rounded-full bg-surface-variant border border-outline-variant overflow-hidden cursor-pointer">
+<img alt="User Profile" class="w-full h-full object-cover" data-alt="A professional headshot of a young adult looking confidently at the camera, set against a neutral light grey background. The lighting is soft and even, highlighting their features clearly. This image serves as a generic profile avatar placeholder within a modern web application interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA1SwLx5hp6i4BDgwVcNR1TCxEKkHF_tCSEGB1A_dFUIReJ6-RNEWytjTrsiUHhf_UQ12dsmqEF5aW67HVEEkwW4RxqxMizHoH3mEu6QuSrgwsFFmyQGGLN0R6Qitcnzvlv0zkeP7-nE_-C_3XIxJjtq7MMHJnBLO7MjkC38gEkod0WWrataVP4hFT-njk5frPg457XER0nQVBn2AS83kkdFAvWMCDAYZy6ZYan6TvVSdxSOyIE_0p7IsYJaeEdB283_ZGeoBCWsH29"/>
+</div>
+</div>
+</header>
+<!-- Main Content Area -->
+<main class="ml-72 pt-16 min-h-screen">
+<div class="max-w-container-max mx-auto p-margin-desktop space-y-stack-lg">
+<!-- Page Header -->
+<div class="flex flex-col gap-stack-sm border-b border-outline-variant/20 pb-6">
+<h2 class="text-headline-lg font-headline-lg text-on-surface flex items-center gap-3">
+<span class="material-symbols-outlined text-primary text-[32px]">magic_button</span>
+                    AI 优化建议
+                </h2>
+<p class="text-body-lg font-body-lg text-on-surface-variant max-w-3xl">
+                    基于您提供的目标岗位（JD）深度分析，AI 扫描出以下可优化的简历节点。采纳这些建议预计能提升简历的专业度与匹配度。
+                </p>
+</div>
+<!-- Suggestions List -->
+<div class="flex flex-col gap-stack-md">
+<!-- Suggestion Card 1 -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-sm hover:shadow-md transition-shadow flex flex-col md:flex-row overflow-hidden group">
+<div class="flex-1 p-6 flex flex-col gap-stack-md">
+<!-- Card Header -->
+<div class="flex items-start md:items-center gap-4 flex-col md:flex-row">
+<span class="inline-flex items-center gap-1 bg-secondary-fixed text-on-secondary-fixed px-3 py-1 rounded-full text-label-sm font-label-sm whitespace-nowrap">
+<span class="material-symbols-outlined text-[16px]">edit_note</span>
+                                语言表达
+                            </span>
+<p class="text-body-md font-body-md text-on-surface-variant flex-1">
+                                原描述过于口语化，缺乏具体成果和数据支撑。优化后使用了更专业的动词，并补充了量化指标，更具职业说服力。
+                            </p>
+</div>
+<!-- Comparison Container -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+<!-- Original Box -->
+<div class="bg-surface-container-low p-4 rounded-lg border border-outline-variant/30 flex flex-col gap-2 relative">
+<div class="flex items-center gap-2 text-on-surface-variant opacity-70">
+<span class="material-symbols-outlined text-[18px]">history</span>
+<span class="text-label-sm font-label-sm">原内容</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface line-through decoration-error/40 decoration-2">
+                                    负责前端开发，做了很多页面，优化了速度。
+                                </p>
+</div>
+<!-- Optimized Box -->
+<div class="bg-primary-fixed/20 p-4 rounded-lg border border-primary/20 flex flex-col gap-2 relative overflow-hidden">
+<div class="absolute top-0 right-0 w-16 h-16 bg-primary/5 rounded-bl-full blur-md"></div>
+<div class="flex items-center gap-2 text-primary">
+<span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+<span class="text-label-sm font-label-sm font-bold">优化后内容</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface relative z-10">
+                                    主导核心业务的前端架构与开发，通过懒加载与资源分包策略，提升页面加载性能 <span class="font-semibold text-primary">30%</span>，显著优化用户体验。
+                                </p>
+</div>
+</div>
+</div>
+<!-- Action Area -->
+<div class="bg-surface-container/30 border-t md:border-t-0 md:border-l border-outline-variant/30 p-6 flex items-center justify-center min-w-[200px]">
+<button class="w-full md:w-auto bg-primary text-on-primary hover:bg-on-primary-fixed-variant shadow-sm hover:shadow px-6 py-3 rounded-lg text-label-sm font-label-sm font-semibold flex items-center justify-center gap-2 transition-all transform active:scale-95">
+<span class="material-symbols-outlined">check_circle</span>
+                            一键应用
+                        </button>
+</div>
+</div>
+<!-- Suggestion Card 2 -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-sm hover:shadow-md transition-shadow flex flex-col md:flex-row overflow-hidden group">
+<div class="flex-1 p-6 flex flex-col gap-stack-md">
+<!-- Card Header -->
+<div class="flex items-start md:items-center gap-4 flex-col md:flex-row">
+<span class="inline-flex items-center gap-1 bg-tertiary-fixed text-on-tertiary-fixed px-3 py-1 rounded-full text-label-sm font-label-sm whitespace-nowrap">
+<span class="material-symbols-outlined text-[16px]">stars</span>
+                                亮点增强
+                            </span>
+<p class="text-body-md font-body-md text-on-surface-variant flex-1">
+                                未凸显在团队协作和工具提效方面的贡献。优化后补充了组件封装的成果，突出了技术栈的深度和对团队的业务价值。
+                            </p>
+</div>
+<!-- Comparison Container -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+<!-- Original Box -->
+<div class="bg-surface-container-low p-4 rounded-lg border border-outline-variant/30 flex flex-col gap-2 relative">
+<div class="flex items-center gap-2 text-on-surface-variant opacity-70">
+<span class="material-symbols-outlined text-[18px]">history</span>
+<span class="text-label-sm font-label-sm">原内容</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface line-through decoration-error/40 decoration-2">
+                                    用 React 做了后台管理系统，和后端对接口。
+                                </p>
+</div>
+<!-- Optimized Box -->
+<div class="bg-primary-fixed/20 p-4 rounded-lg border border-primary/20 flex flex-col gap-2 relative overflow-hidden">
+<div class="absolute top-0 right-0 w-16 h-16 bg-primary/5 rounded-bl-full blur-md"></div>
+<div class="flex items-center gap-2 text-primary">
+<span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+<span class="text-label-sm font-label-sm font-bold">优化后内容</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface relative z-10">
+                                    基于 React 生态从零搭建企业级后台管理系统，抽象并封装 <span class="font-semibold text-primary">20+</span> 个通用业务组件，推动团队开发效率提升 <span class="font-semibold text-primary">40%</span>。
+                                </p>
+</div>
+</div>
+</div>
+<!-- Action Area -->
+<div class="bg-surface-container/30 border-t md:border-t-0 md:border-l border-outline-variant/30 p-6 flex items-center justify-center min-w-[200px]">
+<button class="w-full md:w-auto bg-primary text-on-primary hover:bg-on-primary-fixed-variant shadow-sm hover:shadow px-6 py-3 rounded-lg text-label-sm font-label-sm font-semibold flex items-center justify-center gap-2 transition-all transform active:scale-95">
+<span class="material-symbols-outlined">check_circle</span>
+                            一键应用
+                        </button>
+</div>
+</div>
+<!-- Suggestion Card 3 -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-sm hover:shadow-md transition-shadow flex flex-col md:flex-row overflow-hidden group">
+<div class="flex-1 p-6 flex flex-col gap-stack-md">
+<!-- Card Header -->
+<div class="flex items-start md:items-center gap-4 flex-col md:flex-row">
+<span class="inline-flex items-center gap-1 bg-surface-tint text-on-primary px-3 py-1 rounded-full text-label-sm font-label-sm whitespace-nowrap">
+<span class="material-symbols-outlined text-[16px]">account_tree</span>
+                                逻辑重构
+                            </span>
+<p class="text-body-md font-body-md text-on-surface-variant flex-1">
+                                技能排列杂乱无章。将硬技能（技术栈）与软技能（综合素质）进行结构化分类，层次更清晰，便于 HR 快速扫描关键信息。
+                            </p>
+</div>
+<!-- Comparison Container -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+<!-- Original Box -->
+<div class="bg-surface-container-low p-4 rounded-lg border border-outline-variant/30 flex flex-col gap-2 relative">
+<div class="flex items-center gap-2 text-on-surface-variant opacity-70">
+<span class="material-symbols-outlined text-[18px]">history</span>
+<span class="text-label-sm font-label-sm">原内容</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface line-through decoration-error/40 decoration-2">
+                                    熟悉 Java, 了解数据库, 还有沟通能力比较强。
+                                </p>
+</div>
+<!-- Optimized Box -->
+<div class="bg-primary-fixed/20 p-4 rounded-lg border border-primary/20 flex flex-col gap-2 relative overflow-hidden">
+<div class="absolute top-0 right-0 w-16 h-16 bg-primary/5 rounded-bl-full blur-md"></div>
+<div class="flex items-center gap-2 text-primary">
+<span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+<span class="text-label-sm font-label-sm font-bold">优化后内容</span>
+</div>
+<div class="text-body-md font-body-md text-on-surface relative z-10 space-y-1">
+<p><strong>技术技能：</strong>熟练掌握 Java 核心原理及 SpringBoot 等常用框架；精通 MySQL 数据库设计与性能优化。</p>
+<p><strong>综合能力：</strong>具备出色的跨部门沟通与复杂项目协调能力。</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Action Area -->
+<div class="bg-surface-container/30 border-t md:border-t-0 md:border-l border-outline-variant/30 p-6 flex items-center justify-center min-w-[200px]">
+<button class="w-full md:w-auto bg-primary text-on-primary hover:bg-on-primary-fixed-variant shadow-sm hover:shadow px-6 py-3 rounded-lg text-label-sm font-label-sm font-semibold flex items-center justify-center gap-2 transition-all transform active:scale-95">
+<span class="material-symbols-outlined">check_circle</span>
+                            一键应用
+                        </button>
+</div>
+</div>
+</div>
+<!-- Global Action (Bottom) -->
+<div class="flex justify-end pt-8">
+<button class="bg-surface text-primary border border-outline-variant hover:bg-surface-variant px-6 py-3 rounded-lg text-label-sm font-label-sm font-semibold flex items-center gap-2 transition-all shadow-sm">
+<span class="material-symbols-outlined">done_all</span>
+                    全部应用并预览
+                </button>
+</div>
+</div>
+</main>
+</body></html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>登录 - 智能简历生成与岗位匹配分析系统</title>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Config -->
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "inverse-on-surface": "#eff1f3",
+                    "on-tertiary-fixed-variant": "#832600",
+                    "on-tertiary-container": "#fff6f4",
+                    "surface-bright": "#f7f9fb",
+                    "surface": "#f7f9fb",
+                    "surface-dim": "#d8dadc",
+                    "inverse-surface": "#2d3133",
+                    "surface-container": "#eceef0",
+                    "outline-variant": "#c2c6d8",
+                    "primary-fixed-dim": "#b3c5ff",
+                    "on-secondary-fixed": "#001f28",
+                    "primary-fixed": "#dae1ff",
+                    "on-tertiary": "#ffffff",
+                    "tertiary-fixed": "#ffdbd0",
+                    "on-secondary-container": "#005266",
+                    "on-primary-fixed": "#001849",
+                    "on-surface-variant": "#424656",
+                    "secondary-fixed": "#b7eaff",
+                    "error": "#ba1a1a",
+                    "surface-tint": "#0054d6",
+                    "surface-container-high": "#e6e8ea",
+                    "surface-container-lowest": "#ffffff",
+                    "tertiary-container": "#cc4204",
+                    "background": "#f7f9fb",
+                    "on-surface": "#191c1e",
+                    "surface-variant": "#e0e3e5",
+                    "outline": "#727687",
+                    "on-error": "#ffffff",
+                    "on-error-container": "#93000a",
+                    "on-primary-container": "#f8f7ff",
+                    "tertiary": "#a33200",
+                    "tertiary-fixed-dim": "#ffb59d",
+                    "on-secondary": "#ffffff",
+                    "secondary-fixed-dim": "#4cd6ff",
+                    "error-container": "#ffdad6",
+                    "primary-container": "#0066ff",
+                    "inverse-primary": "#b3c5ff",
+                    "on-secondary-fixed-variant": "#004e60",
+                    "secondary": "#00677f",
+                    "primary": "#0050cb",
+                    "on-primary": "#ffffff",
+                    "surface-container-highest": "#e0e3e5",
+                    "secondary-container": "#00ccf9",
+                    "on-background": "#191c1e",
+                    "on-primary-fixed-variant": "#003fa4",
+                    "on-tertiary-fixed": "#390c00",
+                    "surface-container-low": "#f2f4f6"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "2xl": "1rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "margin-desktop": "40px",
+                    "stack-sm": "8px",
+                    "margin-mobile": "16px",
+                    "container-max": "1280px",
+                    "stack-md": "16px",
+                    "unit": "4px",
+                    "gutter": "24px",
+                    "stack-lg": "32px"
+            },
+            "fontFamily": {
+                    "display-lg": ["Inter", "PingFang SC", "sans-serif"],
+                    "label-sm": ["Inter", "PingFang SC", "sans-serif"],
+                    "headline-md": ["Inter", "PingFang SC", "sans-serif"],
+                    "body-md": ["Inter", "PingFang SC", "sans-serif"],
+                    "headline-lg-mobile": ["Inter", "PingFang SC", "sans-serif"],
+                    "body-lg": ["Inter", "PingFang SC", "sans-serif"],
+                    "headline-lg": ["Inter", "PingFang SC", "sans-serif"]
+            },
+            "fontSize": {
+                    "display-lg": ["48px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                    "label-sm": ["14px", { "lineHeight": "1.4", "letterSpacing": "0.01em", "fontWeight": "500" }],
+                    "headline-md": ["24px", { "lineHeight": "1.4", "fontWeight": "600" }],
+                    "body-md": ["16px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                    "headline-lg-mobile": ["28px", { "lineHeight": "1.3", "fontWeight": "600" }],
+                    "body-lg": ["18px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                    "headline-lg": ["32px", { "lineHeight": "1.3", "fontWeight": "600" }]
+            }
+          }
+        }
+      }
+    </script>
+<!-- Google Fonts & Material Symbols -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+</head>
+<body class="bg-background min-h-screen flex items-center justify-center p-4 md:p-8 relative overflow-hidden text-on-surface">
+<!-- Ambient Background Decorations -->
+<div class="absolute top-[-10%] left-[-5%] w-[40vw] h-[40vw] rounded-full bg-primary-fixed/40 blur-[100px] pointer-events-none"></div>
+<div class="absolute bottom-[-10%] right-[-5%] w-[50vw] h-[50vw] rounded-full bg-secondary-fixed/30 blur-[120px] pointer-events-none"></div>
+<!-- Main Glassmorphic Container -->
+<main class="w-full max-w-[1000px] bg-surface/70 backdrop-blur-xl border border-outline-variant/30 rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden relative z-10">
+<!-- Left Panel: Branding & Value Proposition -->
+<div class="md:w-5/12 bg-primary flex flex-col justify-between p-8 md:p-12 relative overflow-hidden text-on-primary">
+<!-- Decorative background image for left panel -->
+<div class="absolute inset-0 opacity-20 bg-cover bg-center mix-blend-overlay" data-alt="A minimalist digital art piece representing artificial intelligence processing data for career advancement. Soft, luminous blue and white geometric nodes connecting on a clean background. The lighting is high-key and soft, creating a bright, modern, trustworthy aesthetic suitable for a high-end corporate tool. Translucent glassmorphic layers subtly refract the white and primary blue color palette." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBd7bql6ChOMVenVfWI2ZSpi4NbN3AbIMYVL0hod0-sBVCU2vlXdeg9EPw-TL0FufRsTE7G_v78lTtEs0QGZw3_NN-cjFIi9Abcn0XRD3CuysMaUJOddSeqZvbohES1kI-krdODakxlW3z0R6xikdV_NzbCmOYTfp8ezLblt-1gssX37bA_IutH6Tkpg-TTRT-jRAW9OGKOfsYsmGTVqQevyPgvh3-AvDQN4MLMaLBBZViX3n-qZMb3dTcdLBHfp8yfJ-Tfl9VrSL72');">
+</div>
+<div class="relative z-10 mb-8 md:mb-0">
+<div class="flex items-center gap-3 mb-8">
+<div class="w-10 h-10 rounded-lg bg-on-primary text-primary flex items-center justify-center shadow-md">
+<span class="material-symbols-outlined text-[24px]">auto_awesome</span>
+</div>
+<span class="font-label-sm text-label-sm tracking-widest uppercase opacity-90">AI Career Platform</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg-mobile md:text-headline-lg mb-4 text-on-primary leading-tight">
+                    智能简历生成<br/>与岗位匹配分析系统
+                </h1>
+<p class="font-body-lg text-body-lg text-primary-fixed opacity-90 mt-4 max-w-sm">
+                    让 AI 帮你生成更匹配岗位的简历。精准分析，智能优化，助你脱颖而出。
+                </p>
+</div>
+<!-- Conceptual UI Element to show "Tech/Modern" -->
+<div class="relative z-10 mt-12 hidden md:block">
+<div class="bg-on-primary/10 backdrop-blur-sm border border-on-primary/20 rounded-xl p-4 shadow-lg">
+<div class="flex items-center justify-between mb-3">
+<span class="font-label-sm text-label-sm text-primary-fixed">匹配度分析</span>
+<span class="font-headline-md text-headline-md text-on-primary">98%</span>
+</div>
+<div class="w-full bg-on-primary/20 rounded-full h-1.5">
+<div class="bg-secondary-fixed h-1.5 rounded-full w-[98%] shadow-[0_0_10px_rgba(183,234,255,0.8)]"></div>
+</div>
+<div class="mt-4 flex gap-2">
+<span class="px-2 py-1 bg-on-primary/10 rounded font-label-sm text-[12px] text-primary-fixed border border-on-primary/10">技能对齐</span>
+<span class="px-2 py-1 bg-on-primary/10 rounded font-label-sm text-[12px] text-primary-fixed border border-on-primary/10">经验匹配</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Panel: Login Form -->
+<div class="md:w-7/12 bg-surface p-8 md:p-12 lg:p-16 flex flex-col justify-center">
+<div class="max-w-[400px] w-full mx-auto">
+<div class="mb-10 text-center md:text-left">
+<h2 class="font-headline-lg text-headline-lg text-on-surface mb-2">欢迎回来</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">请输入您的账号信息以继续使用</p>
+</div>
+<form action="#" class="space-y-6" method="POST">
+<!-- Account Input -->
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant mb-2" for="account">手机号 / 账号</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<span class="material-symbols-outlined text-outline">person</span>
+</div>
+<input class="block w-full pl-10 pr-3 py-3 border border-outline-variant rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md focus:outline-none focus:ring-4 focus:ring-primary-fixed-dim/50 focus:border-primary transition-shadow placeholder-outline" id="account" name="account" placeholder="请输入手机号或账号" type="text"/>
+</div>
+</div>
+<!-- Password Input -->
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant mb-2" for="password">密码</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<span class="material-symbols-outlined text-outline">lock</span>
+</div>
+<input class="block w-full pl-10 pr-3 py-3 border border-outline-variant rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md focus:outline-none focus:ring-4 focus:ring-primary-fixed-dim/50 focus:border-primary transition-shadow placeholder-outline" id="password" name="password" placeholder="请输入密码" type="password"/>
+<button class="absolute inset-y-0 right-0 pr-3 flex items-center text-outline hover:text-on-surface transition-colors" type="button">
+<span class="material-symbols-outlined">visibility_off</span>
+</button>
+</div>
+</div>
+<!-- Options -->
+<div class="flex items-center justify-between">
+<div class="flex items-center">
+<input class="h-4 w-4 text-primary focus:ring-primary border-outline-variant rounded cursor-pointer" id="remember-me" name="remember-me" type="checkbox"/>
+<label class="ml-2 block font-label-sm text-label-sm text-on-surface-variant cursor-pointer" for="remember-me">
+                                自动登录
+                            </label>
+</div>
+<div class="text-sm">
+<a class="font-label-sm text-label-sm text-primary hover:text-on-primary-fixed-variant transition-colors" href="#">忘记密码？</a>
+</div>
+</div>
+<!-- Submit Button -->
+<div>
+<button class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm font-label-sm text-label-sm text-on-primary bg-primary hover:bg-on-primary-fixed-variant hover:shadow-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary transition-all duration-200" type="submit">
+                            登 录
+                        </button>
+</div>
+</form>
+<!-- Registration Link -->
+<div class="mt-8 text-center">
+<p class="font-body-md text-body-md text-on-surface-variant">
+                        还没有账号？
+                        <a class="font-label-sm text-label-sm text-primary hover:text-on-primary-fixed-variant font-semibold transition-colors" href="#">立即注册</a>
+</p>
+</div>
+</div>
+</div>
+</main>
+</body></html>

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+
+<html lang="zh"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>简历预览与导出 - 智能简历系统</title>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Material Symbols -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind Theme Configuration -->
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "inverse-on-surface": "#eff1f3",
+                    "on-tertiary-fixed-variant": "#832600",
+                    "on-tertiary-container": "#fff6f4",
+                    "surface-bright": "#f7f9fb",
+                    "surface": "#f7f9fb",
+                    "surface-dim": "#d8dadc",
+                    "inverse-surface": "#2d3133",
+                    "surface-container": "#eceef0",
+                    "outline-variant": "#c2c6d8",
+                    "primary-fixed-dim": "#b3c5ff",
+                    "on-secondary-fixed": "#001f28",
+                    "primary-fixed": "#dae1ff",
+                    "on-tertiary": "#ffffff",
+                    "tertiary-fixed": "#ffdbd0",
+                    "on-secondary-container": "#005266",
+                    "on-primary-fixed": "#001849",
+                    "on-surface-variant": "#424656",
+                    "secondary-fixed": "#b7eaff",
+                    "error": "#ba1a1a",
+                    "surface-tint": "#0054d6",
+                    "surface-container-high": "#e6e8ea",
+                    "surface-container-lowest": "#ffffff",
+                    "tertiary-container": "#cc4204",
+                    "background": "#f7f9fb",
+                    "on-surface": "#191c1e",
+                    "surface-variant": "#e0e3e5",
+                    "outline": "#727687",
+                    "on-error": "#ffffff",
+                    "on-error-container": "#93000a",
+                    "on-primary-container": "#f8f7ff",
+                    "tertiary": "#a33200",
+                    "tertiary-fixed-dim": "#ffb59d",
+                    "on-secondary": "#ffffff",
+                    "secondary-fixed-dim": "#4cd6ff",
+                    "error-container": "#ffdad6",
+                    "primary-container": "#0066ff",
+                    "inverse-primary": "#b3c5ff",
+                    "on-secondary-fixed-variant": "#004e60",
+                    "secondary": "#00677f",
+                    "primary": "#0050cb",
+                    "on-primary": "#ffffff",
+                    "surface-container-highest": "#e0e3e5",
+                    "secondary-container": "#00ccf9",
+                    "on-background": "#191c1e",
+                    "on-primary-fixed-variant": "#003fa4",
+                    "on-tertiary-fixed": "#390c00",
+                    "surface-container-low": "#f2f4f6"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "margin-desktop": "40px",
+                    "stack-sm": "8px",
+                    "margin-mobile": "16px",
+                    "container-max": "1280px",
+                    "stack-md": "16px",
+                    "unit": "4px",
+                    "gutter": "24px",
+                    "stack-lg": "32px"
+            },
+            "fontFamily": {
+                    "display-lg": [
+                            "Inter, PingFang SC"
+                    ],
+                    "label-sm": [
+                            "Inter, PingFang SC"
+                    ],
+                    "headline-md": [
+                            "Inter, PingFang SC"
+                    ],
+                    "body-md": [
+                            "Inter, PingFang SC"
+                    ],
+                    "headline-lg-mobile": [
+                            "Inter, PingFang SC"
+                    ],
+                    "body-lg": [
+                            "Inter, PingFang SC"
+                    ],
+                    "headline-lg": [
+                            "Inter, PingFang SC"
+                    ]
+            },
+            "fontSize": {
+                    "display-lg": [
+                            "48px",
+                            {
+                                    "lineHeight": "1.2",
+                                    "letterSpacing": "-0.02em",
+                                    "fontWeight": "700"
+                            }
+                    ],
+                    "label-sm": [
+                            "14px",
+                            {
+                                    "lineHeight": "1.4",
+                                    "letterSpacing": "0.01em",
+                                    "fontWeight": "500"
+                            }
+                    ],
+                    "headline-md": [
+                            "24px",
+                            {
+                                    "lineHeight": "1.4",
+                                    "fontWeight": "600"
+                            }
+                    ],
+                    "body-md": [
+                            "16px",
+                            {
+                                    "lineHeight": "1.6",
+                                    "fontWeight": "400"
+                            }
+                    ],
+                    "headline-lg-mobile": [
+                            "28px",
+                            {
+                                    "lineHeight": "1.3",
+                                    "fontWeight": "600"
+                            }
+                    ],
+                    "body-lg": [
+                            "18px",
+                            {
+                                    "lineHeight": "1.6",
+                                    "fontWeight": "400"
+                            }
+                    ],
+                    "headline-lg": [
+                            "32px",
+                            {
+                                    "lineHeight": "1.3",
+                                    "fontWeight": "600"
+                            }
+                    ]
+            }
+          }
+        }
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        /* Custom scrollbar for preview area */
+        .preview-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .preview-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .preview-scroll::-webkit-scrollbar-thumb {
+            background-color: theme('colors.outline-variant');
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body-md min-h-screen flex overflow-hidden">
+<!-- Shared Component: SideNavBar -->
+<nav class="fixed left-0 top-0 h-full w-72 bg-surface/70 backdrop-blur-xl border-r border-outline-variant shadow-sm flex flex-col p-4 z-50">
+<!-- Header -->
+<div class="flex items-center gap-3 mb-8 px-2 mt-4">
+<div class="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[24px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+</div>
+<div>
+<h1 class="text-headline-md font-headline-md font-bold text-primary">智能简历系统</h1>
+<p class="text-label-sm font-label-sm text-on-surface-variant">AI-Powered Career Tool</p>
+</div>
+</div>
+<!-- Navigation Tabs -->
+<div class="flex flex-col gap-2 flex-1 overflow-y-auto">
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-highest rounded-xl transition-colors" href="#">
+<span class="material-symbols-outlined">person</span>
+<span class="text-label-sm font-label-sm">个人信息</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-highest rounded-xl transition-colors" href="#">
+<span class="material-symbols-outlined">developer_board</span>
+<span class="text-label-sm font-label-sm">项目经验</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-highest rounded-xl transition-colors" href="#">
+<span class="material-symbols-outlined">psychology</span>
+<span class="text-label-sm font-label-sm">技能特长</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-highest rounded-xl transition-colors" href="#">
+<span class="material-symbols-outlined">content_paste_search</span>
+<span class="text-label-sm font-label-sm">JD分析</span>
+</a>
+<!-- Active Tab: 简历生成 -->
+<a class="flex items-center gap-3 px-4 py-3 bg-primary-container text-on-primary-container rounded-xl font-semibold scale-95 duration-150 ease-in-out" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="text-label-sm font-label-sm">简历生成</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-highest rounded-xl transition-colors" href="#">
+<span class="material-symbols-outlined">analytics</span>
+<span class="text-label-sm font-label-sm">匹配分析</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-highest rounded-xl transition-colors" href="#">
+<span class="material-symbols-outlined">published_with_changes</span>
+<span class="text-label-sm font-label-sm">优化建议</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-highest rounded-xl transition-colors" href="#">
+<span class="material-symbols-outlined">history</span>
+<span class="text-label-sm font-label-sm">历史记录</span>
+</a>
+</div>
+<!-- CTA -->
+<button class="mt-4 w-full py-3 bg-primary text-on-primary rounded-xl text-label-sm font-label-sm font-semibold hover:bg-on-primary-fixed-variant transition-colors shadow-sm flex justify-center items-center gap-2">
+<span class="material-symbols-outlined">add</span>新建简历
+        </button>
+</nav>
+<!-- Main Content Area -->
+<main class="ml-72 flex-1 flex flex-col h-screen relative">
+<!-- Top Action Bar -->
+<header class="h-16 flex-shrink-0 bg-surface/80 backdrop-blur-md border-b border-outline-variant/30 flex justify-between items-center px-8 z-40">
+<!-- Left Actions -->
+<button class="flex items-center gap-2 text-on-surface-variant hover:text-primary transition-colors text-label-sm font-label-sm">
+<span class="material-symbols-outlined">arrow_back</span>
+                返回修改
+            </button>
+<!-- Right Actions -->
+<div class="flex items-center gap-3">
+<button class="flex items-center gap-2 px-4 py-2 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg transition-colors border border-outline-variant/50 text-label-sm font-label-sm shadow-sm">
+<span class="material-symbols-outlined text-[18px]">style</span>
+                    切换模板
+                </button>
+<button class="flex items-center gap-2 px-4 py-2 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg transition-colors border border-outline-variant/50 text-label-sm font-label-sm shadow-sm">
+<span class="material-symbols-outlined text-[18px]">save</span>
+                    保存当前版本
+                </button>
+<div class="w-px h-6 bg-outline-variant mx-1"></div>
+<button class="flex items-center gap-2 px-4 py-2 border border-primary text-primary hover:bg-primary-container/20 rounded-lg transition-colors text-label-sm font-label-sm font-medium">
+<span class="material-symbols-outlined text-[18px]">description</span>
+                    导出 Word
+                </button>
+<button class="flex items-center gap-2 px-5 py-2 bg-primary text-on-primary hover:bg-on-primary-fixed-variant rounded-lg transition-colors shadow-sm text-label-sm font-label-sm font-medium">
+<span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+                    导出 PDF
+                </button>
+</div>
+</header>
+<!-- Preview Canvas Area -->
+<div class="flex-1 bg-surface-dim preview-scroll overflow-y-auto flex justify-center py-8">
+<!-- A4 Document Container (Fixed width for standard A4 ratio roughly 1:1.414) -->
+<article class="w-[794px] min-h-[1123px] bg-surface-container-lowest shadow-[0_8px_30px_rgb(0,0,0,0.08)] rounded-DEFAULT shrink-0 border border-outline-variant/20 relative overflow-hidden flex flex-col">
+<!-- Decorative Top Border for Corporate Modern feel -->
+<div class="h-2 w-full bg-primary absolute top-0 left-0"></div>
+<!-- Resume Content Padding Wrapper -->
+<div class="p-[48px] flex flex-col gap-8 flex-1">
+<!-- Header Section -->
+<header class="flex flex-col items-center border-b border-outline-variant/40 pb-6">
+<h1 class="text-display-lg font-display-lg text-on-surface mb-3 tracking-tight">林晓明</h1>
+<p class="text-headline-md font-headline-md text-primary mb-4">高级产品经理 / AI应用方向</p>
+<div class="flex flex-wrap justify-center gap-x-6 gap-y-2 text-body-md font-body-md text-on-surface-variant">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[18px]">mail</span> linxiaoming@example.com</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[18px]">call</span> +86 138 0000 0000</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[18px]">location_on</span> 北京市朝阳区</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[18px]">link</span> github.com/linxm</span>
+</div>
+</header>
+<!-- Summary Section -->
+<section>
+<h2 class="text-headline-md font-headline-md text-on-surface mb-3 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">person</span>个人总结
+                        </h2>
+<p class="text-body-md font-body-md text-on-surface leading-relaxed">
+                            拥有6年互联网产品经验，深耕AI工具与SaaS平台领域。具备卓越的产品架构能力与业务闭环思维，曾主导两款千万级用户产品的从0到1孵化。精通大语言模型（LLM）应用场景落地，擅长通过数据驱动优化用户体验。在跨团队协同与项目推进方面表现出色，致力于将前沿技术转化为实际商业价值。
+                        </p>
+</section>
+<!-- Work Experience -->
+<section>
+<h2 class="text-headline-md font-headline-md text-on-surface mb-4 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">work</span>工作经历
+                        </h2>
+<div class="flex flex-col gap-6">
+<!-- Job 1 -->
+<div class="relative pl-4 border-l-2 border-primary-container">
+<div class="absolute w-3 h-3 bg-primary rounded-full -left-[7px] top-[6px]"></div>
+<div class="flex justify-between items-baseline mb-1">
+<h3 class="text-body-lg font-body-lg font-semibold text-on-surface">北京星火智创科技有限公司</h3>
+<span class="text-label-sm font-label-sm text-on-surface-variant">2021.05 - 至今</span>
+</div>
+<p class="text-body-md font-body-md text-secondary font-medium mb-2">高级产品经理 - AI应用部</p>
+<ul class="list-disc list-outside ml-4 text-body-md font-body-md text-on-surface space-y-1.5 marker:text-outline">
+<li>负责公司核心AI写作助手产品的全生命周期管理，带领15人跨职能团队完成产品迭代。</li>
+<li>设计并落地基于LLM的智能文档生成引擎，使内容生成效率提升300%，用户留存率提高25%。</li>
+<li>建立完善的数据指标体系，通过A/B测试优化核心转化漏斗，实现付费转化率环比增长15%。</li>
+</ul>
+</div>
+<!-- Job 2 -->
+<div class="relative pl-4 border-l-2 border-surface-variant">
+<div class="absolute w-3 h-3 bg-surface-variant rounded-full -left-[7px] top-[6px]"></div>
+<div class="flex justify-between items-baseline mb-1">
+<h3 class="text-body-lg font-body-lg font-semibold text-on-surface">云端视界网络科技有限公司</h3>
+<span class="text-label-sm font-label-sm text-on-surface-variant">2018.07 - 2021.04</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface-variant mb-2">产品经理 - SaaS平台</p>
+<ul class="list-disc list-outside ml-4 text-body-md font-body-md text-on-surface space-y-1.5 marker:text-outline">
+<li>主导企业级SaaS协作平台的架构梳理与重构，完成模块化改造。</li>
+<li>深入调研B端客户需求，输出产品PRD和原型，推动研发按期交付。</li>
+</ul>
+</div>
+</div>
+</section>
+<!-- Education -->
+<section>
+<h2 class="text-headline-md font-headline-md text-on-surface mb-4 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">school</span>教育背景
+                        </h2>
+<div class="flex justify-between items-baseline">
+<div>
+<h3 class="text-body-lg font-body-lg font-semibold text-on-surface">北京邮电大学</h3>
+<p class="text-body-md font-body-md text-on-surface-variant mt-1">计算机科学与技术 / 本科</p>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant">2014.09 - 2018.06</span>
+</div>
+</section>
+<!-- Skills (Glassmorphism chips) -->
+<section>
+<h2 class="text-headline-md font-headline-md text-on-surface mb-4 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">psychology</span>专业技能
+                        </h2>
+<div class="flex flex-wrap gap-2">
+<span class="px-3 py-1.5 bg-primary-container/30 text-on-primary-container border border-primary-container/50 rounded-lg text-label-sm font-label-sm">产品架构设计</span>
+<span class="px-3 py-1.5 bg-primary-container/30 text-on-primary-container border border-primary-container/50 rounded-lg text-label-sm font-label-sm">LLM应用落地</span>
+<span class="px-3 py-1.5 bg-primary-container/30 text-on-primary-container border border-primary-container/50 rounded-lg text-label-sm font-label-sm">数据分析 (SQL/Python)</span>
+<span class="px-3 py-1.5 bg-primary-container/30 text-on-primary-container border border-primary-container/50 rounded-lg text-label-sm font-label-sm">Axure / Figma</span>
+<span class="px-3 py-1.5 bg-primary-container/30 text-on-primary-container border border-primary-container/50 rounded-lg text-label-sm font-label-sm">敏捷开发管理</span>
+<span class="px-3 py-1.5 bg-primary-container/30 text-on-primary-container border border-primary-container/50 rounded-lg text-label-sm font-label-sm">商业化策略</span>
+</div>
+</section>
+</div>
+</article>
+</div>
+</main>
+</body></html>
