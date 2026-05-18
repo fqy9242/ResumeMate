@@ -9,11 +9,11 @@
         <div class="form-grid">
           <label class="field">
             <span>姓名 <b>*</b></span>
-            <input placeholder="请输入您的真实姓名" />
+            <input v-model="profile.name" placeholder="请输入您的真实姓名" />
           </label>
           <label class="field">
             <span>性别</span>
-            <select>
+            <select v-model="profile.gender">
               <option>请选择性别</option>
               <option>男</option>
               <option>女</option>
@@ -21,19 +21,19 @@
           </label>
           <label class="field">
             <span>出生日期</span>
-            <input type="text" placeholder="mm/dd/yyyy" />
+            <input v-model="profile.birthDate" type="text" placeholder="mm/dd/yyyy" />
           </label>
           <label class="field">
             <span>手机号码 <b>*</b></span>
-            <input placeholder="请输入11位手机号" />
+            <input v-model="profile.phone" placeholder="请输入11位手机号" />
           </label>
           <label class="field full">
             <span>电子邮箱 <b>*</b></span>
-            <input placeholder="example@email.com" />
+            <input v-model="profile.email" placeholder="example@email.com" />
           </label>
           <label class="field">
             <span>最高学历 <b>*</b></span>
-            <select>
+            <select v-model="profile.education">
               <option>请选择学历</option>
               <option>本科</option>
               <option>硕士</option>
@@ -43,27 +43,27 @@
           </label>
           <label class="field">
             <span>毕业院校 <b>*</b></span>
-            <input placeholder="请输入学校全称" />
+            <input v-model="profile.school" placeholder="请输入学校全称" />
           </label>
           <label class="field">
             <span>所学专业 <b>*</b></span>
-            <input placeholder="请输入专业名称" />
+            <input v-model="profile.major" placeholder="请输入专业名称" />
           </label>
           <label class="field">
             <span>求职意向</span>
-            <input placeholder="例如：前端开发工程师、产品经理" />
+            <input v-model="profile.targetRole" placeholder="例如：前端开发工程师、产品经理" />
           </label>
           <label class="field full">
             <span class="field-title">
               自我介绍
               <button type="button" class="small-link"><Icon name="edit-note" :size="18" />AI 帮我写</button>
             </span>
-            <textarea placeholder="简述您的核心优势、工作态度及职业规划..."></textarea>
+            <textarea v-model="profile.introduction" placeholder="简述您的核心优势、工作态度及职业规划..."></textarea>
           </label>
         </div>
         <div class="form-actions">
           <button type="button" class="ghost-button">取消</button>
-          <button type="button" class="primary-button" @click="go('projects')">保存并继续</button>
+          <button type="button" class="primary-button" @click="saveAndContinue">保存并继续</button>
         </div>
       </form>
 
@@ -101,8 +101,39 @@
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
+import { api } from '../api'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
 const go = (target) => router.push('/' + target)
+const profile = ref({
+  name: '',
+  gender: '请选择性别',
+  birthDate: '',
+  phone: '',
+  email: '',
+  education: '请选择学历',
+  school: '',
+  major: '',
+  targetRole: '',
+  introduction: '',
+})
+
+const saveAndContinue = async () => {
+  try {
+    profile.value = await api.saveProfile(profile.value)
+  } catch (error) {
+    console.warn('Failed to save profile', error)
+  }
+  go('projects')
+}
+
+onMounted(async () => {
+  try {
+    profile.value = await api.getProfile()
+  } catch (error) {
+    console.warn('Failed to load profile', error)
+  }
+})
 </script>

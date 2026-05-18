@@ -5,7 +5,7 @@
         <h1>技能与特长</h1>
         <p>管理并评估您的专业技能，AI将据此为您匹配最合适的岗位机会。</p>
       </div>
-      <button class="outline-button"><Icon name="sparkle" :size="18" />AI 技能提取</button>
+      <button class="outline-button" @click="extractSkills"><Icon name="sparkle" :size="18" />AI 技能提取</button>
     </div>
     <div class="skills-layout">
       <aside class="skill-editor">
@@ -13,11 +13,11 @@
           <h2><Icon name="plus" :size="26" />添加新技能</h2>
           <label class="field">
             <span>技能名称</span>
-            <input placeholder="例如：React, Python, 数据分析" />
+            <input v-model="skillForm.name" placeholder="例如：React, Python, 数据分析" />
           </label>
           <label class="field">
             <span>分类</span>
-            <select>
+            <select v-model="skillForm.category">
               <option>选择分类</option>
               <option>前端开发</option>
               <option>后端开发</option>
@@ -29,18 +29,19 @@
             </select>
           </label>
           <div class="skill-slider">
-            <div class="card-line"><span>熟练度评估</span><b>精通 (85%)</b></div>
-            <input type="range" min="0" max="100" value="85" />
+            <div class="card-line"><span>熟练度评估</span><b>{{ skillLevel }} ({{ skillForm.percent }}%)</b></div>
+            <input v-model.number="skillForm.percent" type="range" min="0" max="100" />
             <div class="slider-labels"><span>了解</span><span>熟悉</span><span>掌握</span><span>精通</span></div>
           </div>
-          <button class="primary-button block"><Icon name="save" :size="22" />保存技能</button>
+          <button class="primary-button block" @click="saveSkill"><Icon name="save" :size="22" />保存技能</button>
         </section>
         <section class="ai-suggestion">
           <h3><Icon name="lightbulb" :size="22" />AI 建议</h3>
-          <p>根据您的目标岗位 "高级前端工程师"，建议补充以下热门技能：</p>
+          <p>根据您的目标岗位，建议补充以下热门技能：</p>
           <div class="chip-row">
-            <button class="pill-button"><Icon name="plus" :size="16" />TypeScript</button>
-            <button class="pill-button"><Icon name="plus" :size="16" />Next.js</button>
+            <button v-for="skill in extractedSkills" :key="skill.name" class="pill-button" @click="applyExtractedSkill(skill)">
+              <Icon name="plus" :size="16" />{{ skill.name }}
+            </button>
           </div>
         </section>
       </aside>
@@ -64,7 +65,64 @@
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { skillGroups } from '../data'
+import { skillGroups as fallbackSkillGroups } from '../data'
+import { api } from '../api'
+import { computed, onMounted, ref } from 'vue'
+
+const skillGroups = ref(fallbackSkillGroups)
+const extractedSkills = ref([
+  { name: 'TypeScript', level: '熟练', percent: 80 },
+  { name: 'Next.js', level: '掌握', percent: 72 },
+])
+const skillForm = ref({
+  category: '选择分类',
+  name: '',
+  level: '精通',
+  percent: 85,
+})
 
 const progressStyle = (value) => ({ width: `${value}%` })
+const skillLevel = computed(() => {
+  if (skillForm.value.percent >= 85) return '精通'
+  if (skillForm.value.percent >= 70) return '熟练'
+  if (skillForm.value.percent >= 50) return '掌握'
+  return '熟悉'
+})
+
+const loadSkills = async () => {
+  skillGroups.value = await api.getSkills()
+}
+
+const saveSkill = async () => {
+  if (!skillForm.value.name.trim()) return
+  skillGroups.value = await api.saveSkill({
+    ...skillForm.value,
+    category: skillForm.value.category === '选择分类' ? '其他' : skillForm.value.category,
+    level: skillLevel.value,
+  })
+  skillForm.value.name = ''
+}
+
+const extractSkills = async () => {
+  extractedSkills.value = await api.extractSkills({
+    targetRole: 'Java 后端开发工程师',
+  })
+}
+
+const applyExtractedSkill = async (skill) => {
+  skillGroups.value = await api.saveSkill({
+    category: '后端开发',
+    name: skill.name,
+    level: skill.level,
+    percent: skill.percent,
+  })
+}
+
+onMounted(async () => {
+  try {
+    await loadSkills()
+  } catch (error) {
+    console.warn('Failed to load skills', error)
+  }
+})
 </script>

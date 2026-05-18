@@ -19,7 +19,7 @@
         <span v-for="skill in resume.skills" :key="skill">{{ skill }}</span>
       </div>
     </section>
-    <section v-if="exportMode" class="resume-section timeline-section">
+    <section v-if="hasWorkExperience" class="resume-section timeline-section">
       <h3><Icon name="work" :size="24" />工作经历</h3>
       <div v-for="item in resume.work" :key="item.company" class="timeline-item">
         <div class="resume-item-title">
@@ -33,8 +33,8 @@
       </div>
     </section>
     <section v-else class="resume-section">
-      <h3><Icon name="work" :size="24" />核心项目经验</h3>
-      <div v-for="item in resume.projects" :key="item.name" class="resume-project-item">
+      <h3><Icon name="work" :size="24" />{{ projectSectionTitle }}</h3>
+      <div v-for="item in resume.projects || []" :key="item.name" class="resume-project-item">
         <div class="resume-item-title">
           <strong>{{ item.name }}</strong>
           <span>{{ item.period }}</span>
@@ -79,4 +79,6 @@ const contactIcons = ['phone', 'mail', 'location', 'link']
 const exportContactIcons = ['mail', 'phone', 'location', 'link']
 
 const icons = computed(() => (props.exportMode ? exportContactIcons : contactIcons))
+const hasWorkExperience = computed(() => props.exportMode && Array.isArray(props.resume.work) && props.resume.work.length > 0)
+const projectSectionTitle = computed(() => (props.exportMode ? '项目经历' : '核心项目经验'))
 </script>

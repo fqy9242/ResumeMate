@@ -576,6 +576,16 @@ select:focus {
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
+.primary-button:disabled,
+.outline-button:disabled,
+.soft-button:disabled,
+.ghost-button:disabled,
+.pill-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+  transform: none;
+}
+
 .primary-button {
   color: #fff;
   background: #0758d8;
@@ -1550,6 +1560,25 @@ select:focus {
 .resume-stage {
   display: flex;
   justify-content: center;
+}
+
+.preview-page {
+  width: 100%;
+}
+
+.preview-page-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.inline-status {
+  margin: 0 auto 18px;
+  width: min(100%, 760px);
+  color: #0050cb;
+  font-weight: 700;
+  text-align: right;
 }
 
 .resume-document {
@@ -2544,3 +2573,49 @@ input:focus, textarea:focus, select:focus {
   box-shadow: 0 8px 16px rgba(15, 23, 42, 0.08);
 }
 
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body,
+  #app {
+    width: 210mm;
+    min-height: 297mm;
+    background: #fff !important;
+  }
+
+  .sidebar,
+  .topbar,
+  .no-print,
+  .vue-devtools__anchor,
+  .vue-devtools__panel {
+    display: none !important;
+  }
+
+  .app-shell,
+  .main-shell,
+  .page-canvas,
+  .resume-preview-canvas,
+  .preview-page,
+  .resume-stage {
+    display: block !important;
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+
+  .resume-document,
+  .resume-document.export {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}

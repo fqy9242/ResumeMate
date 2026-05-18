@@ -23,20 +23,57 @@
           </div>
         </div>
         <div class="suggestion-action">
-          <button class="primary-button"><Icon name="check" :size="24" />一键应用</button>
+          <button class="primary-button" :disabled="isApplied(item)" @click="applySuggestion(item)">
+            <Icon name="check" :size="24" />{{ isApplied(item) ? '已应用' : '一键应用' }}
+          </button>
         </div>
       </article>
     </div>
     <div class="floating-footer">
-      <button class="outline-button" @click="go('preview')"><Icon name="check" :size="20" />全部应用并预览</button>
+      <button class="outline-button" @click="applyAllAndPreview"><Icon name="check" :size="20" />全部应用并预览</button>
     </div>
   </section>
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { optimizeSuggestions } from '../data'
+import { optimizeSuggestions as fallbackOptimizeSuggestions } from '../data'
+import { api } from '../api'
+import { applyOptimizationSuggestion, applyOptimizationSuggestions, getStoredResume, storeResume } from '../resumeWorkflow'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+const optimizeSuggestions = ref(fallbackOptimizeSuggestions)
+const appliedSuggestionTags = ref(new Set())
 const router = useRouter()
-const go = (target) => router.push('/' + target)
+
+const isApplied = (item) => appliedSuggestionTags.value.has(item.tag)
+
+const markApplied = (item) => {
+  appliedSuggestionTags.value = new Set([...appliedSuggestionTags.value, item.tag])
+}
+
+const loadWorkingResume = async () => getStoredResume() || api.getGeneratedResume()
+
+const applySuggestion = async (item) => {
+  const updatedResume = applyOptimizationSuggestion(await loadWorkingResume(), item)
+  storeResume(updatedResume)
+  markApplied(item)
+}
+
+const applyAllAndPreview = async () => {
+  const updatedResume = applyOptimizationSuggestions(await loadWorkingResume(), optimizeSuggestions.value)
+  storeResume(updatedResume)
+  appliedSuggestionTags.value = new Set(optimizeSuggestions.value.map((item) => item.tag))
+  router.push('/preview')
+}
+
+onMounted(async () => {
+  try {
+    optimizeSuggestions.value = await api.optimizeResume({
+      targetRole: (await loadWorkingResume())?.title,
+    })
+  } catch (error) {
+    console.warn('Failed to load optimization suggestions', error)
+  }
+})
 </script>

@@ -1,0 +1,59 @@
+package top.codeflux.resumeMate.domain;
+
+import java.util.List;
+
+public final class AiModels {
+
+    private AiModels() {
+    }
+
+    public record JdAnalysisRequest(String rawDescription, String title, String company) {
+    }
+
+    public record GenerateResumeRequest(String templateTitle, String targetRole) {
+    }
+
+    public record MatchAnalysisRequest(String targetRole, String jdText) {
+    }
+
+    public record OptimizationRequest(String targetRole) {
+    }
+
+    public record JdAnalysis(
+            String summary,
+            List<String> keywords,
+            List<JdSkill> skills,
+            List<String> experienceRequirements,
+            List<String> bonus
+    ) {
+    }
+
+    public record JdSkill(String label, String priority, int percent) {
+    }
+
+    public record MatchReport(
+            int totalScore,
+            String percentile,
+            List<MatchMetric> metrics,
+            List<String> missingSkills,
+            String diagnosis,
+            List<AdviceStep> adviceSteps
+    ) {
+    }
+
+    public record MatchMetric(String label, int value, String icon, String tone) {
+    }
+
+    public record AdviceStep(String title, String detail) {
+    }
+
+    public record OptimizeSuggestion(
+            String tag,
+            String icon,
+            String tone,
+            String desc,
+            String original,
+            String optimized
+    ) {
+    }
+}

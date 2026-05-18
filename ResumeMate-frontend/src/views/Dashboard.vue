@@ -38,11 +38,25 @@
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { dashboardStats, quickActions } from '../data'
+import { dashboardStats as fallbackStats, quickActions as fallbackActions } from '../data'
+import { api } from '../api'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+const dashboardStats = ref(fallbackStats)
+const quickActions = ref(fallbackActions)
 const router = useRouter()
 const go = (target) => {
   router.push('/' + target)
 }
+
+onMounted(async () => {
+  try {
+    const dashboard = await api.getDashboard()
+    dashboardStats.value = dashboard.stats
+    quickActions.value = dashboard.quickActions
+  } catch (error) {
+    console.warn('Failed to load dashboard data', error)
+  }
+})
 </script>

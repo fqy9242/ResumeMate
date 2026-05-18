@@ -39,11 +39,11 @@
             返回修改
           </button>
           <div class="topbar-actions export-actions">
-            <button class="soft-button"><Icon name="style" :size="20" />切换模板</button>
-            <button class="soft-button"><Icon name="save" :size="20" />保存当前版本</button>
+            <button class="soft-button" @click="go('generate')"><Icon name="style" :size="20" />切换模板</button>
+            <button class="soft-button" @click="saveVersion"><Icon name="save" :size="20" />保存当前版本</button>
             <span class="toolbar-divider"></span>
-            <button class="outline-button"><Icon name="word" :size="20" />导出 Word</button>
-            <button class="primary-button compact"><Icon name="pdf" :size="20" />导出 PDF</button>
+            <button class="outline-button" @click="exportWord"><Icon name="word" :size="20" />导出 Word</button>
+            <button class="primary-button compact" @click="exportPdf"><Icon name="pdf" :size="20" />导出 PDF</button>
           </div>
         </template>
         <template v-else>
@@ -79,6 +79,18 @@ const currentRoute = useRoute()
 
 const go = (target) => {
   router.push('/' + target)
+}
+
+const exportPdf = () => {
+  window.dispatchEvent(new CustomEvent('resumemate:export-pdf'))
+}
+
+const exportWord = () => {
+  window.dispatchEvent(new CustomEvent('resumemate:export-word'))
+}
+
+const saveVersion = () => {
+  window.dispatchEvent(new CustomEvent('resumemate:save-version'))
 }
 
 const isPreviewRoute = computed(() => currentRoute.path === '/preview')

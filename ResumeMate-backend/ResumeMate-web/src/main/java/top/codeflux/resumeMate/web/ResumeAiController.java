@@ -1,0 +1,65 @@
+package top.codeflux.resumeMate.web;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import top.codeflux.resumeMate.common.ApiResponse;
+import top.codeflux.resumeMate.domain.AiModels.GenerateResumeRequest;
+import top.codeflux.resumeMate.domain.AiModels.JdAnalysis;
+import top.codeflux.resumeMate.domain.AiModels.JdAnalysisRequest;
+import top.codeflux.resumeMate.domain.AiModels.MatchAnalysisRequest;
+import top.codeflux.resumeMate.domain.AiModels.MatchReport;
+import top.codeflux.resumeMate.domain.AiModels.OptimizationRequest;
+import top.codeflux.resumeMate.domain.AiModels.OptimizeSuggestion;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
+import top.codeflux.resumeMate.service.ResumeAiService;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+public class ResumeAiController {
+
+    private final ResumeAiService resumeAiService;
+
+    public ResumeAiController(ResumeAiService resumeAiService) {
+        this.resumeAiService = resumeAiService;
+    }
+
+    @GetMapping("/jd/sample")
+    public ApiResponse<JdAnalysis> getSampleJdAnalysis() {
+        return ApiResponse.ok(resumeAiService.getSampleJdAnalysis());
+    }
+
+    @PostMapping("/jd/analyze")
+    public ApiResponse<JdAnalysis> analyzeJd(@RequestBody JdAnalysisRequest request) {
+        return ApiResponse.ok(resumeAiService.analyzeJd(request));
+    }
+
+    @GetMapping("/match/report")
+    public ApiResponse<MatchReport> getMatchReport() {
+        return ApiResponse.ok(resumeAiService.getMatchReport());
+    }
+
+    @PostMapping("/match/analyze")
+    public ApiResponse<MatchReport> analyzeMatch(@RequestBody MatchAnalysisRequest request) {
+        return ApiResponse.ok(resumeAiService.getMatchReport());
+    }
+
+    @GetMapping("/optimize/suggestions")
+    public ApiResponse<List<OptimizeSuggestion>> getOptimizeSuggestions() {
+        return ApiResponse.ok(resumeAiService.getOptimizeSuggestions());
+    }
+
+    @PostMapping("/optimize")
+    public ApiResponse<List<OptimizeSuggestion>> optimizeResume(@RequestBody OptimizationRequest request) {
+        return ApiResponse.ok(resumeAiService.getOptimizeSuggestions());
+    }
+
+    @PostMapping("/resumes/generate")
+    public ApiResponse<ResumeDocumentData> generateResume(@RequestBody GenerateResumeRequest request) {
+        return ApiResponse.ok(resumeAiService.generateResume(request));
+    }
+}
