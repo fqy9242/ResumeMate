@@ -450,6 +450,23 @@ button {
   line-height: 1.55;
 }
 
+.quick-card:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.quick-card:disabled:hover {
+  transform: none;
+  box-shadow: var(--shadow);
+}
+
+.quick-feedback {
+  margin: 18px 0 0;
+  color: #0758d8;
+  font-size: 15px;
+  font-weight: 700;
+}
+
 .glass-card,
 .ai-card,
 .template-card,
@@ -468,6 +485,25 @@ button {
   box-shadow: 0 16px 36px rgba(15, 23, 42, 0.08);
 }
 
+.empty-state {
+  padding: 34px;
+  color: #475569;
+  text-align: center;
+}
+
+.empty-state h2 {
+  margin: 0 0 10px;
+  color: #111827;
+  font-size: 22px;
+}
+
+.empty-state p,
+.empty-note {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.7;
+}
+
 .two-column-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
@@ -479,10 +515,83 @@ button {
   padding: 44px;
 }
 
+.profile-photo-section {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  margin-bottom: 30px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.profile-photo-preview {
+  width: 112px;
+  height: 144px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #0758d8;
+  background: #f8fafc;
+  border: 1px solid #c8d0df;
+  border-radius: 6px;
+  font-size: 42px;
+  font-weight: 800;
+}
+
+.profile-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-photo-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.profile-photo-actions strong {
+  color: #111827;
+  font-size: 20px;
+}
+
+.profile-photo-actions p {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
+}
+
+.education-section {
+  margin-top: 34px;
+  padding-top: 28px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.section-inline-title {
+  margin-bottom: 22px;
+}
+
+.section-inline-title h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.section-inline-title p {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
 }
 
 .field {
@@ -601,6 +710,11 @@ select:focus {
   padding: 0 22px;
 }
 
+.outline-button.compact {
+  min-height: 42px;
+  padding: 0 18px;
+}
+
 .primary-button.pale {
   color: #0050cb;
   background: #dbe8ff;
@@ -616,6 +730,22 @@ select:focus {
 
 .outline-button.wide {
   width: 100%;
+}
+
+.diagnosis-feedback {
+  margin: 0 0 16px;
+  color: #0758d8;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.save-feedback {
+  margin: 18px 0 0;
+  color: #0758d8;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: right;
 }
 
 .soft-button,
@@ -1151,6 +1281,11 @@ select:focus {
   top: 88px;
 }
 
+.target-role-card {
+  margin-bottom: 18px;
+  padding: 20px;
+}
+
 .template-card {
   width: 100%;
   display: grid;
@@ -1609,6 +1744,27 @@ select:focus {
   text-align: center;
 }
 
+.resume-doc-head.with-photo {
+  min-height: 146px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: 26px;
+  align-items: start;
+  text-align: left;
+}
+
+.resume-doc-head.with-photo .resume-contact-row {
+  justify-content: flex-start;
+}
+
+.resume-doc-photo {
+  width: 112px;
+  height: 144px;
+  object-fit: cover;
+  border: 1px solid #c8d0df;
+  border-radius: 4px;
+}
+
 .resume-doc-head h1 {
   margin: 0 0 14px;
   color: #111418;
@@ -1711,6 +1867,39 @@ select:focus {
   padding-left: 22px;
 }
 
+.resume-document.lapis-markdown-document {
+  width: min(100%, 794px);
+  min-height: 1123px;
+  padding: 0;
+  border-top: 0;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: var(--shadow-strong);
+  overflow: hidden;
+}
+
+.resume-document.lapis-markdown-document.compact {
+  width: min(100%, 680px);
+  min-height: 962px;
+}
+
+.resume-document.lapis-markdown-document.export {
+  width: min(100%, 794px);
+  min-height: 1123px;
+}
+
+.lapis-preview-frame {
+  width: 100%;
+  height: 1123px;
+  border: 0;
+  background: #fff;
+  display: block;
+}
+
+.resume-document.lapis-markdown-document.compact .lapis-preview-frame {
+  height: 962px;
+}
+
 .timeline-section {
   position: relative;
 }
@@ -1775,6 +1964,29 @@ select:focus {
   padding: 0 32px 18px;
   color: #667085;
   border-bottom: 1px solid #d8dee9;
+}
+
+.resume-doc-table-head,
+.resume-doc-row {
+  grid-template-columns: 1.45fr 1.1fr 0.85fr 0.85fr 0.55fr;
+}
+
+.resume-doc-table-head {
+  display: grid;
+  gap: 20px;
+  padding: 0 32px 18px;
+  color: #667085;
+  border-bottom: 1px solid #d8dee9;
+}
+
+.storage-label {
+  margin: 8px 0 0;
+  color: #667085;
+  font-size: 13px;
+}
+
+.resume-doc-edit {
+  margin-top: 28px;
 }
 
 .history-list {
@@ -2085,6 +2297,19 @@ select:focus {
   margin: 28px 0;
 }
 
+.login-error {
+  margin: 14px 0 0 !important;
+  color: #b42318 !important;
+  font-size: 14px !important;
+  font-weight: 700;
+}
+
+.login-mode-placeholder {
+  margin-top: 24px;
+  color: #4b5563;
+  line-height: 1.7;
+}
+
 .checkbox-row {
   display: inline-flex;
   align-items: center;
@@ -2129,14 +2354,20 @@ select:focus {
   }
 
   .history-table-head,
-  .history-row {
+  .history-row,
+  .resume-doc-table-head,
+  .resume-doc-row {
     grid-template-columns: 1.4fr 1fr 0.5fr;
   }
 
   .history-table-head span:nth-child(4),
   .history-table-head span:nth-child(5),
+  .resume-doc-table-head span:nth-child(4),
+  .resume-doc-table-head span:nth-child(5),
   .history-row > div:nth-child(4),
-  .history-row > div:nth-child(5) {
+  .history-row > div:nth-child(5),
+  .resume-doc-row > div:nth-child(4),
+  .resume-doc-row > div:nth-child(5) {
     display: none;
   }
 }
@@ -2190,9 +2421,11 @@ select:focus {
   .compare-grid,
   .suggestion-card,
   .stat-card,
-  .history-table-head,
-  .history-row,
-  .login-card {
+    .history-table-head,
+    .history-row,
+    .resume-doc-table-head,
+    .resume-doc-row,
+    .login-card {
     grid-template-columns: 1fr;
   }
 
@@ -2200,6 +2433,24 @@ select:focus {
   .jd-result-grid,
   .bonus-grid {
     grid-template-columns: 1fr;
+  }
+
+  .profile-photo-section,
+  .resume-doc-head.with-photo {
+    grid-template-columns: 1fr;
+  }
+
+  .resume-doc-head.with-photo {
+    text-align: center;
+  }
+
+  .resume-doc-head.with-photo .resume-contact-row {
+    justify-content: center;
+  }
+
+  .resume-doc-photo,
+  .profile-photo-preview {
+    justify-self: center;
   }
 
   .field.full {
@@ -2618,4 +2869,30 @@ input:focus, textarea:focus, select:focus {
     border-radius: 0 !important;
     box-shadow: none !important;
   }
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.generate-button {
+  margin-top: auto;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  border-radius: 12px;
+  color: #fff;
+  background: #0758d8;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 80, 203, 0.18);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.generate-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(0, 80, 203, 0.25);
 }

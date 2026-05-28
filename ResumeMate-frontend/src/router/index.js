@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { isAuthenticated } from '../auth'
 
 const routes = [
   { path: '/', redirect: '/login' },
@@ -13,10 +14,12 @@ const routes = [
       { path: 'skills', component: () => import('../views/Skills.vue') },
       { path: 'jd', component: () => import('../views/Jd.vue') },
       { path: 'generate', component: () => import('../views/Generate.vue') },
+      { path: 'resumes', component: () => import('../views/ResumeDocuments.vue') },
       { path: 'match', component: () => import('../views/Match.vue') },
       { path: 'optimize', component: () => import('../views/Optimize.vue') },
       { path: 'preview', component: () => import('../views/Preview.vue') },
       { path: 'history', component: () => import('../views/History.vue') },
+      { path: 'settings', component: () => import('../views/Settings.vue') },
     ]
   }
 ]
@@ -24,6 +27,19 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes
+})
+
+router.beforeEach((to) => {
+  if (to.path === '/login') {
+    return isAuthenticated() ? '/dashboard' : true
+  }
+  if (!isAuthenticated()) {
+    return {
+      path: '/login',
+      query: { redirect: to.fullPath },
+    }
+  }
+  return true
 })
 
 export default router

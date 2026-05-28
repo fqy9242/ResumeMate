@@ -1,11 +1,40 @@
 <template>
   <section class="page-container">
     <div class="page-heading">
-      <h1>基础档案</h1>
-      <p>完善您的个人信息，AI 将为您量身定制简历内容。</p>
+      <h1>个人中心</h1>
+      <p>管理您的个人信息、项目经历和技能特长。</p>
     </div>
-    <div class="two-column-layout">
-      <form class="glass-card form-card">
+
+    <div class="personal-tabs">
+      <button
+        v-for="tab in tabs"
+        :key="tab.key"
+        class="tab-button"
+        :class="{ active: activeTab === tab.key }"
+        @click="activeTab = tab.key"
+      >
+        <Icon :name="tab.icon" :size="20" />
+        <span>{{ tab.label }}</span>
+      </button>
+    </div>
+
+    <!-- 个人信息 Tab -->
+    <div v-if="activeTab === 'profile'" class="two-column-layout">
+      <form class="glass-card form-card" @submit.prevent="saveAndContinue">
+        <section class="profile-photo-section">
+          <div class="profile-photo-preview">
+            <img v-if="profile.photoUrl" :src="profile.photoUrl" alt="个人照片" />
+            <span v-else>{{ profileInitial }}</span>
+          </div>
+          <div class="profile-photo-actions">
+            <strong>个人照片</strong>
+            <p>{{ photoMessage || '上传后，生成简历时会自动适配头像版布局。' }}</p>
+            <input ref="photoInput" type="file" accept="image/*" class="hidden-file-input" @change="uploadPhoto" />
+            <button type="button" class="outline-button compact" :disabled="photoUploading" @click="selectPhoto">
+              <Icon name="user" :size="18" />{{ photoUploading ? '正在上传...' : '上传照片' }}
+            </button>
+          </div>
+        </section>
         <div class="form-grid">
           <label class="field">
             <span>姓名 <b>*</b></span>
@@ -41,18 +70,6 @@
               <option>其他</option>
             </select>
           </label>
-          <label class="field">
-            <span>毕业院校 <b>*</b></span>
-            <input v-model="profile.school" placeholder="请输入学校全称" />
-          </label>
-          <label class="field">
-            <span>所学专业 <b>*</b></span>
-            <input v-model="profile.major" placeholder="请输入专业名称" />
-          </label>
-          <label class="field">
-            <span>求职意向</span>
-            <input v-model="profile.targetRole" placeholder="例如：前端开发工程师、产品经理" />
-          </label>
           <label class="field full">
             <span class="field-title">
               自我介绍
@@ -61,10 +78,47 @@
             <textarea v-model="profile.introduction" placeholder="简述您的核心优势、工作态度及职业规划..."></textarea>
           </label>
         </div>
+
+        <section class="education-section">
+          <div class="section-inline-title">
+            <h2>教育经历</h2>
+            <p>填写院校、专业和在读时间，用于生成简历教育背景。</p>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>毕业院校 <b>*</b></span>
+              <input v-model="education.school" placeholder="请输入学校全称" />
+            </label>
+            <label class="field">
+              <span>所学专业 <b>*</b></span>
+              <input v-model="education.major" placeholder="请输入专业名称" />
+            </label>
+            <label class="field">
+              <span>学历/学位</span>
+              <input v-model="education.degree" placeholder="例如：本科、硕士" />
+            </label>
+            <label class="field">
+              <span>入学时间</span>
+              <input v-model="education.startDate" placeholder="例如：2020.09" />
+            </label>
+            <label class="field">
+              <span>毕业时间</span>
+              <input v-model="education.endDate" placeholder="例如：2024.06" />
+            </label>
+            <label class="field full">
+              <span>教育经历补充</span>
+              <textarea v-model="education.description" placeholder="可填写主修课程、获奖、校园项目等..."></textarea>
+            </label>
+          </div>
+        </section>
+
         <div class="form-actions">
           <button type="button" class="ghost-button">取消</button>
-          <button type="button" class="primary-button" @click="saveAndContinue">保存并继续</button>
+          <button type="submit" class="primary-button" :disabled="saving">
+            {{ saving ? '正在保存...' : '保存个人信息' }}
+          </button>
         </div>
+        <p v-if="saveMessage" class="save-feedback">{{ saveMessage }}</p>
       </form>
 
       <aside class="insight-column">
@@ -75,38 +129,203 @@
           </div>
           <div class="mini-panel">
             <h3><Icon name="lightbulb" :size="18" />填写策略</h3>
-            <p>在“自我介绍”部分，建议您重点 <strong>突出您的专业优势</strong>。结合您填写的求职意向，系统检测到量化数据能显著提升简历吸引力。</p>
+            <p>{{ primaryInsight }}</p>
           </div>
           <div class="mini-panel">
             <h3><Icon name="edit-note" :size="18" />话术参考</h3>
             <ul>
-              <li>"具备扎实的[专业]理论基础..."</li>
-              <li>"曾主导完成[项目]，效率提升..."</li>
-              <li>"对[行业趋势]有深入研究..."</li>
+              <li v-for="tip in diagnosisTips" :key="tip">{{ tip }}</li>
             </ul>
           </div>
-          <button class="outline-button wide"><Icon name="magic" :size="20" />AI 一键诊断当前填写内容</button>
+          <p v-if="diagnosisMessage" class="diagnosis-feedback">{{ diagnosisMessage }}</p>
+          <button type="button" class="outline-button wide" :disabled="diagnosing" @click="diagnoseProfile">
+            <Icon name="magic" :size="20" />{{ diagnosing ? '正在诊断...' : 'AI 一键诊断当前填写内容' }}
+          </button>
         </section>
         <section class="glass-card progress-card">
           <div class="card-line">
             <strong>资料完整度</strong>
-            <b>45%</b>
+            <b>{{ completionPercent }}%</b>
           </div>
-          <div class="meter-track"><span style="width: 45%"></span></div>
-          <p>完善基础信息可提升简历匹配精度</p>
+          <div class="meter-track"><span :style="{ width: `${completionPercent}%` }"></span></div>
+          <p>{{ completionText }}</p>
         </section>
       </aside>
     </div>
+
+    <!-- 项目经验 Tab -->
+    <div v-if="activeTab === 'projects'">
+      <article v-for="project in projects" :key="project.id || project.name" class="glass-card project-card">
+        <div class="project-head">
+          <div>
+            <h2>{{ project.name }} <span>{{ project.role }}</span></h2>
+            <p><Icon name="calendar" :size="18" />{{ project.period }}</p>
+          </div>
+          <div class="project-actions">
+            <button @click="startEditProject(project)"><Icon name="edit" :size="24" /></button>
+            <button @click="removeProject(project)"><Icon name="trash" :size="24" /></button>
+          </div>
+        </div>
+        <div class="chip-row">
+          <span v-for="tag in project.tags || []" :key="tag" class="blue-chip">{{ tag }}</span>
+        </div>
+        <div class="project-section">
+          <h3>项目描述</h3>
+          <p class="boxed-text">{{ project.description }}</p>
+        </div>
+        <div class="split-grid">
+          <div class="project-section">
+            <h3>核心职责</h3>
+            <ul class="boxed-list">
+              <li v-for="item in project.responsibilities || []" :key="item">{{ item }}</li>
+            </ul>
+          </div>
+          <div class="project-section">
+            <h3>项目亮点</h3>
+            <ul class="boxed-list">
+              <li v-for="item in project.highlights || []" :key="item">{{ item }}</li>
+            </ul>
+          </div>
+        </div>
+        <div class="project-footer">
+          <button class="primary-button" @click="optimizeProject(project)"><Icon name="sparkle" :size="22" />AI 优化项目描述</button>
+        </div>
+      </article>
+      <article v-if="projects.length === 0" class="glass-card empty-state">
+        <h2>暂无项目经历</h2>
+        <p>添加你的真实项目后，这里会用于生成简历和匹配分析。</p>
+      </article>
+      <article v-if="showProjectEditor" class="glass-card form-card">
+        <div class="form-grid">
+          <label class="field">
+            <span>项目名称</span>
+            <input v-model="projectForm.name" placeholder="例如：智能简历系统" />
+          </label>
+          <label class="field">
+            <span>担任角色</span>
+            <input v-model="projectForm.role" placeholder="例如：核心开发" />
+          </label>
+          <label class="field">
+            <span>项目周期</span>
+            <input v-model="projectForm.period" placeholder="例如：2026.01 - 至今" />
+          </label>
+          <label class="field">
+            <span>技术标签</span>
+            <input v-model="tagText" placeholder="用逗号分隔，例如 Spring Boot, Vue 3" />
+          </label>
+          <label class="field full">
+            <span>项目描述</span>
+            <textarea v-model="projectForm.description" placeholder="简述项目背景、目标和业务价值"></textarea>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="ghost-button" @click="cancelEditProject">取消</button>
+          <button type="button" class="primary-button" @click="saveProject">保存项目</button>
+        </div>
+      </article>
+      <button class="add-dashed-card" @click="startCreateProject">
+        <span><Icon name="plus" :size="30" /></span>
+        <strong>添加项目经历</strong>
+        <p>丰富项目经验，提升匹配成功率</p>
+      </button>
+    </div>
+
+    <!-- 技能特长 Tab -->
+    <div v-if="activeTab === 'skills'">
+      <div class="page-heading horizontal">
+        <div></div>
+        <button class="outline-button" @click="extractSkills"><Icon name="sparkle" :size="18" />AI 技能提取</button>
+      </div>
+      <div class="skills-layout">
+        <aside class="skill-editor">
+          <section class="glass-card add-skill-card">
+            <h2><Icon name="plus" :size="26" />添加新技能</h2>
+            <label class="field">
+              <span>技能名称</span>
+              <input v-model="skillForm.name" placeholder="例如：React, Python, 数据分析" />
+            </label>
+            <label class="field">
+              <span>分类</span>
+              <select v-model="skillForm.category">
+                <option>选择分类</option>
+                <option>前端开发</option>
+                <option>后端开发</option>
+                <option>数据库</option>
+                <option>DevOps / 部署</option>
+                <option>UI/UX 设计</option>
+                <option>项目管理</option>
+                <option>其他</option>
+              </select>
+            </label>
+            <div class="skill-slider">
+              <div class="card-line"><span>熟练度评估</span><b>{{ skillLevel }} ({{ skillForm.percent }}%)</b></div>
+              <input v-model.number="skillForm.percent" type="range" min="0" max="100" />
+              <div class="slider-labels"><span>了解</span><span>熟悉</span><span>掌握</span><span>精通</span></div>
+            </div>
+            <button class="primary-button block" @click="saveSkill"><Icon name="save" :size="22" />保存技能</button>
+          </section>
+          <section class="ai-suggestion">
+            <h3><Icon name="lightbulb" :size="22" />AI 建议</h3>
+            <p>根据您的目标岗位，建议补充以下热门技能：</p>
+            <div class="chip-row">
+              <button v-for="skill in extractedSkills" :key="skill.name" class="pill-button" @click="applyExtractedSkill(skill)">
+                <Icon name="plus" :size="16" />{{ skill.name }}
+              </button>
+            </div>
+            <p v-if="extractedSkills.length === 0" class="empty-note">暂无可提取技能，请先补充真实岗位或简历内容。</p>
+          </section>
+        </aside>
+        <section class="skill-groups">
+          <article v-for="group in skillGroups" :key="group.title" class="glass-card skill-group-card">
+            <div class="skill-group-head">
+              <h2><Icon :name="group.icon" :size="28" />{{ group.title }}</h2>
+              <span>{{ group.count }}</span>
+            </div>
+            <div v-for="skill in group.skills" :key="skill.name" class="skill-row">
+              <div class="card-line">
+                <strong>{{ skill.name }}</strong>
+                <span>{{ skill.level }}</span>
+              </div>
+              <div class="meter-track"><span :style="progressStyle(skill.percent)"></span></div>
+            </div>
+          </article>
+          <article v-if="skillGroups.length === 0" class="glass-card empty-state">
+            <h2>暂无技能信息</h2>
+            <p>保存真实技能后，会同步用于简历生成和岗位匹配。</p>
+          </article>
+        </section>
+      </div>
+    </div>
   </section>
 </template>
+
 <script setup>
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
 
-const router = useRouter()
-const go = (target) => router.push('/' + target)
+const activeTab = ref('profile')
+
+const tabs = [
+  { key: 'profile', label: '个人信息', icon: 'user' },
+  { key: 'projects', label: '项目经验', icon: 'project' },
+  { key: 'skills', label: '技能特长', icon: 'brain' },
+]
+
+// 个人信息相关
+const saving = ref(false)
+const saveMessage = ref('')
+const diagnosing = ref(false)
+const diagnosisMessage = ref('')
+const photoUploading = ref(false)
+const photoMessage = ref('')
+const photoInput = ref(null)
+const primaryInsight = ref('在"自我介绍"部分，建议您重点突出专业优势、代表项目和量化成果。')
+const diagnosisTips = ref([
+  '具备扎实的专业理论基础，并能结合业务场景落地。',
+  '曾主导完成核心项目，推动效率、性能或转化指标提升。',
+  '生成简历时再填写本次投递职位，系统会按岗位调整表达重点。',
+])
 const profile = ref({
   name: '',
   gender: '请选择性别',
@@ -114,26 +333,293 @@ const profile = ref({
   phone: '',
   email: '',
   education: '请选择学历',
-  school: '',
-  major: '',
   targetRole: '',
   introduction: '',
+  photoUrl: '',
+  photoStorageType: '',
+  photoStorageKey: '',
+  photoContentType: '',
+})
+const education = ref({
+  id: 'default',
+  school: '',
+  major: '',
+  degree: '',
+  startDate: '',
+  endDate: '',
+  description: '',
 })
 
-const saveAndContinue = async () => {
+const requiredFields = [
+  ['name', '姓名'],
+  ['phone', '手机号码'],
+  ['email', '电子邮箱'],
+  ['education', '最高学历'],
+  ['introduction', '自我介绍'],
+]
+
+const hasUsefulValue = (key) => {
+  const value = profile.value[key]
+  if (!value || !String(value).trim()) {
+    return false
+  }
+  return !String(value).startsWith('请选择')
+}
+
+const completionPercent = computed(() => {
+  const completed = requiredFields.filter(([key]) => hasUsefulValue(key)).length
+  return Math.round((completed / requiredFields.length) * 100)
+})
+
+const completionText = computed(() => {
+  if (completionPercent.value >= 90) {
+    return '基础信息完整，可以进入项目经历和技能补充。'
+  }
+  if (completionPercent.value >= 60) {
+    return '继续补齐联系方式和自我介绍，可提升简历内容质量。'
+  }
+  return '先补齐必填基础信息，AI 才能给出更准确的建议。'
+})
+
+const profileInitial = computed(() => (profile.value.name || '照').trim().slice(0, 1))
+
+const selectPhoto = () => {
+  photoInput.value?.click()
+}
+
+const uploadPhoto = async (event) => {
+  const file = event.target.files?.[0]
+  if (!file || photoUploading.value) {
+    return
+  }
+
+  photoUploading.value = true
+  photoMessage.value = '正在上传照片...'
+  try {
+    profile.value = await api.uploadProfilePhoto(file)
+    photoMessage.value = '照片已保存。'
+  } catch (error) {
+    console.warn('Failed to upload profile photo', error)
+    photoMessage.value = '照片上传失败，请确认后端服务已启动后重试。'
+  } finally {
+    photoUploading.value = false
+    event.target.value = ''
+  }
+}
+
+const diagnoseProfile = async () => {
+  if (diagnosing.value) {
+    return
+  }
+
+  diagnosing.value = true
+  diagnosisMessage.value = '正在分析当前填写内容...'
   try {
     profile.value = await api.saveProfile(profile.value)
+    const diagnosis = await api.diagnoseProfile({ profile: profile.value })
+    primaryInsight.value = diagnosis.headline
+    diagnosisTips.value = diagnosis.tips?.length ? diagnosis.tips : diagnosisTips.value
+    diagnosisMessage.value = `${diagnosis.source}，当前填写内容已保存。`
+  } catch (error) {
+    console.warn('Failed to diagnose profile', error)
+    diagnosisMessage.value = '诊断失败，请确认后端服务已启动后重试。'
+  } finally {
+    diagnosing.value = false
+  }
+}
+
+const saveAndContinue = async () => {
+  if (saving.value) {
+    return
+  }
+
+  saving.value = true
+  saveMessage.value = '正在保存个人信息...'
+  try {
+    profile.value = await api.saveProfile(profile.value)
+    education.value = await api.saveEducation(education.value)
+    saveMessage.value = '保存成功！'
   } catch (error) {
     console.warn('Failed to save profile', error)
+    saveMessage.value = '保存失败，请确认后端服务已启动后重试。'
+  } finally {
+    saving.value = false
   }
-  go('projects')
+}
+
+// 项目经验相关
+const projects = ref([])
+const showProjectEditor = ref(false)
+const tagText = ref('')
+const projectForm = ref(emptyProject())
+
+function emptyProject() {
+  return {
+    id: '',
+    name: '',
+    role: '',
+    period: '',
+    tags: [],
+    description: '',
+    responsibilities: [],
+    highlights: [],
+  }
+}
+
+const loadProjects = async () => {
+  projects.value = await api.getProjects()
+}
+
+const startCreateProject = () => {
+  projectForm.value = emptyProject()
+  tagText.value = ''
+  showProjectEditor.value = true
+}
+
+const startEditProject = (project) => {
+  projectForm.value = { ...project }
+  tagText.value = (project.tags || []).join(', ')
+  showProjectEditor.value = true
+}
+
+const cancelEditProject = () => {
+  showProjectEditor.value = false
+  projectForm.value = emptyProject()
+  tagText.value = ''
+}
+
+const saveProject = async () => {
+  const payload = {
+    ...projectForm.value,
+    id: projectForm.value.id || `project-${Date.now()}`,
+    tags: tagText.value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean),
+    responsibilities: projectForm.value.responsibilities || [],
+    highlights: projectForm.value.highlights || [],
+  }
+  await api.saveProject(payload)
+  await loadProjects()
+  cancelEditProject()
+}
+
+const optimizeProject = async (project) => {
+  const optimized = await api.optimizeProject(project.id)
+  projects.value = projects.value.map((item) => (item.id === optimized.id ? optimized : item))
+}
+
+const removeProject = async (project) => {
+  await api.deleteProject(project.id)
+  projects.value = projects.value.filter((item) => item.id !== project.id)
+}
+
+// 技能特长相关
+const skillGroups = ref([])
+const extractedSkills = ref([])
+const skillForm = ref({
+  category: '选择分类',
+  name: '',
+  level: '精通',
+  percent: 85,
+})
+
+const progressStyle = (value) => ({ width: `${value}%` })
+const skillLevel = computed(() => {
+  if (skillForm.value.percent >= 85) return '精通'
+  if (skillForm.value.percent >= 70) return '熟练'
+  if (skillForm.value.percent >= 50) return '掌握'
+  return '熟悉'
+})
+
+const loadSkills = async () => {
+  skillGroups.value = await api.getSkills()
+}
+
+const saveSkill = async () => {
+  if (!skillForm.value.name.trim()) return
+  skillGroups.value = await api.saveSkill({
+    ...skillForm.value,
+    category: skillForm.value.category === '选择分类' ? '其他' : skillForm.value.category,
+    level: skillLevel.value,
+  })
+  skillForm.value.name = ''
+}
+
+const extractSkills = async () => {
+  extractedSkills.value = await api.extractSkills({
+    targetRole: '',
+  })
+}
+
+const applyExtractedSkill = async (skill) => {
+  skillGroups.value = await api.saveSkill({
+    category: '后端开发',
+    name: skill.name,
+    level: skill.level,
+    percent: skill.percent,
+  })
 }
 
 onMounted(async () => {
   try {
-    profile.value = await api.getProfile()
+    const [profileData, educationData] = await Promise.all([api.getProfile(), api.getEducation()])
+    profile.value = {
+      ...profile.value,
+      ...profileData,
+      gender: profileData?.gender || '请选择性别',
+      education: profileData?.education || '请选择学历',
+    }
+    education.value = educationData
   } catch (error) {
     console.warn('Failed to load profile', error)
   }
+
+  try {
+    await loadProjects()
+  } catch (error) {
+    console.warn('Failed to load project data', error)
+  }
+
+  try {
+    await loadSkills()
+  } catch (error) {
+    console.warn('Failed to load skills', error)
+  }
 })
 </script>
+
+<style scoped>
+.personal-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding: 6px;
+  background: rgba(247, 249, 251, 0.82);
+  border-radius: 14px;
+  border: 1px solid rgba(194, 198, 216, 0.9);
+}
+
+.tab-button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 20px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #64748b;
+  background: transparent;
+  transition: all 0.2s ease;
+}
+
+.tab-button:hover {
+  color: #1e293b;
+  background: rgba(224, 227, 229, 0.55);
+}
+
+.tab-button.active {
+  color: #fff;
+  background: #0066ff;
+  box-shadow: 0 4px 12px rgba(0, 80, 203, 0.2);
+}
+</style>

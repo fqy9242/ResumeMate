@@ -11,10 +11,10 @@
         </div>
       </div>
 
-      <button class="new-resume-button" @click="go('personal')">
+<!--       <button class="new-resume-button" @click="go('personal')">
         <Icon name="plus" :size="22" />
         新建简历
-      </button>
+      </button> -->
 
       <nav class="side-nav">
         <button
@@ -29,6 +29,11 @@
           <span>{{ item.label }}</span>
         </button>
       </nav>
+
+      <button class="generate-button" @click="go('generate')">
+        <Icon name="sparkle" :size="22" />
+        <span>简历生成</span>
+      </button>
     </aside>
 
     <div class="main-shell">
@@ -54,9 +59,9 @@
               <input placeholder="搜索..." />
             </div>
             <button class="icon-button"><Icon name="bell" :size="24" /></button>
-            <button class="icon-button"><Icon name="settings" :size="24" /></button>
+            <button class="icon-button" @click="go('settings')"><Icon name="settings" :size="24" /></button>
             <button class="icon-button"><Icon name="help" :size="24" /></button>
-            <div class="avatar"><Icon name="user" :size="20" /></div>
+            <div class="avatar clickable" @click="go('personal')"><Icon name="user" :size="20" /></div>
           </div>
         </template>
       </header>
