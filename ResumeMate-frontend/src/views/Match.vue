@@ -2,7 +2,7 @@
   <section class="page-container">
     <div class="page-heading">
       <h1>高级匹配度解析</h1>
-      <p>针对「资深前端开发工程师」岗位的深度AI分析报告</p>
+      <p>基于当前保存的真实简历内容与目标 JD 计算匹配结果。</p>
     </div>
     <div class="match-top-grid">
       <article class="glass-card score-card">
@@ -70,29 +70,19 @@
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { matchMetrics as fallbackMatchMetrics } from '../data'
 import { api } from '../api'
-import { applyOptimizationSuggestions, getStoredResume, storeResume } from '../resumeWorkflow'
+import { applyOptimizationSuggestions, getStoredJdText, getStoredResume, storeResume } from '../resumeWorkflow'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
 const matchReport = ref({
-  totalScore: 82,
-  percentile: '超过 76% 候选人',
-  metrics: fallbackMatchMetrics,
-  missingSkills: ['WebGL 性能优化', 'Rust 跨端开发', '微前端架构 (部分符合)'],
-  diagnosis: '核心前端框架能力扎实，但在高性能图形渲染（WebGL）方向缺乏实战项目支撑，这可能在筛选环节成为短板。',
-  adviceSteps: [
-    {
-      title: '强化架构设计描述',
-      detail: '在「电商重构项目」中，补充关于微前端架构的具体落地细节，强调组件复用率和加载性能的提升数据。',
-    },
-    {
-      title: '补充技术广度关键词',
-      detail: 'JD中多次提到工程化体系建设，建议在技能列表中显式添加 Webpack/Vite 插件开发相关经历。',
-    },
-  ],
+  totalScore: 0,
+  percentile: '未提供JD',
+  metrics: [],
+  missingSkills: [],
+  diagnosis: '请先提供目标JD并完善真实简历内容。',
+  adviceSteps: [],
 })
 const applying = ref(false)
 
@@ -117,7 +107,8 @@ const applyAdvice = async () => {
 onMounted(async () => {
   try {
     matchReport.value = await api.analyzeMatch({
-      targetRole: getStoredResume()?.title || '高级前端开发工程师',
+      targetRole: getStoredResume()?.title || '',
+      jdText: getStoredJdText(),
     })
   } catch (error) {
     console.warn('Failed to load match report', error)

@@ -43,6 +43,7 @@
               <Icon name="plus" :size="16" />{{ skill.name }}
             </button>
           </div>
+          <p v-if="extractedSkills.length === 0" class="empty-note">暂无可提取技能，请先补充真实岗位或简历内容。</p>
         </section>
       </aside>
       <section class="skill-groups">
@@ -59,21 +60,21 @@
             <div class="meter-track"><span :style="progressStyle(skill.percent)"></span></div>
           </div>
         </article>
+        <article v-if="skillGroups.length === 0" class="glass-card empty-state">
+          <h2>暂无技能信息</h2>
+          <p>保存真实技能后，会同步用于简历生成和岗位匹配。</p>
+        </article>
       </section>
     </div>
   </section>
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { skillGroups as fallbackSkillGroups } from '../data'
 import { api } from '../api'
 import { computed, onMounted, ref } from 'vue'
 
-const skillGroups = ref(fallbackSkillGroups)
-const extractedSkills = ref([
-  { name: 'TypeScript', level: '熟练', percent: 80 },
-  { name: 'Next.js', level: '掌握', percent: 72 },
-])
+const skillGroups = ref([])
+const extractedSkills = ref([])
 const skillForm = ref({
   category: '选择分类',
   name: '',
@@ -105,7 +106,7 @@ const saveSkill = async () => {
 
 const extractSkills = async () => {
   extractedSkills.value = await api.extractSkills({
-    targetRole: 'Java 后端开发工程师',
+    targetRole: '',
   })
 }
 

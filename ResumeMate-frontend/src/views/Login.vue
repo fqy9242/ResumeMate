@@ -28,17 +28,22 @@
             <button class="login-tab" :class="{ active: loginMode === 'sms' }" @click="loginMode = 'sms'">验证码登录</button>
           </div>
           
-          <div v-if="loginMode === 'pwd'" class="form-body">
+          <form v-if="loginMode === 'pwd'" class="form-body" @submit.prevent="submitLogin">
             <label class="form-label">手机号 / 账号</label>
             <div class="input-with-icon">
-              <!-- 这里如果用到 Icon 组件，别忘了导入 -->
-              <input placeholder="请输入手机号或账号" />
+              <input v-model.trim="username" autocomplete="username" placeholder="默认账号：admin" />
             </div>
             <label class="form-label">密码</label>
             <div class="input-with-icon">
-              <input type="password" placeholder="请输入密码" />
+              <input v-model="password" autocomplete="current-password" type="password" placeholder="默认密码：123456" />
             </div>
-            <button class="primary-button block" @click="goToDashboard">登 录</button>
+            <p v-if="loginError" class="login-error">{{ loginError }}</p>
+            <button class="primary-button block" type="submit" :disabled="loggingIn">
+              {{ loggingIn ? '登录中...' : '登 录' }}
+            </button>
+          </form>
+          <div v-else class="form-body login-mode-placeholder">
+            验证码登录暂未接入，请使用账号密码登录。
           </div>
         </div>
       </main>
@@ -48,12 +53,37 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../api'
+import { setAuthSession } from '../auth'
 
 const loginMode = ref('pwd')
+const username = ref('')
+const password = ref('')
+const loggingIn = ref(false)
+const loginError = ref('')
 const router = useRouter()
+const route = useRoute()
 
-const goToDashboard = () => {
-  router.push('/dashboard')
+const submitLogin = async () => {
+  if (!username.value || !password.value) {
+    loginError.value = '请输入账号和密码'
+    return
+  }
+  try {
+    loggingIn.value = true
+    loginError.value = ''
+    const session = await api.login({
+      username: username.value,
+      password: password.value,
+    })
+    setAuthSession(session)
+    router.replace(route.query.redirect || '/dashboard')
+  } catch (error) {
+    loginError.value = '账号或密码错误'
+    console.warn('Login failed', error)
+  } finally {
+    loggingIn.value = false
+  }
 }
 </script>

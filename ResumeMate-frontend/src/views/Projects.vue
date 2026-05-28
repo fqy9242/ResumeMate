@@ -40,6 +40,10 @@
         <button class="primary-button" @click="optimizeProject(project)"><Icon name="sparkle" :size="22" />AI 优化项目描述</button>
       </div>
     </article>
+    <article v-if="projects.length === 0" class="glass-card empty-state">
+      <h2>暂无项目经历</h2>
+      <p>添加你的真实项目后，这里会用于生成简历和匹配分析。</p>
+    </article>
     <article v-if="showEditor" class="glass-card form-card">
       <div class="form-grid">
         <label class="field">
@@ -77,12 +81,10 @@
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { project as fallbackProject } from '../data'
 import { api } from '../api'
 import { onMounted, ref } from 'vue'
 
-const fallbackProjectWithId = { id: 'fallback-project', ...fallbackProject }
-const projects = ref([fallbackProjectWithId])
+const projects = ref([])
 const showEditor = ref(false)
 const tagText = ref('')
 const projectForm = ref(emptyProject())
@@ -101,8 +103,7 @@ function emptyProject() {
 }
 
 const loadProjects = async () => {
-  const loadedProjects = await api.getProjects()
-  projects.value = loadedProjects.length ? loadedProjects : [fallbackProjectWithId]
+  projects.value = await api.getProjects()
 }
 
 const startCreate = () => {
@@ -128,10 +129,8 @@ const saveProject = async () => {
     ...projectForm.value,
     id: projectForm.value.id || `project-${Date.now()}`,
     tags: tagText.value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean),
-    responsibilities: projectForm.value.responsibilities?.length
-      ? projectForm.value.responsibilities
-      : ['负责核心功能设计与接口开发。'],
-    highlights: projectForm.value.highlights?.length ? projectForm.value.highlights : ['沉淀可复用能力，提升后续迭代效率。'],
+    responsibilities: projectForm.value.responsibilities || [],
+    highlights: projectForm.value.highlights || [],
   }
   await api.saveProject(payload)
   await loadProjects()

@@ -1,15 +1,23 @@
+import { clearAuthSession, getAuthToken } from './auth'
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 
 async function request(path, options = {}) {
+  const token = getAuthToken()
+  const { headers = {}, ...fetchOptions } = options
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...fetchOptions,
     headers: {
       'Content-Type': 'application/json',
-      ...(options.headers ?? {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
-    ...options,
   })
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearAuthSession()
+    }
     throw new Error(`Request failed: ${response.status}`)
   }
 
@@ -26,18 +34,72 @@ const post = (path, body) =>
     body: JSON.stringify(body),
   })
 
+async function requestMultipart(path, formData) {
+  const token = getAuthToken()
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+  })
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearAuthSession()
+    }
+    const message = await response.text()
+    throw new Error(message || `Request failed: ${response.status}`)
+  }
+
+  const payload = await response.json()
+  if (!payload.success) {
+    throw new Error(payload.message || 'Request failed')
+  }
+  return payload.data
+}
+
 async function requestBlob(path, body) {
+  const token = getAuthToken()
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/pdf',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
   })
 
   if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`)
+    if (response.status === 401) {
+      clearAuthSession()
+    }
+    const message = await response.text()
+    throw new Error(message || `Request failed: ${response.status}`)
+  }
+
+  return {
+    blob: await response.blob(),
+    filename: parseFilename(response.headers.get('Content-Disposition')) || 'resume.pdf',
+  }
+}
+
+async function requestBlobGet(path) {
+  const token = getAuthToken()
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: {
+      Accept: 'application/pdf',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearAuthSession()
+    }
+    const message = await response.text()
+    throw new Error(message || `Request failed: ${response.status}`)
   }
 
   return {
@@ -50,7 +112,7 @@ function parseFilename(contentDisposition) {
   if (!contentDisposition) {
     return ''
   }
-  const utf8Match = contentDisposition.match(/filename\\*=UTF-8''([^;]+)/i)
+  const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i)
   if (utf8Match) {
     return decodeURIComponent(utf8Match[1])
   }
@@ -70,6 +132,8 @@ export function saveBlob(blob, filename) {
 }
 
 export const api = {
+  login: (payload) => post('/api/auth/login', payload),
+  logout: () => post('/api/auth/logout', {}),
   getDashboard: () => request('/api/dashboard'),
   getProjects: () => request('/api/projects'),
   saveProject: (payload) => post('/api/projects', payload),
@@ -84,6 +148,19 @@ export const api = {
   getTemplates: () => request('/api/resumes/templates'),
   getGeneratedResume: () => request('/api/resumes/generated'),
   getPreviewResume: () => request('/api/resumes/preview'),
+  getResumeDocuments: () => request('/api/resume-documents'),
+  createResumeDocument: (payload) => post('/api/resume-documents', payload),
+  getResumeDocument: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}`),
+  updateResumeDocument: (id, payload) =>
+    request(`/api/resume-documents/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteResumeDocument: (id) =>
+    request(`/api/resume-documents/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  downloadResumeDocument: (id) => requestBlobGet(`/api/resume-documents/${encodeURIComponent(id)}/download`),
   getHistory: () => request('/api/history'),
   saveHistory: (payload) => post('/api/history', payload),
   deleteHistory: (id) =>
@@ -91,16 +168,28 @@ export const api = {
       method: 'DELETE',
     }),
   getProfile: () => request('/api/profile'),
+  getEducation: () => request('/api/profile/education'),
+  uploadProfilePhoto: (file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return requestMultipart('/api/profile/photo', formData)
+  },
   getJdSample: () => request('/api/jd/sample'),
   getMatchReport: () => request('/api/match/report'),
   getOptimizeSuggestions: () => request('/api/optimize/suggestions'),
   analyzeJd: (payload) => post('/api/jd/analyze', payload),
   analyzeMatch: (payload) => post('/api/match/analyze', payload),
   optimizeResume: (payload) => post('/api/optimize', payload),
+  diagnoseProfile: (payload) => post('/api/profile/diagnose', payload),
   generateResume: (payload) => post('/api/resumes/generate', payload),
   exportResumePdf: (payload) => requestBlob('/api/resumes/export/pdf', payload),
   saveProfile: (payload) =>
     request('/api/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  saveEducation: (payload) =>
+    request('/api/profile/education', {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),

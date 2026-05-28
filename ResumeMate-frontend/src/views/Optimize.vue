@@ -28,21 +28,30 @@
           </button>
         </div>
       </article>
+      <article v-if="optimizeSuggestions.length === 0" class="glass-card empty-state">
+        <h2>暂无优化建议</h2>
+        <p>当前没有可展示的真实建议。请先补充个人信息、项目经历、技能和目标 JD。</p>
+      </article>
     </div>
-    <div class="floating-footer">
+    <div v-if="optimizeSuggestions.length > 0" class="floating-footer">
       <button class="outline-button" @click="applyAllAndPreview"><Icon name="check" :size="20" />全部应用并预览</button>
     </div>
   </section>
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { optimizeSuggestions as fallbackOptimizeSuggestions } from '../data'
 import { api } from '../api'
-import { applyOptimizationSuggestion, applyOptimizationSuggestions, getStoredResume, storeResume } from '../resumeWorkflow'
+import {
+  applyOptimizationSuggestion,
+  applyOptimizationSuggestions,
+  getStoredOptimizeSuggestions,
+  getStoredResume,
+  storeResume,
+} from '../resumeWorkflow'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-const optimizeSuggestions = ref(fallbackOptimizeSuggestions)
+const optimizeSuggestions = ref([])
 const appliedSuggestionTags = ref(new Set())
 const router = useRouter()
 
@@ -69,6 +78,12 @@ const applyAllAndPreview = async () => {
 
 onMounted(async () => {
   try {
+    const storedSuggestions = getStoredOptimizeSuggestions()
+    if (storedSuggestions?.length) {
+      optimizeSuggestions.value = storedSuggestions
+      return
+    }
+
     optimizeSuggestions.value = await api.optimizeResume({
       targetRole: (await loadWorkingResume())?.title,
     })

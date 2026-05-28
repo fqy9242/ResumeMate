@@ -40,8 +40,12 @@
           <button @click="remove(record)"><Icon name="trash" :size="20" /></button>
         </div>
       </article>
+      <article v-if="filteredHistoryRecords.length === 0" class="glass-card empty-state">
+        <h2>暂无历史记录</h2>
+        <p>生成或保存真实简历后，历史版本会出现在这里。</p>
+      </article>
     </div>
-    <div class="pagination">
+    <div v-if="historyRecords.length > 0" class="pagination">
       <button><Icon name="back" :size="18" /></button>
       <button class="active">1</button>
       <button>2</button>
@@ -53,14 +57,13 @@
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { historyRecords as fallbackHistoryRecords } from '../data'
 import { api, saveBlob } from '../api'
 import { storeResume } from '../resumeWorkflow'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
-const historyRecords = ref(fallbackHistoryRecords)
+const historyRecords = ref([])
 const keyword = ref('')
 
 const filteredHistoryRecords = computed(() => {

@@ -1,4 +1,7 @@
 export const GENERATED_RESUME_KEY = 'resumemate.generatedResume'
+export const OPTIMIZE_SUGGESTIONS_KEY = 'resumemate.optimizeSuggestions'
+export const SELECTED_TEMPLATE_KEY = 'resumemate.selectedTemplate'
+export const JD_TEXT_KEY = 'resumemate.jdText'
 
 export function getStoredResume() {
   const value = sessionStorage.getItem(GENERATED_RESUME_KEY)
@@ -18,6 +21,40 @@ export function storeResume(resume) {
   sessionStorage.setItem(GENERATED_RESUME_KEY, JSON.stringify(resume))
 }
 
+export function getSelectedTemplate() {
+  return sessionStorage.getItem(SELECTED_TEMPLATE_KEY) || ''
+}
+
+export function storeSelectedTemplate(templateTitle) {
+  sessionStorage.setItem(SELECTED_TEMPLATE_KEY, templateTitle || '')
+}
+
+export function getStoredJdText() {
+  return sessionStorage.getItem(JD_TEXT_KEY) || ''
+}
+
+export function storeJdText(value) {
+  sessionStorage.setItem(JD_TEXT_KEY, value || '')
+}
+
+export function getStoredOptimizeSuggestions() {
+  const value = sessionStorage.getItem(OPTIMIZE_SUGGESTIONS_KEY)
+  if (!value) {
+    return null
+  }
+
+  try {
+    return JSON.parse(value)
+  } catch {
+    sessionStorage.removeItem(OPTIMIZE_SUGGESTIONS_KEY)
+    return null
+  }
+}
+
+export function storeOptimizeSuggestions(suggestions) {
+  sessionStorage.setItem(OPTIMIZE_SUGGESTIONS_KEY, JSON.stringify(suggestions || []))
+}
+
 export function buildHistoryRecord(resume, overrides = {}) {
   const time = formatTime(new Date())
   const compactTime = time.replace(/[-: ]/g, '')
@@ -28,7 +65,7 @@ export function buildHistoryRecord(resume, overrides = {}) {
     name: `${safeFilenameTarget}_${compactTime}.pdf`,
     version: 'V1.0 • 当前保存',
     target: safeTarget,
-    score: 88,
+    score: 0,
     status: '已保存',
     time,
     icon: 'document',
@@ -86,6 +123,7 @@ export function createWordBlob(resume) {
           h3 { margin-top: 24px; border-bottom: 1px solid #d1d5db; padding-bottom: 6px; }
           li { margin-bottom: 6px; }
           .contacts span { margin-right: 16px; }
+          .resume-photo { float: right; width: 96px; height: 126px; margin: 0 0 18px 24px; border: 1px solid #d1d5db; object-fit: cover; }
         </style>
       </head>
       <body>${renderResumeHtml(resume)}</body>
@@ -105,6 +143,7 @@ function renderResumeHtml(resume) {
 
   const workItems = Array.isArray(resume.work) && resume.work.length > 0 ? resume.work : resume.projects || []
   return `
+    ${resume.photoUrl ? `<img class="resume-photo" src="${escapeAttribute(resume.photoUrl)}" alt="个人照片" />` : ''}
     <h1>${escapeHtml(resume.name)}</h1>
     <h2>${escapeHtml(resume.title)}</h2>
     <p class="contacts">${(resume.contacts || []).map((item) => `<span>${escapeHtml(item)}</span>`).join('')}</p>
@@ -148,4 +187,8 @@ function escapeHtml(value = '') {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
+}
+
+function escapeAttribute(value = '') {
+  return escapeHtml(value).replace(/`/g, '&#96;')
 }

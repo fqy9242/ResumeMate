@@ -12,7 +12,7 @@
     </div>
     <p v-if="notice" class="inline-status no-print">{{ notice }}</p>
     <section class="resume-stage">
-      <ResumeDocument :resume="exportResume" export-mode />
+      <ResumeDocument :resume="exportResume" export-mode :template-title="templateTitle" />
     </section>
   </section>
 </template>
@@ -20,7 +20,7 @@
 import ResumeDocument from '../components/ResumeDocument.vue'
 import { exportResume as fallbackExportResume } from '../data'
 import { api, saveBlob } from '../api'
-import { buildHistoryRecord, createWordBlob, getStoredResume, storeResume, wordFilename } from '../resumeWorkflow'
+import { createWordBlob, getSelectedTemplate, getStoredResume, storeResume, wordFilename } from '../resumeWorkflow'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -30,13 +30,19 @@ const exportResume = ref(fallbackExportResume)
 const exporting = ref(false)
 const saving = ref(false)
 const notice = ref('')
+const templateTitle = ref('')
 
 async function exportPdf() {
   try {
     exporting.value = true
-    const { blob, filename } = await api.exportResumePdf(exportResume.value)
+    const { blob, filename } = await api.exportResumePdf({
+      resume: exportResume.value,
+      templateTitle: templateTitle.value,
+    })
     saveBlob(blob, filename)
+    notice.value = `PDF 已导出：${filename}`
   } catch (error) {
+    notice.value = `PDF 导出失败：${error.message || '请稍后重试'}`
     console.warn('Failed to export PDF', error)
   } finally {
     exporting.value = false
@@ -46,8 +52,13 @@ async function exportPdf() {
 async function saveVersion() {
   try {
     saving.value = true
-    const savedRecord = await api.saveHistory(buildHistoryRecord(exportResume.value))
-    notice.value = `已保存到历史记录：${savedRecord.name}`
+    const savedDocument = await api.createResumeDocument({
+      name: exportResume.value?.name,
+      position: exportResume.value?.title,
+      templateTitle: templateTitle.value,
+      resume: exportResume.value,
+    })
+    notice.value = `已保存到我的简历：${savedDocument.fileName}`
   } catch (error) {
     notice.value = '保存失败，请稍后重试'
     console.warn('Failed to save resume version', error)
@@ -66,6 +77,7 @@ const goBack = () => {
 }
 
 onMounted(async () => {
+  templateTitle.value = getSelectedTemplate()
   const generatedResume = getStoredResume()
   if (generatedResume) {
     exportResume.value = generatedResume

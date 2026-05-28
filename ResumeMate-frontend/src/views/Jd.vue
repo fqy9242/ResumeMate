@@ -59,20 +59,19 @@
 </template>
 <script setup>
 import Icon from '../components/Icon.vue'
-import { jdKeywords, jdSkills, jdBonus } from '../data'
 import { api } from '../api'
-import { onMounted, ref } from 'vue'
+import { storeJdText } from '../resumeWorkflow'
+import { ref } from 'vue'
 
 const rawDescription = ref('')
 const title = ref('')
 const company = ref('')
 const analysis = ref({
-  summary:
-    '该岗位定位为中高级技术骨干，侧重于复杂前端架构的设计与性能优化。强调对 React/Vue 及其生态的深度掌握，并期望候选人具备良好的跨团队沟通能力和一定的带人经验。核心挑战在于应对高并发场景下的前端性能瓶颈。',
-  keywords: jdKeywords,
-  skills: jdSkills,
-  experienceRequirements: ['5年以上前端开发经验', '有大型互联网产品主导经验', '本科及以上学历，计算机相关专业'],
-  bonus: jdBonus,
+  summary: '',
+  keywords: [],
+  skills: [],
+  experienceRequirements: [],
+  bonus: [],
 })
 
 const progressStyle = (value) => ({ width: `${value}%` })
@@ -84,16 +83,10 @@ const analyze = async () => {
       title: title.value,
       company: company.value,
     })
+    storeJdText(rawDescription.value)
   } catch (error) {
     console.warn('Failed to analyze JD', error)
   }
 }
 
-onMounted(async () => {
-  try {
-    analysis.value = await api.getJdSample()
-  } catch (error) {
-    console.warn('Failed to load JD sample', error)
-  }
-})
 </script>
