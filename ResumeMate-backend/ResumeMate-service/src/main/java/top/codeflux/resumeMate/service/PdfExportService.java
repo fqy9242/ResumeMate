@@ -6,10 +6,12 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.WorkItem;
+import top.codeflux.resumeMate.service.storage.ResumeStorageRouter;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
@@ -21,49 +23,66 @@ import java.util.List;
 @Service
 public class PdfExportService {
 
+    private final LapisMarkdownExportService lapisMarkdownExportService;
+    private final ResumeStorageRouter resumeStorageService;
+
+    public PdfExportService(LapisMarkdownExportService lapisMarkdownExportService, ResumeStorageRouter resumeStorageService) {
+        this.lapisMarkdownExportService = lapisMarkdownExportService;
+        this.resumeStorageService = resumeStorageService;
+    }
+
     public byte[] exportResume(ResumeDocumentData resume) {
+        return exportResume(resume, "");
+    }
+
+    public byte[] exportResume(ResumeDocumentData resume, String templateTitle) {
+        if (lapisMarkdownExportService.supports(templateTitle)) {
+            return lapisMarkdownExportService.exportResume(resume);
+        }
+
         try (PDDocument document = new PDDocument();
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             PDFont font = loadChineseFont(document);
             PdfPageWriter writer = new PdfPageWriter(document, font);
             writer.startPage();
-            writer.writeTitle(resume.name());
-            writer.writeSubtitle(resume.title());
-            writer.writeParagraph(String.join("  |  ", safeList(resume.contacts())), 10, 18, Color.DARK_GRAY);
-            writer.writeSection("个人总结");
-            writer.writeParagraph(resume.summary(), 11, 20, Color.BLACK);
-            writer.writeSection("专业技能");
-            writer.writeParagraph(String.join("    ", safeList(resume.skills())), 11, 20, Color.BLACK);
-
-            if (resume.work() != null && !resume.work().isEmpty()) {
-                writer.writeSection("工作经历");
-                for (WorkItem item : resume.work()) {
-                    writer.writeItemHeader(item.company(), item.period());
-                    writer.writeParagraph(item.role(), 11, 18, Color.DARK_GRAY);
-                    writer.writeBullets(item.bullets());
-                }
-            }
-
-            if (resume.projects() != null && !resume.projects().isEmpty()) {
-                writer.writeSection("项目经历");
-                for (ProjectItem item : resume.projects()) {
-                    writer.writeItemHeader(item.name(), item.period());
-                    writer.writeParagraph(item.role(), 11, 18, Color.DARK_GRAY);
-                    writer.writeBullets(item.bullets());
-                }
-            }
-
-            if (resume.education() != null) {
-                writer.writeSection("教育背景");
-                writer.writeItemHeader(resume.education().school(), resume.education().period());
-                writer.writeParagraph(resume.education().major(), 11, 18, Color.BLACK);
-            }
-
+            writeDefaultResume(writer, resume);
             writer.close();
             document.save(output);
             return output.toByteArray();
         } catch (IOException exception) {
             throw new IllegalStateException("生成 PDF 失败", exception);
+        }
+    }
+
+    private void writeDefaultResume(PdfPageWriter writer, ResumeDocumentData resume) throws IOException {
+        writer.writeHeader(resume.name(), resume.title(), String.join("  |  ", safeList(resume.contacts())), photoBytes(resume));
+        writer.writeSection("个人总结");
+        writer.writeParagraph(resume.summary(), 11, 20, Color.BLACK);
+        writer.writeSection("专业技能");
+        writer.writeParagraph(String.join("    ", safeList(resume.skills())), 11, 20, Color.BLACK);
+
+        if (resume.work() != null && !resume.work().isEmpty()) {
+            writer.writeSection("工作经历");
+            for (WorkItem item : resume.work()) {
+                writer.writeItemHeader(item.company(), item.period());
+                writer.writeParagraph(item.role(), 11, 18, Color.DARK_GRAY);
+                writer.writeBullets(item.bullets());
+            }
+        }
+
+        if (resume.projects() != null && !resume.projects().isEmpty()) {
+            writer.writeSection("项目经历");
+            for (ProjectItem item : resume.projects()) {
+                writer.writeItemHeader(item.name(), item.period());
+                writer.writeParagraph(item.role(), 11, 18, Color.DARK_GRAY);
+                writer.writeBullets(item.bullets());
+            }
+        }
+
+        if (resume.education() != null) {
+            writer.writeSection("教育背景");
+            writer.writeItemHeader(resume.education().school(), resume.education().period());
+            writer.writeParagraph(resume.education().major(), 11, 18, Color.BLACK);
         }
     }
 
@@ -74,8 +93,11 @@ public class PdfExportService {
             candidates.add(configuredFont);
         }
         candidates.add("C:\\Windows\\Fonts\\NotoSansSC-VF.ttf");
+        candidates.add("C:\\Windows\\Fonts\\msyh.ttc");
         candidates.add("C:\\Windows\\Fonts\\msyhbd.ttf");
+        candidates.add("C:\\Windows\\Fonts\\simsun.ttc");
         candidates.add("C:\\Windows\\Fonts\\simhei.ttf");
+        candidates.add("C:\\Windows\\Fonts\\simkai.ttf");
         candidates.add("C:\\Windows\\Fonts\\Deng.ttf");
         candidates.add("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc");
         candidates.add("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc");
@@ -99,6 +121,17 @@ public class PdfExportService {
 
     private List<String> safeList(List<String> values) {
         return values == null ? List.of() : values;
+    }
+
+    private byte[] photoBytes(ResumeDocumentData resume) {
+        if (resume == null || resume.photoStorageKey() == null || resume.photoStorageKey().isBlank()) {
+            return null;
+        }
+        try {
+            return resumeStorageService.read(resume.photoStorageKey());
+        } catch (RuntimeException error) {
+            return null;
+        }
     }
 
     private static final class PdfPageWriter {
@@ -133,6 +166,27 @@ public class PdfExportService {
             }
         }
 
+        private void writeHeader(String name, String title, String contacts, byte[] photoBytes) throws IOException {
+            if (photoBytes == null || photoBytes.length == 0) {
+                writeTitle(name);
+                writeSubtitle(title);
+                writeParagraph(contacts, 10, 18, Color.DARK_GRAY);
+                return;
+            }
+
+            float headerTop = y;
+            writeLineAt(safe(name), 24, Color.BLACK, MARGIN, y);
+            y -= 30;
+            writeLineAt(safe(title), 14, new Color(7, 88, 216), MARGIN, y);
+            y -= 22;
+            for (String line : wrap(safe(contacts), 10, CONTENT_WIDTH - 102)) {
+                writeLineAt(line, 10, Color.DARK_GRAY, MARGIN, y);
+                y -= 16;
+            }
+            drawPhoto(photoBytes, PAGE_WIDTH - MARGIN - 82, headerTop - 92, 82, 92);
+            y = Math.min(y, headerTop - 108);
+        }
+
         private void writeTitle(String text) throws IOException {
             writeCentered(text, 24, 34, Color.BLACK);
         }
@@ -155,7 +209,7 @@ public class PdfExportService {
                 return;
             }
             for (String bullet : bullets) {
-                writeParagraph("• " + bullet, 11, 18, Color.BLACK);
+                writeParagraph("- " + bullet, 11, 18, Color.BLACK);
             }
         }
 
@@ -174,13 +228,22 @@ public class PdfExportService {
 
         private void writeLine(String text, float size, float leading, Color color, float x) throws IOException {
             ensureSpace(leading);
+            writeLineAt(text, size, color, x, y);
+            y -= leading;
+        }
+
+        private void writeLineAt(String text, float size, Color color, float x, float baseline) throws IOException {
             stream.beginText();
             stream.setFont(font, size);
             stream.setNonStrokingColor(color);
-            stream.newLineAtOffset(x, y);
-            stream.showText(safe(text));
+            stream.newLineAtOffset(x, baseline);
+            stream.showText(sanitizeForFont(safe(text)));
             stream.endText();
-            y -= leading;
+        }
+
+        private void drawPhoto(byte[] photoBytes, float x, float y, float width, float height) throws IOException {
+            PDImageXObject image = PDImageXObject.createFromByteArray(document, photoBytes, "profile-photo");
+            stream.drawImage(image, x, y, width, height);
         }
 
         private void ensureSpace(float requiredHeight) throws IOException {
@@ -190,6 +253,10 @@ public class PdfExportService {
         }
 
         private List<String> wrap(String text, float size) throws IOException {
+            return wrap(text, size, CONTENT_WIDTH);
+        }
+
+        private List<String> wrap(String text, float size, float contentWidth) throws IOException {
             List<String> lines = new ArrayList<>();
             StringBuilder line = new StringBuilder();
             for (int i = 0; i < text.length(); i++) {
@@ -201,7 +268,7 @@ public class PdfExportService {
                 }
 
                 String candidate = line + String.valueOf(current);
-                if (!line.isEmpty() && textWidth(candidate, size) > CONTENT_WIDTH) {
+                if (!line.isEmpty() && textWidth(candidate, size) > contentWidth) {
                     lines.add(line.toString());
                     line.setLength(0);
                 }
@@ -219,6 +286,20 @@ public class PdfExportService {
 
         private String safe(String text) {
             return text == null ? "" : text.replace("\r", "");
+        }
+
+        private String sanitizeForFont(String text) {
+            StringBuilder result = new StringBuilder();
+            text.codePoints().forEach(codePoint -> {
+                String value = new String(Character.toChars(codePoint));
+                try {
+                    font.encode(value);
+                    result.append(value);
+                } catch (IOException | IllegalArgumentException error) {
+                    result.append(' ');
+                }
+            });
+            return result.toString();
         }
     }
 }

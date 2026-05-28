@@ -13,6 +13,8 @@ import top.codeflux.resumeMate.domain.AiModels.MatchAnalysisRequest;
 import top.codeflux.resumeMate.domain.AiModels.MatchReport;
 import top.codeflux.resumeMate.domain.AiModels.OptimizationRequest;
 import top.codeflux.resumeMate.domain.AiModels.OptimizeSuggestion;
+import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosis;
+import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosisRequest;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.service.ResumeAiService;
 
@@ -45,7 +47,7 @@ public class ResumeAiController {
 
     @PostMapping("/match/analyze")
     public ApiResponse<MatchReport> analyzeMatch(@RequestBody MatchAnalysisRequest request) {
-        return ApiResponse.ok(resumeAiService.getMatchReport());
+        return ApiResponse.ok(resumeAiService.analyzeMatch(request));
     }
 
     @GetMapping("/optimize/suggestions")
@@ -55,7 +57,12 @@ public class ResumeAiController {
 
     @PostMapping("/optimize")
     public ApiResponse<List<OptimizeSuggestion>> optimizeResume(@RequestBody OptimizationRequest request) {
-        return ApiResponse.ok(resumeAiService.getOptimizeSuggestions());
+        return ApiResponse.ok(resumeAiService.optimizeResume(request));
+    }
+
+    @PostMapping("/profile/diagnose")
+    public ApiResponse<ProfileDiagnosis> diagnoseProfile(@RequestBody ProfileDiagnosisRequest request) {
+        return ApiResponse.ok(resumeAiService.diagnoseProfile(request));
     }
 
     @PostMapping("/resumes/generate")

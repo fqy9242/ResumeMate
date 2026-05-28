@@ -39,7 +39,9 @@ public final class ResumeModels {
             List<String> skills,
             List<ProjectItem> projects,
             List<WorkItem> work,
-            Education education
+            Education education,
+            String photoUrl,
+            String photoStorageKey
     ) {
     }
 
@@ -50,6 +52,17 @@ public final class ResumeModels {
     }
 
     public record Education(String school, String major, String period) {
+    }
+
+    public record EducationExperience(
+            String id,
+            String school,
+            String major,
+            String degree,
+            String startDate,
+            String endDate,
+            String description
+    ) {
     }
 
     public record HistoryRecord(
@@ -66,6 +79,21 @@ public final class ResumeModels {
     ) {
     }
 
+    public record ResumeArchive(
+            String id,
+            String name,
+            String position,
+            String templateTitle,
+            String fileName,
+            String storageType,
+            String storageKey,
+            String fileUrl,
+            String createdAt,
+            String updatedAt,
+            ResumeDocumentData resume
+    ) {
+    }
+
     public record PersonalProfile(
             String name,
             String gender,
@@ -73,10 +101,12 @@ public final class ResumeModels {
             String phone,
             String email,
             String education,
-            String school,
-            String major,
             String targetRole,
-            String introduction
+            String introduction,
+            String photoUrl,
+            String photoStorageType,
+            String photoStorageKey,
+            String photoContentType
     ) {
     }
 }

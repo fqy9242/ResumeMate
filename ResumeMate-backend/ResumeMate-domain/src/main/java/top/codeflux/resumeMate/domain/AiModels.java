@@ -1,6 +1,7 @@
 package top.codeflux.resumeMate.domain;
 
 import java.util.List;
+import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
 
 public final class AiModels {
 
@@ -17,6 +18,16 @@ public final class AiModels {
     }
 
     public record OptimizationRequest(String targetRole) {
+    }
+
+    public record ProfileDiagnosisRequest(PersonalProfile profile) {
+    }
+
+    public record ProfileDiagnosis(
+            String source,
+            String headline,
+            List<String> tips
+    ) {
     }
 
     public record JdAnalysis(

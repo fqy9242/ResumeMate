@@ -8,17 +8,22 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import top.codeflux.resumeMate.common.ApiResponse;
+import top.codeflux.resumeMate.domain.ResumeModels.Education;
 import top.codeflux.resumeMate.domain.ResumeModels.HistoryRecord;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
+import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillCommand;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillItem;
 import top.codeflux.resumeMate.domain.ResumeModels.TemplateOption;
+import top.codeflux.resumeMate.domain.ResumeModels.WorkItem;
 import top.codeflux.resumeMate.service.PdfExportService;
 import top.codeflux.resumeMate.service.ResumeDataService;
 
@@ -88,6 +93,50 @@ public class ResumeResourceController {
         return ApiResponse.ok(resumeDataService.getPreviewResume());
     }
 
+    @GetMapping("/resume-documents")
+    public ApiResponse<List<ResumeArchive>> getResumeArchives() {
+        return ApiResponse.ok(resumeDataService.getResumeArchives());
+    }
+
+    @PostMapping("/resume-documents")
+    public ApiResponse<ResumeArchive> createResumeArchive(@RequestBody ResumeArchive request) {
+        return ApiResponse.ok(resumeDataService.archiveGeneratedResume(
+                request == null ? null : request.resume(),
+                request == null ? "" : request.templateTitle(),
+                request == null ? "" : request.position(),
+                request == null ? "" : request.name()
+        ));
+    }
+
+    @GetMapping("/resume-documents/{id}")
+    public ApiResponse<ResumeArchive> getResumeArchive(@PathVariable String id) {
+        return ApiResponse.ok(resumeDataService.getResumeArchive(id));
+    }
+
+    @PutMapping("/resume-documents/{id}")
+    public ApiResponse<ResumeArchive> updateResumeArchive(@PathVariable String id, @RequestBody ResumeArchive request) {
+        return ApiResponse.ok(resumeDataService.updateResumeArchive(id, request));
+    }
+
+    @DeleteMapping("/resume-documents/{id}")
+    public ApiResponse<Void> deleteResumeArchive(@PathVariable String id) {
+        resumeDataService.deleteResumeArchive(id);
+        return ApiResponse.ok(null);
+    }
+
+    @GetMapping(value = "/resume-documents/{id}/download", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> downloadResumeArchive(@PathVariable String id) {
+        ResumeArchive archive = resumeDataService.getResumeArchive(id);
+        byte[] pdf = resumeDataService.readResumeArchivePdf(id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(archive.fileName(), StandardCharsets.UTF_8)
+                        .build()
+                .toString())
+                .body(pdf);
+    }
+
     @GetMapping("/history")
     public ApiResponse<List<HistoryRecord>> getHistoryRecords() {
         return ApiResponse.ok(resumeDataService.getHistoryRecords());
@@ -105,15 +154,39 @@ public class ResumeResourceController {
     }
 
     @PostMapping(value = "/resumes/export/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
-    public ResponseEntity<byte[]> exportResumePdf(@RequestBody ResumeDocumentData resume) {
+    public ResponseEntity<byte[]> exportResumePdf(@RequestBody ResumeExportRequest request) {
+        ResumeDocumentData resume = request.resolveResume();
+        String templateTitle = request.templateTitle();
         String filename = (resume.name() == null || resume.name().isBlank() ? "resume" : resume.name()) + ".pdf";
-        byte[] pdf = pdfExportService.exportResume(resume);
+        byte[] pdf = pdfExportService.exportResume(resume, templateTitle);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(filename, StandardCharsets.UTF_8)
                         .build()
-                        .toString())
+                .toString())
                 .body(pdf);
+    }
+
+    public record ResumeExportRequest(
+            String templateTitle,
+            ResumeDocumentData resume,
+            String name,
+            String title,
+            List<String> contacts,
+            String summary,
+            List<String> skills,
+            List<ProjectItem> projects,
+            List<WorkItem> work,
+            Education education,
+            String photoUrl,
+            String photoStorageKey
+    ) {
+        private ResumeDocumentData resolveResume() {
+            if (resume != null) {
+                return resume;
+            }
+            return new ResumeDocumentData(name, title, contacts, summary, skills, projects, work, education, photoUrl, photoStorageKey);
+        }
     }
 }

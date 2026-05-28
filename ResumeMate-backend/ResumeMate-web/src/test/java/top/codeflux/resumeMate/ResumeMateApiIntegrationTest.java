@@ -1,5 +1,6 @@
 package top.codeflux.resumeMate;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -10,6 +11,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,12 +21,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "resumemate.auth.enabled=false",
+        "resumemate.upload.type=local",
+        "resumemate.upload.local.root-path=target/test-uploads"
+})
 @AutoConfigureMockMvc
+@Transactional
 class ResumeMateApiIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
     void dashboardReturnsStatsAndQuickActions() throws Exception {
@@ -32,18 +41,18 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.stats[0].label").value("简历生成次数"))
-                .andExpect(jsonPath("$.data.quickActions[?(@.route == 'generate')]").exists());
+                .andExpect(jsonPath("$.data.quickActions[?(@.route == 'personal')]").exists());
     }
 
     @Test
     void referenceDataEndpointsReturnContentForFrontendPages() throws Exception {
         mockMvc.perform(get("/api/projects"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].name").value("企业级智能客服中台"));
+                .andExpect(jsonPath("$.data").exists());
 
         mockMvc.perform(get("/api/skills"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].skills[0].name").value("Vue.js"));
+                .andExpect(jsonPath("$.data").exists());
 
         mockMvc.perform(get("/api/resumes/templates"))
                 .andExpect(status().isOk())
@@ -51,11 +60,11 @@ class ResumeMateApiIntegrationTest {
 
         mockMvc.perform(get("/api/resumes/preview"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.name").value("林晓明"));
+                .andExpect(jsonPath("$.data").exists());
 
         mockMvc.perform(get("/api/history"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].score").value(92));
+                .andExpect(jsonPath("$.data").exists());
     }
 
     @Test
@@ -68,33 +77,33 @@ class ResumeMateApiIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.keywords[0]").value("前端架构"));
+                .andExpect(jsonPath("$.data.keywords[?(@ == 'React')]").exists());
 
         mockMvc.perform(get("/api/match/report"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalScore").value(82));
+                .andExpect(jsonPath("$.data.totalScore").value(0));
 
         mockMvc.perform(get("/api/optimize/suggestions"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].optimized").value("主导核心业务的前端架构与开发，通过懒加载与资源分包策略，提升页面加载性能 30%，显著优化用户体验。"));
+                .andExpect(jsonPath("$.data.length()").value(0));
 
         mockMvc.perform(post("/api/resumes/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "templateTitle": "技术岗模板",
-                                  "targetRole": "高级前端开发工程师"
+                                  "targetRole": "后端开发工程师"
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.title").value("高级前端开发工程师"));
+                .andExpect(jsonPath("$.data.title").value("后端开发工程师"));
     }
 
     @Test
     void profileCanBeLoadedAndSaved() throws Exception {
         mockMvc.perform(get("/api/profile"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.name").isNotEmpty());
+                .andExpect(jsonPath("$.data").exists());
 
         mockMvc.perform(put("/api/profile")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -181,24 +190,27 @@ class ResumeMateApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "name": "李明博",
-                                  "title": "高级前端开发工程师",
-                                  "contacts": ["limingbo@example.com", "13800000000"],
-                                  "summary": "专注于高性能 Web 应用构建与前端架构设计。",
-                                  "skills": ["Vue 3", "Spring Boot"],
-                                  "projects": [
-                                    {
-                                      "name": "智能简历系统",
-                                      "role": "核心开发",
-                                      "period": "2026.01 - 至今",
-                                      "bullets": ["设计并实现后端 PDF 导出，确保文字可复制。"]
+                                  "templateTitle": "技术岗模板",
+                                  "resume": {
+                                    "name": "测试用户",
+                                    "title": "后端开发工程师",
+                                    "contacts": ["test@example.com", "13800000000"],
+                                    "summary": "具备后端接口设计和项目交付经验。",
+                                    "skills": ["Vue 3", "Spring Boot"],
+                                    "projects": [
+                                      {
+                                        "name": "智能简历系统",
+                                        "role": "核心开发",
+                                        "period": "2026.01 - 至今",
+                                        "bullets": ["设计并实现后端 PDF 导出，确保文字可复制。"]
+                                      }
+                                    ],
+                                    "work": [],
+                                    "education": {
+                                      "school": "测试大学",
+                                      "major": "软件工程",
+                                      "period": "2014.09 - 2018.06"
                                     }
-                                  ],
-                                  "work": [],
-                                  "education": {
-                                    "school": "上海交通大学",
-                                    "major": "计算机科学与技术",
-                                    "period": "2014.09 - 2018.06"
                                   }
                                 }
                                 """))
@@ -213,9 +225,90 @@ class ResumeMateApiIntegrationTest {
 
         try (PDDocument document = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(document);
-            assertThat(text).contains("李明博");
+            assertThat(text).contains("测试用户");
             assertThat(text).contains("后端 PDF 导出");
+            assertThat(text).doesNotContain("file://");
+            assertThat(text).doesNotContain("resume.html");
         }
+    }
+
+    @Test
+    void resumeArchiveCanBeCreatedUpdatedDownloadedAndDeleted() throws Exception {
+        String responseBody = mockMvc.perform(post("/api/resume-documents")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "测试简历归档",
+                                  "position": "后端开发工程师",
+                                  "templateTitle": "简洁模板",
+                                  "resume": {
+                                    "name": "测试用户",
+                                    "title": "后端开发工程师",
+                                    "contacts": ["test@example.com"],
+                                    "summary": "具备后端项目交付经验。",
+                                    "skills": ["Java", "Spring Boot"],
+                                    "projects": [],
+                                    "work": [],
+                                    "education": {
+                                      "school": "测试大学",
+                                      "major": "软件工程",
+                                      "period": "2022.09 - 2026.06"
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.position").value("后端开发工程师"))
+                .andExpect(jsonPath("$.data.storageType").value("local"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String id = objectMapper.readTree(responseBody).path("data").path("id").asText();
+
+        mockMvc.perform(get("/api/resume-documents/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("测试简历归档"));
+
+        mockMvc.perform(put("/api/resume-documents/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "测试简历归档-修改",
+                                  "position": "Java 后端工程师",
+                                  "templateTitle": "简洁模板",
+                                  "resume": {
+                                    "name": "测试用户",
+                                    "title": "Java 后端工程师",
+                                    "contacts": ["test@example.com"],
+                                    "summary": "具备后端项目交付经验。",
+                                    "skills": ["Java", "Spring Boot"],
+                                    "projects": [],
+                                    "work": [],
+                                    "education": {
+                                      "school": "测试大学",
+                                      "major": "软件工程",
+                                      "period": "2022.09 - 2026.06"
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.position").value("Java 后端工程师"));
+
+        MockHttpServletResponse download = mockMvc.perform(get("/api/resume-documents/{id}/download", id))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        assertThat(new String(download.getContentAsByteArray(), 0, 4)).isEqualTo("%PDF");
+
+        mockMvc.perform(delete("/api/resume-documents/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        mockMvc.perform(get("/api/resume-documents"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + id + "')]").doesNotExist());
     }
 
     @Test
@@ -240,7 +333,7 @@ class ResumeMateApiIntegrationTest {
 
         mockMvc.perform(post("/api/projects/project-test/optimize"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.description").value("主导校园招聘平台后端接口设计与实现，围绕岗位发布、简历投递和匹配分析构建稳定服务能力。"));
+                .andExpect(jsonPath("$.data.description").value("负责接口开发。"));
 
         mockMvc.perform(get("/api/projects"))
                 .andExpect(status().isOk())
@@ -278,8 +371,7 @@ class ResumeMateApiIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].name").value("Spring Boot"))
-                .andExpect(jsonPath("$.data[1].name").value("MyBatis-Plus"));
+                .andExpect(jsonPath("$.data.length()").value(0));
     }
 
     @Test

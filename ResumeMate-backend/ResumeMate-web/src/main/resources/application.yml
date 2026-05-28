@@ -1,10 +1,30 @@
 spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/resumemate?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:123456}
+    driver-class-name: ${DB_DRIVER:com.mysql.cj.jdbc.Driver}
   ai:
     model:
       chat: ${SPRING_AI_CHAT_MODEL:none}
     openai:
-      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      base-url: ${OPENAI_BASE_URL:https://token-plan-cn.xiaomimimo.com/v1}
       api-key: ${OPENAI_API_KEY:}
       chat:
-        model: ${OPENAI_CHAT_MODEL:gpt-5-mini}
+        model: ${OPENAI_CHAT_MODEL:mimo-v2.5-pro}
         temperature: ${OPENAI_CHAT_TEMPERATURE:0.7}
+
+resumemate:
+  upload:
+    # local: 保存到本机磁盘；oss: 上传到阿里云 OSS
+    type: ${RESUMEMATE_UPLOAD_TYPE:local}
+    local:
+      root-path: ${RESUMEMATE_UPLOAD_LOCAL_ROOT:uploads/resumes}
+      public-base-url: ${RESUMEMATE_UPLOAD_LOCAL_PUBLIC_BASE_URL:}
+    oss:
+      endpoint: ${ALIYUN_OSS_ENDPOINT:}
+      bucket: ${ALIYUN_OSS_BUCKET:}
+      access-key-id: ${ALIYUN_OSS_ACCESS_KEY_ID:}
+      access-key-secret: ${ALIYUN_OSS_ACCESS_KEY_SECRET:}
+      object-prefix: ${ALIYUN_OSS_OBJECT_PREFIX:resumes}
+      public-base-url: ${ALIYUN_OSS_PUBLIC_BASE_URL:}
