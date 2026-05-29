@@ -30,7 +30,7 @@
         </button>
       </nav>
 
-      <button class="generate-button" @click="go('generate')">
+      <button class="generate-button" :class="{ active: currentRoute.path === '/generate' }" @click="go('generate')">
         <Icon name="sparkle" :size="22" />
         <span>简历生成</span>
       </button>

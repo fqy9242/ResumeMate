@@ -88,9 +88,17 @@ public final class ResumeModels {
             String storageType,
             String storageKey,
             String fileUrl,
+            Boolean publicVisible,
             String createdAt,
             String updatedAt,
             ResumeDocumentData resume
+    ) {
+    }
+
+    public record ResumeShare(
+            String resumeId,
+            String url,
+            String qrCodeImage
     ) {
     }
 

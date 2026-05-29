@@ -685,6 +685,12 @@ select:focus {
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
+a.primary-button,
+a.outline-button,
+a.soft-button {
+  text-decoration: none;
+}
+
 .primary-button:disabled,
 .outline-button:disabled,
 .soft-button:disabled,
@@ -746,6 +752,10 @@ select:focus {
   font-size: 14px;
   font-weight: 700;
   text-align: right;
+}
+
+.save-feedback.left {
+  text-align: left;
 }
 
 .soft-button,
@@ -916,6 +926,11 @@ select:focus {
 .row-actions button {
   color: #1f2937;
   background: transparent;
+}
+
+.row-actions button:disabled {
+  cursor: wait;
+  opacity: 0.5;
 }
 
 .chip-row {
@@ -1985,8 +2000,63 @@ select:focus {
   font-size: 13px;
 }
 
+.public-pill {
+  margin-left: 8px;
+}
+
+.public-pill::before {
+  background: #94a3b8;
+}
+
+.public-pill.active {
+  color: #0758d8;
+  border-color: #b7c9ff;
+  background: #f5f8ff;
+}
+
+.public-pill.active::before {
+  background: #0758d8;
+}
+
 .resume-doc-edit {
   margin-top: 28px;
+}
+
+.share-panel {
+  margin-top: 28px;
+}
+
+.share-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 28px;
+  align-items: center;
+}
+
+.share-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.share-qr-image {
+  width: 180px;
+  height: 180px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid #d8dee9;
+  border-radius: 10px;
+}
+
+.resume-public-toggle {
+  min-height: 58px;
+  align-self: end;
 }
 
 .history-list {
@@ -2436,7 +2506,8 @@ select:focus {
   }
 
   .profile-photo-section,
-  .resume-doc-head.with-photo {
+  .resume-doc-head.with-photo,
+  .share-content {
     grid-template-columns: 1fr;
   }
 
@@ -2449,7 +2520,8 @@ select:focus {
   }
 
   .resume-doc-photo,
-  .profile-photo-preview {
+  .profile-photo-preview,
+  .share-qr-image {
     justify-self: center;
   }
 
@@ -2895,4 +2967,39 @@ input:focus, textarea:focus, select:focus {
 .generate-button:hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 28px rgba(0, 80, 203, 0.25);
+}
+
+.generate-button.active {
+  background: #0066ff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.72) inset, 0 12px 28px rgba(0, 80, 203, 0.25);
+}
+
+.public-resume-page {
+  min-height: 100vh;
+  padding: 42px 18px;
+  background: #edf2f7;
+}
+
+.public-resume-shell {
+  width: min(100%, 880px);
+  margin: 0 auto;
+}
+
+.public-resume-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+.public-resume-head h1 {
+  margin: 0 0 8px;
+  color: #111827;
+  font-size: 30px;
+}
+
+.public-resume-head p {
+  margin: 0;
+  color: #475569;
 }

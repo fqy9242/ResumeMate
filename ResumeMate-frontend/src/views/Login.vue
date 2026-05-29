@@ -53,7 +53,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { api } from '../api'
 import { setAuthSession } from '../auth'
 
@@ -63,7 +63,6 @@ const password = ref('')
 const loggingIn = ref(false)
 const loginError = ref('')
 const router = useRouter()
-const route = useRoute()
 
 const submitLogin = async () => {
   if (!username.value || !password.value) {
@@ -78,7 +77,7 @@ const submitLogin = async () => {
       password: password.value,
     })
     setAuthSession(session)
-    router.replace(route.query.redirect || '/dashboard')
+    router.replace('/dashboard')
   } catch (error) {
     loginError.value = '账号或密码错误'
     console.warn('Login failed', error)

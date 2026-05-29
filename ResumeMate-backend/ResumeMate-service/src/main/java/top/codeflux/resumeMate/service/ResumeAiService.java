@@ -48,6 +48,7 @@ public class ResumeAiService {
     );
 
     private final ResumeDataService resumeDataService;
+    private final PromptTemplateService promptTemplateService;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final String openAiBaseUrl;
@@ -56,11 +57,13 @@ public class ResumeAiService {
 
     public ResumeAiService(
             ResumeDataService resumeDataService,
+            PromptTemplateService promptTemplateService,
             @Value("${spring.ai.openai.base-url:https://api.openai.com}") String openAiBaseUrl,
             @Value("${spring.ai.openai.api-key:}") String openAiApiKey,
             @Value("${spring.ai.openai.chat.model:gpt-5-mini}") String openAiModel
     ) {
         this.resumeDataService = resumeDataService;
+        this.promptTemplateService = promptTemplateService;
         this.objectMapper = new ObjectMapper();
         this.openAiBaseUrl = openAiBaseUrl;
         this.openAiApiKey = openAiApiKey;
@@ -76,7 +79,17 @@ public class ResumeAiService {
         if (rawText.isBlank()) {
             return emptyJdAnalysis();
         }
-        return localJdAnalysis(request);
+        if (hasText(openAiApiKey)) {
+            try {
+                return analyzeJdWithAi(request);
+            } catch (RuntimeException | IOException | InterruptedException error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                return localJdAnalysis(request, "AI调用失败：" + safeErrorMessage(error) + "。已使用本地规则分析。");
+            }
+        }
+        return localJdAnalysis(request, "未配置OPENAI_API_KEY，当前为本地规则分析。");
     }
 
     public JdAnalysis getSampleJdAnalysis() {
@@ -180,10 +193,45 @@ public class ResumeAiService {
         return saved;
     }
 
-    private JdAnalysis localJdAnalysis(JdAnalysisRequest request) {
+    private JdAnalysis analyzeJdWithAi(JdAnalysisRequest request) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("jd-analysis-system.txt");
+        String userPrompt = promptTemplateService.render("jd-analysis-user.txt", Map.of(
+                "title", safe(request.title()),
+                "company", safe(request.company()),
+                "rawDescription", safe(request.rawDescription())
+        ));
+        String content = callChatCompletion(systemPrompt, userPrompt, 45);
+        JsonNode analysis = objectMapper.readTree(stripJsonFence(content));
+        List<JdSkill> skills = parseJdSkills(analysis.path("skills"));
+        List<String> keywords = textList(analysis.path("keywords"), 12);
+        if (keywords.isEmpty()) {
+            keywords = skills.stream()
+                    .map(JdSkill::label)
+                    .filter(this::hasText)
+                    .limit(12)
+                    .toList();
+        }
+        String summary = clean(analysis.path("summary").asText());
+        List<String> experienceRequirements = textList(analysis.path("experienceRequirements"), 6);
+        List<String> bonus = textList(analysis.path("bonus"), 6);
+        if (!hasText(summary) && keywords.isEmpty() && skills.isEmpty()) {
+            throw new IOException("OpenAI response has no usable JD analysis fields");
+        }
+        return new JdAnalysis(
+                "AI模型返回",
+                choose(summary, summarizeJd(request, keywords)),
+                keywords,
+                skills,
+                experienceRequirements,
+                bonus
+        );
+    }
+
+    private JdAnalysis localJdAnalysis(JdAnalysisRequest request, String source) {
         String rawText = clean(request.rawDescription());
         List<String> keywords = extractKeywords(rawText);
         return new JdAnalysis(
+                source,
                 summarizeJd(request, keywords),
                 keywords,
                 keywords.stream()
@@ -196,7 +244,7 @@ public class ResumeAiService {
     }
 
     private JdAnalysis emptyJdAnalysis() {
-        return new JdAnalysis("", List.of(), List.of(), List.of(), List.of());
+        return new JdAnalysis("", "", List.of(), List.of(), List.of(), List.of());
     }
 
     private List<String> extractKeywords(String text) {
@@ -229,6 +277,44 @@ public class ResumeAiService {
             }
         }
         return List.copyOf(values);
+    }
+
+    private List<JdSkill> parseJdSkills(JsonNode skillsNode) {
+        if (!skillsNode.isArray()) {
+            return List.of();
+        }
+        List<JdSkill> skills = new ArrayList<>();
+        skillsNode.forEach(item -> {
+            String label = clean(item.path("label").asText());
+            if (!hasText(label)) {
+                label = clean(item.asText());
+            }
+            if (!hasText(label)) {
+                return;
+            }
+            String priority = choose(clean(item.path("priority").asText()), "相关");
+            int percent = item.path("percent").canConvertToInt() ? item.path("percent").asInt() : 70;
+            skills.add(new JdSkill(label, priority, clamp(percent, 0, 100)));
+        });
+        return skills.stream()
+                .limit(8)
+                .toList();
+    }
+
+    private List<String> textList(JsonNode node, int limit) {
+        if (!node.isArray()) {
+            return List.of();
+        }
+        List<String> values = new ArrayList<>();
+        node.forEach(item -> {
+            String value = clean(item.asText());
+            if (hasText(value) && values.stream().noneMatch(existing -> existing.equals(value))) {
+                values.add(value);
+            }
+        });
+        return values.stream()
+                .limit(limit)
+                .toList();
     }
 
     private String summarizeJd(JdAnalysisRequest request, List<String> keywords) {
@@ -292,56 +378,17 @@ public class ResumeAiService {
     }
 
     private ProfileDiagnosis diagnoseProfileWithAi(PersonalProfile profile) throws IOException, InterruptedException {
-        String prompt = """
-                你是资深中文简历顾问。请诊断用户当前填写的基础档案是否适合生成简历。
-                只返回JSON，不要返回Markdown。格式：
-                {"headline":"一句话总体判断","tips":["建议1","建议2","建议3"]}
-                要求：
-                1. 建议必须具体指向用户已填写或缺失的字段。
-                2. 不要编造不存在的经历。
-                3. 至少给3条、最多4条建议。
-
-                当前档案：
-                姓名：%s
-                性别：%s
-                出生日期：%s
-                手机：%s
-                邮箱：%s
-                学历：%s
-                自我介绍：%s
-                """.formatted(
-                safe(profile.name()),
-                safe(profile.gender()),
-                safe(profile.birthDate()),
-                safe(profile.phone()),
-                safe(profile.email()),
-                safe(profile.education()),
-                safe(profile.introduction())
-        );
-        Map<String, Object> payload = Map.of(
-                "model", openAiModel,
-                "messages", List.of(
-                        Map.of("role", "system", "content", "你只输出可解析的JSON对象。"),
-                        Map.of("role", "user", "content", prompt)
-                )
-        );
-        HttpRequest httpRequest = HttpRequest.newBuilder()
-                .uri(URI.create(chatCompletionsUrl()))
-                .timeout(Duration.ofSeconds(45))
-                .header("Authorization", "Bearer " + openAiApiKey)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
-                .build();
-        HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IOException("OpenAI request failed: HTTP " + response.statusCode() + " " + compact(response.body()));
-        }
-        String content = objectMapper.readTree(response.body())
-                .path("choices")
-                .path(0)
-                .path("message")
-                .path("content")
-                .asText();
+        String systemPrompt = promptTemplateService.load("profile-diagnosis-system.txt");
+        String userPrompt = promptTemplateService.render("profile-diagnosis-user.txt", Map.of(
+                "name", safe(profile.name()),
+                "gender", safe(profile.gender()),
+                "birthDate", safe(profile.birthDate()),
+                "phone", safe(profile.phone()),
+                "email", safe(profile.email()),
+                "education", safe(profile.education()),
+                "introduction", safe(profile.introduction())
+        ));
+        String content = callChatCompletion(systemPrompt, userPrompt, 45);
         JsonNode diagnosis = objectMapper.readTree(stripJsonFence(content));
         List<String> tips = new ArrayList<>();
         diagnosis.path("tips").forEach(item -> {
@@ -386,6 +433,37 @@ public class ResumeAiService {
         if (!hasText(value) || value.startsWith("请选择")) {
             missing.add(label);
         }
+    }
+
+    private String callChatCompletion(String systemPrompt, String userPrompt, int timeoutSeconds) throws IOException, InterruptedException {
+        Map<String, Object> payload = Map.of(
+                "model", openAiModel,
+                "messages", List.of(
+                        Map.of("role", "system", "content", systemPrompt),
+                        Map.of("role", "user", "content", userPrompt)
+                )
+        );
+        HttpRequest httpRequest = HttpRequest.newBuilder()
+                .uri(URI.create(chatCompletionsUrl()))
+                .timeout(Duration.ofSeconds(timeoutSeconds))
+                .header("Authorization", "Bearer " + openAiApiKey)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
+                .build();
+        HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IOException("OpenAI request failed: HTTP " + response.statusCode() + " " + compact(response.body()));
+        }
+        String content = objectMapper.readTree(response.body())
+                .path("choices")
+                .path(0)
+                .path("message")
+                .path("content")
+                .asText();
+        if (!hasText(content)) {
+            throw new IOException("OpenAI response content is empty");
+        }
+        return content;
     }
 
     private String chatCompletionsUrl() {
@@ -455,6 +533,10 @@ public class ResumeAiService {
     private String compact(String value) {
         String text = safe(value).replaceAll("\\s+", " ").trim();
         return text.length() > 220 ? text.substring(0, 220) + "..." : text;
+    }
+
+    private int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private boolean containsIgnoreCase(String source, String expected) {

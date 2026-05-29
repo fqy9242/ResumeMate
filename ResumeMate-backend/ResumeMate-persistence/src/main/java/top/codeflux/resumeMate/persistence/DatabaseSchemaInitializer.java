@@ -136,11 +136,13 @@ public class DatabaseSchemaInitializer {
                     storage_type VARCHAR(30) NOT NULL DEFAULT '',
                     storage_key VARCHAR(500) NOT NULL DEFAULT '',
                     file_url VARCHAR(1000) NOT NULL DEFAULT '',
+                    public_visible TINYINT(1) NOT NULL DEFAULT 0,
                     resume_json JSON,
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
+        addColumnIfMissing("resume_document", "public_visible", "TINYINT(1) NOT NULL DEFAULT 0");
     }
 
     private void addColumnIfMissing(String tableName, String columnName, String definition) {

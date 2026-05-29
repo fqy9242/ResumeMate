@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.http.HttpServletRequest;
 import top.codeflux.resumeMate.common.ApiResponse;
 import top.codeflux.resumeMate.domain.ResumeModels.Education;
 import top.codeflux.resumeMate.domain.ResumeModels.HistoryRecord;
@@ -19,6 +20,7 @@ import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeShare;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillCommand;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillItem;
@@ -113,9 +115,19 @@ public class ResumeResourceController {
         return ApiResponse.ok(resumeDataService.getResumeArchive(id));
     }
 
+    @GetMapping("/public/resume-documents/{id}")
+    public ApiResponse<ResumeArchive> getPublicResumeArchive(@PathVariable String id) {
+        return ApiResponse.ok(resumeDataService.getPublicResumeArchive(id));
+    }
+
     @PutMapping("/resume-documents/{id}")
     public ApiResponse<ResumeArchive> updateResumeArchive(@PathVariable String id, @RequestBody ResumeArchive request) {
         return ApiResponse.ok(resumeDataService.updateResumeArchive(id, request));
+    }
+
+    @PostMapping("/resume-documents/{id}/share")
+    public ApiResponse<ResumeShare> shareResumeArchive(@PathVariable String id, HttpServletRequest request) {
+        return ApiResponse.ok(resumeDataService.shareResumeArchive(id, publicBaseUrl(request)));
     }
 
     @DeleteMapping("/resume-documents/{id}")
@@ -188,5 +200,18 @@ public class ResumeResourceController {
             }
             return new ResumeDocumentData(name, title, contacts, summary, skills, projects, work, education, photoUrl, photoStorageKey);
         }
+    }
+
+    private String publicBaseUrl(HttpServletRequest request) {
+        String origin = request.getHeader("Origin");
+        if (origin != null && !origin.isBlank()) {
+            return origin;
+        }
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        String forwardedHost = request.getHeader("X-Forwarded-Host");
+        if (forwardedProto != null && !forwardedProto.isBlank() && forwardedHost != null && !forwardedHost.isBlank()) {
+            return forwardedProto + "://" + forwardedHost;
+        }
+        return request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort();
     }
 }

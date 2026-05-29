@@ -31,6 +31,7 @@ public class ResumeDocumentRepository {
             rs.getString("storage_type"),
             rs.getString("storage_key"),
             rs.getString("file_url"),
+            rs.getBoolean("public_visible"),
             format(rs.getTimestamp("created_at")),
             format(rs.getTimestamp("updated_at")),
             JsonSupport.read(rs.getString("resume_json"), RESUME_TYPE, null)
@@ -43,7 +44,7 @@ public class ResumeDocumentRepository {
     public List<ResumeArchive> findAll() {
         return jdbcTemplate.query(
                 """
-                        SELECT id, name, position, template_title, file_name, storage_type, storage_key, file_url,
+                        SELECT id, name, position, template_title, file_name, storage_type, storage_key, file_url, public_visible,
                                resume_json, created_at, updated_at
                         FROM resume_document
                         ORDER BY updated_at DESC
@@ -55,7 +56,7 @@ public class ResumeDocumentRepository {
     public Optional<ResumeArchive> findById(String id) {
         return jdbcTemplate.query(
                 """
-                        SELECT id, name, position, template_title, file_name, storage_type, storage_key, file_url,
+                        SELECT id, name, position, template_title, file_name, storage_type, storage_key, file_url, public_visible,
                                resume_json, created_at, updated_at
                         FROM resume_document
                         WHERE id = ?
@@ -70,7 +71,7 @@ public class ResumeDocumentRepository {
                 """
                         UPDATE resume_document
                         SET name = ?, position = ?, template_title = ?, file_name = ?, storage_type = ?,
-                            storage_key = ?, file_url = ?, resume_json = ?, updated_at = CURRENT_TIMESTAMP
+                            storage_key = ?, file_url = ?, public_visible = ?, resume_json = ?, updated_at = CURRENT_TIMESTAMP
                         WHERE id = ?
                         """,
                 archive.name(),
@@ -80,6 +81,7 @@ public class ResumeDocumentRepository {
                 archive.storageType(),
                 archive.storageKey(),
                 archive.fileUrl(),
+                Boolean.TRUE.equals(archive.publicVisible()),
                 JsonSupport.write(archive.resume()),
                 archive.id()
         );
@@ -87,8 +89,8 @@ public class ResumeDocumentRepository {
             jdbcTemplate.update(
                     """
                             INSERT INTO resume_document
-                                (id, name, position, template_title, file_name, storage_type, storage_key, file_url, resume_json)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                (id, name, position, template_title, file_name, storage_type, storage_key, file_url, public_visible, resume_json)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
                     archive.id(),
                     archive.name(),
@@ -98,6 +100,7 @@ public class ResumeDocumentRepository {
                     archive.storageType(),
                     archive.storageKey(),
                     archive.fileUrl(),
+                    Boolean.TRUE.equals(archive.publicVisible()),
                     JsonSupport.write(archive.resume())
             );
         }

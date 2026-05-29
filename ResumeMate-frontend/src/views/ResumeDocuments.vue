@@ -32,6 +32,9 @@
         <div class="history-target"><span><Icon name="work" :size="18" /></span>{{ document.position || '未填写职位' }}</div>
         <div>
           <span class="status-pill">{{ document.templateTitle || '默认模板' }}</span>
+          <span class="status-pill public-pill" :class="{ active: document.publicVisible }">
+            {{ document.publicVisible ? '公开' : '私有' }}
+          </span>
           <p class="storage-label">{{ document.storageType || 'local' }}</p>
         </div>
         <div class="history-status">
@@ -40,6 +43,7 @@
         </div>
         <div class="row-actions">
           <button type="button" @click="preview(document)"><Icon name="eye" :size="20" /></button>
+          <button type="button" :disabled="sharingId === document.id" @click="share(document)"><Icon name="link" :size="20" /></button>
           <button type="button" @click="startEdit(document)"><Icon name="edit" :size="20" /></button>
           <button type="button" @click="download(document)"><Icon name="download" :size="20" /></button>
           <button type="button" @click="remove(document)"><Icon name="trash" :size="20" /></button>
@@ -51,6 +55,24 @@
         <p>在“简历生成”中生成一次后，系统会自动把 PDF 和结构化简历保存到服务器。</p>
       </article>
     </div>
+
+    <article v-if="shareResult" class="glass-card form-card share-panel">
+      <div class="section-inline-title">
+        <h2>分享简历</h2>
+        <p>链接和二维码已生成，访问后可在线预览这份公开简历。</p>
+      </div>
+      <div class="share-content">
+        <div class="share-link-box">
+          <input :value="shareResult.url" readonly />
+          <div class="share-actions">
+            <button type="button" class="outline-button" @click="copyShareLink">复制链接</button>
+            <a class="primary-button" :href="shareResult.url" target="_blank" rel="noreferrer">打开预览</a>
+          </div>
+          <p v-if="shareMessage" class="save-feedback left">{{ shareMessage }}</p>
+        </div>
+        <img class="share-qr-image" :src="shareResult.qrCodeImage" alt="简历分享二维码" />
+      </div>
+    </article>
 
     <article v-if="editingDocument" class="glass-card form-card resume-doc-edit">
       <div class="section-inline-title">
@@ -73,6 +95,10 @@
             <option>技术岗模板</option>
             <option>应届生模板</option>
           </select>
+        </label>
+        <label class="checkbox-row resume-public-toggle">
+          <input v-model="editForm.publicVisible" type="checkbox" />
+          <span>是否公开</span>
         </label>
       </div>
       <div class="form-actions">
@@ -97,10 +123,14 @@ const documents = ref([])
 const keyword = ref('')
 const editingDocument = ref(null)
 const saving = ref(false)
+const sharingId = ref('')
+const shareResult = ref(null)
+const shareMessage = ref('')
 const editForm = ref({
   name: '',
   position: '',
   templateTitle: '简洁模板',
+  publicVisible: false,
 })
 
 const filteredDocuments = computed(() => {
@@ -131,6 +161,7 @@ const startEdit = (document) => {
     name: document.name || '',
     position: document.position || '',
     templateTitle: document.templateTitle || '简洁模板',
+    publicVisible: Boolean(document.publicVisible),
   }
 }
 
@@ -152,6 +183,31 @@ const saveEdit = async () => {
     console.warn('Failed to update resume document', error)
   } finally {
     saving.value = false
+  }
+}
+
+const share = async (document) => {
+  if (sharingId.value) return
+  sharingId.value = document.id
+  shareMessage.value = ''
+  try {
+    shareResult.value = await api.shareResumeDocument(document.id)
+    await loadDocuments()
+  } catch (error) {
+    console.warn('Failed to share resume document', error)
+    shareMessage.value = '分享失败，请稍后重试。'
+  } finally {
+    sharingId.value = ''
+  }
+}
+
+const copyShareLink = async () => {
+  if (!shareResult.value?.url) return
+  try {
+    await navigator.clipboard.writeText(shareResult.value.url)
+    shareMessage.value = '分享链接已复制。'
+  } catch {
+    shareMessage.value = '复制失败，请手动复制链接。'
   }
 }
 

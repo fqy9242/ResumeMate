@@ -12,6 +12,7 @@ import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeShare;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillCommand;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillItem;
@@ -42,6 +43,7 @@ public class ResumeDataService {
     private final ResumeDocumentRepository resumeDocumentRepository;
     private final PdfExportService pdfExportService;
     private final ResumeStorageService resumeStorageService;
+    private final QrCodeService qrCodeService;
 
     public ResumeDataService(
             ProfileRepository profileRepository,
@@ -51,7 +53,8 @@ public class ResumeDataService {
             GeneratedResumeRepository generatedResumeRepository,
             ResumeDocumentRepository resumeDocumentRepository,
             PdfExportService pdfExportService,
-            ResumeStorageRouter resumeStorageService
+            ResumeStorageRouter resumeStorageService,
+            QrCodeService qrCodeService
     ) {
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
@@ -61,6 +64,7 @@ public class ResumeDataService {
         this.resumeDocumentRepository = resumeDocumentRepository;
         this.pdfExportService = pdfExportService;
         this.resumeStorageService = resumeStorageService;
+        this.qrCodeService = qrCodeService;
     }
 
     public DashboardData getDashboard() {
@@ -184,6 +188,7 @@ public class ResumeDataService {
                 storage.storageType(),
                 storage.storageKey(),
                 storage.fileUrl(),
+                false,
                 "",
                 "",
                 sanitizedResume
@@ -223,11 +228,43 @@ public class ResumeDataService {
                 storage.storageType(),
                 storage.storageKey(),
                 storage.fileUrl(),
+                request != null && Boolean.TRUE.equals(request.publicVisible()),
                 current.createdAt(),
                 current.updatedAt(),
                 resume
         );
         return resumeDocumentRepository.save(updated);
+    }
+
+    public ResumeArchive getPublicResumeArchive(String id) {
+        ResumeArchive archive = getResumeArchive(id);
+        if (!Boolean.TRUE.equals(archive.publicVisible())) {
+            throw new IllegalArgumentException("该简历未公开");
+        }
+        return archive;
+    }
+
+    public ResumeShare shareResumeArchive(String id, String publicBaseUrl) {
+        ResumeArchive current = getResumeArchive(id);
+        ResumeArchive publicArchive = Boolean.TRUE.equals(current.publicVisible())
+                ? current
+                : resumeDocumentRepository.save(new ResumeArchive(
+                        current.id(),
+                        current.name(),
+                        current.position(),
+                        current.templateTitle(),
+                        current.fileName(),
+                        current.storageType(),
+                        current.storageKey(),
+                        current.fileUrl(),
+                        true,
+                        current.createdAt(),
+                        current.updatedAt(),
+                        current.resume()
+                ));
+        String url = normalizeBaseUrl(publicBaseUrl) + "/share/resumes/" + publicArchive.id();
+        String qrCodeImage = "data:image/png;base64," + Base64.getEncoder().encodeToString(qrCodeService.generatePng(url));
+        return new ResumeShare(publicArchive.id(), url, qrCodeImage);
     }
 
     public byte[] readResumeArchivePdf(String id) {
@@ -449,6 +486,11 @@ public class ResumeDataService {
     private String safeFilename(String value) {
         String text = clean(value).replaceAll("[\\\\/:*?\"<>|]", "_");
         return text.isBlank() ? "resume" : text;
+    }
+
+    private String normalizeBaseUrl(String value) {
+        String text = clean(value).replaceAll("/+$", "");
+        return text.isBlank() ? "http://localhost:5173" : text;
     }
 
     private String formatSkill(SkillItem skill) {

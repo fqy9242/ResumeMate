@@ -4,6 +4,7 @@ import { isAuthenticated } from '../auth'
 const routes = [
   { path: '/', redirect: '/login' },
   { path: '/login', component: () => import('../views/Login.vue') },
+  { path: '/share/resumes/:id', component: () => import('../views/PublicResume.vue') },
   {
     path: '/',
     component: () => import('../views/Layout.vue'),
@@ -32,6 +33,9 @@ const router = createRouter({
 router.beforeEach((to) => {
   if (to.path === '/login') {
     return isAuthenticated() ? '/dashboard' : true
+  }
+  if (to.path.startsWith('/share/resumes/')) {
+    return true
   }
   if (!isAuthenticated()) {
     return {

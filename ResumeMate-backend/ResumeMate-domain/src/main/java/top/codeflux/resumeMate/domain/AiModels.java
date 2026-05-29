@@ -31,6 +31,7 @@ public final class AiModels {
     }
 
     public record JdAnalysis(
+            String source,
             String summary,
             List<String> keywords,
             List<JdSkill> skills,

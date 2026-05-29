@@ -24,7 +24,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "resumemate.auth.enabled=false",
         "resumemate.upload.type=local",
-        "resumemate.upload.local.root-path=target/test-uploads"
+        "resumemate.upload.local.root-path=target/test-uploads",
+        "spring.ai.openai.api-key="
 })
 @AutoConfigureMockMvc
 @Transactional
@@ -260,6 +261,7 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.position").value("后端开发工程师"))
                 .andExpect(jsonPath("$.data.storageType").value("local"))
+                .andExpect(jsonPath("$.data.publicVisible").value(false))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -269,6 +271,16 @@ class ResumeMateApiIntegrationTest {
         mockMvc.perform(get("/api/resume-documents/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("测试简历归档"));
+
+        mockMvc.perform(post("/api/resume-documents/{id}/share", id)
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").value("http://localhost:5173/share/resumes/" + id))
+                .andExpect(jsonPath("$.data.qrCodeImage").value(org.hamcrest.Matchers.startsWith("data:image/png;base64,")));
+
+        mockMvc.perform(get("/api/public/resume-documents/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publicVisible").value(true));
 
         mockMvc.perform(put("/api/resume-documents/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)

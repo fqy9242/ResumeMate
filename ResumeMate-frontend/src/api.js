@@ -151,6 +151,8 @@ export const api = {
   getResumeDocuments: () => request('/api/resume-documents'),
   createResumeDocument: (payload) => post('/api/resume-documents', payload),
   getResumeDocument: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}`),
+  getPublicResumeDocument: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}`),
+  shareResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/share`, {}),
   updateResumeDocument: (id, payload) =>
     request(`/api/resume-documents/${encodeURIComponent(id)}`, {
       method: 'PUT',
