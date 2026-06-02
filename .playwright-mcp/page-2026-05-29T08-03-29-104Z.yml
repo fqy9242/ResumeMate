@@ -1,0 +1,41 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e4]:
+    - complementary [ref=e5]:
+      - img "logo" [ref=e7]
+      - paragraph [ref=e8]: AI CAREER PLATFORM
+      - heading "ResumeMate" [level=1] [ref=e9]: ResumeMate
+      - paragraph [ref=e10]: 让 AI 帮你生成更匹配岗位的简历。精准分析，智能优化，助你脱颖而出。
+      - generic [ref=e11]:
+        - generic [ref=e12]:
+          - generic [ref=e13]: 匹配度分析
+          - strong [ref=e14]: 98%
+        - generic [ref=e16]:
+          - generic [ref=e17]: 技能对齐
+          - generic [ref=e18]: 经验匹配
+    - main [ref=e19]:
+      - generic [ref=e20]:
+        - generic [ref=e21]:
+          - heading "创建账号" [level=2] [ref=e51]
+          - paragraph [ref=e23]: 注册后会自动进入系统。
+        - generic [ref=e24]:
+          - button "账号登录" [ref=e25] [cursor=pointer]
+          - button "注册账号" [ref=e26] [cursor=pointer]
+        - generic [ref=e52]:
+          - generic [ref=e53]:
+            - generic [ref=e54]: 账号
+            - textbox "账号" [ref=e56]:
+              - /placeholder: 3-64 位账号、邮箱或手机号
+          - generic [ref=e57]:
+            - generic [ref=e58]: 密码
+            - textbox "密码" [ref=e60]:
+              - /placeholder: 至少 6 位密码
+          - generic [ref=e61]:
+            - generic [ref=e62]: 确认密码
+            - textbox "确认密码" [ref=e64]:
+              - /placeholder: 再次输入密码
+          - button "注册并进入系统" [ref=e65] [cursor=pointer]
+  - generic [ref=e38]:
+    - generic "Toggle devtools panel" [ref=e39] [cursor=pointer]:
+      - img [ref=e40]
+    - generic "Toggle Component Inspector" [ref=e45] [cursor=pointer]:
+      - img [ref=e46]

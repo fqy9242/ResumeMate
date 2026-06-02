@@ -17,6 +17,10 @@
         <h2>无法查看该简历</h2>
         <p>{{ errorMessage }}</p>
       </div>
+      <div v-else-if="!archive.resume" class="glass-card empty-state">
+        <h2>上传简历</h2>
+        <p>这是一份用户上传的原始简历文件，暂不提供结构化在线预览。</p>
+      </div>
       <ResumeDocument
         v-else
         :resume="archive.resume"

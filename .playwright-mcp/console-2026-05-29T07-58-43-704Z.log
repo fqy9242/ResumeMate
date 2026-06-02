@@ -1,0 +1,4 @@
+[   15594ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5173/api/resume-documents/resume-dd6c3662-f62a-4e0a-b858-63fc53d5e07e/related-jobs:0
+[   15595ms] [WARNING] Failed to load related jobs Error: Request failed: 404
+    at request (http://localhost:5173/src/api.js?t=1780041163479:21:11)
+    at async Proxy.loadRelatedJobs (http://localhost:5173/src/views/ResumeDocuments.vue?t=1780041197256:189:31) @ http://localhost:5173/src/views/ResumeDocuments.vue?t=1780041197256:190

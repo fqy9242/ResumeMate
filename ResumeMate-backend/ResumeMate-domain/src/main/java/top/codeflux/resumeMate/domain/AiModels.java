@@ -14,7 +14,7 @@ public final class AiModels {
     public record GenerateResumeRequest(String templateTitle, String targetRole) {
     }
 
-    public record MatchAnalysisRequest(String targetRole, String jdText) {
+    public record MatchAnalysisRequest(String targetRole, String jdText, String resumeDocumentId) {
     }
 
     public record OptimizationRequest(String targetRole) {

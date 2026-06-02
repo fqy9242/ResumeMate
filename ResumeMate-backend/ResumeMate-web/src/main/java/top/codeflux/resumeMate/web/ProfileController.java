@@ -15,6 +15,8 @@ import top.codeflux.resumeMate.domain.ResumeModels.EducationExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
 import top.codeflux.resumeMate.service.ResumeDataService;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/profile")
 public class ProfileController {
@@ -56,12 +58,12 @@ public class ProfileController {
     }
 
     @GetMapping("/education")
-    public ApiResponse<EducationExperience> getEducation() {
-        return ApiResponse.ok(resumeDataService.getEducation());
+    public ApiResponse<List<EducationExperience>> getEducation() {
+        return ApiResponse.ok(resumeDataService.getEducations());
     }
 
     @PutMapping("/education")
-    public ApiResponse<EducationExperience> saveEducation(@RequestBody EducationExperience request) {
-        return ApiResponse.ok(resumeDataService.saveEducation(request));
+    public ApiResponse<List<EducationExperience>> saveEducation(@RequestBody List<EducationExperience> request) {
+        return ApiResponse.ok(resumeDataService.saveEducations(request));
     }
 }

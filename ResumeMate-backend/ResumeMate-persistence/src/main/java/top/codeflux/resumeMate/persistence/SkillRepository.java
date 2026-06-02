@@ -3,6 +3,7 @@ package top.codeflux.resumeMate.persistence;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import top.codeflux.resumeMate.persistence.CurrentUserContext;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillItem;
 
@@ -21,10 +22,12 @@ public class SkillRepository {
     }
 
     public List<SkillGroup> findGroups() {
+        String userId = CurrentUserContext.requiredUserId();
         return jdbcTemplate.query(
                 """
                         SELECT id, title, icon
                         FROM skill_group
+                        WHERE user_id = ?
                         ORDER BY sort_order ASC, updated_at DESC
                         """,
                 (groupRs, rowNum) -> {
@@ -50,6 +53,8 @@ public class SkillRepository {
                             List.copyOf(skills)
                     );
                 }
+                ,
+                userId
         );
     }
 
@@ -90,15 +95,26 @@ public class SkillRepository {
     }
 
     public int countSkills() {
-        Integer value = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM skill_item", Integer.class);
+        Integer value = jdbcTemplate.queryForObject(
+                """
+                        SELECT COUNT(*)
+                        FROM skill_item item
+                        INNER JOIN skill_group grp ON grp.id = item.group_id
+                        WHERE grp.user_id = ?
+                        """,
+                Integer.class,
+                CurrentUserContext.requiredUserId()
+        );
         return value == null ? 0 : value;
     }
 
     private Optional<String> findGroupIdByTitle(String title) {
+        String userId = CurrentUserContext.requiredUserId();
         List<String> ids = jdbcTemplate.query(
-                "SELECT id FROM skill_group WHERE title = ?",
+                "SELECT id FROM skill_group WHERE title = ? AND user_id = ?",
                 (rs, rowNum) -> rs.getString("id"),
-                title
+                title,
+                userId
         );
         return ids.stream().findFirst();
     }
@@ -114,17 +130,20 @@ public class SkillRepository {
     }
 
     private String createGroup(String title, String icon) {
+        String userId = CurrentUserContext.requiredUserId();
         String groupId = "skill-group-" + UUID.randomUUID();
         Integer nextOrder = jdbcTemplate.queryForObject(
-                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM skill_group",
-                Integer.class
+                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM skill_group WHERE user_id = ?",
+                Integer.class,
+                userId
         );
         jdbcTemplate.update(
                 """
-                        INSERT INTO skill_group (id, title, icon, sort_order)
-                        VALUES (?, ?, ?, ?)
+                        INSERT INTO skill_group (id, user_id, title, icon, sort_order)
+                        VALUES (?, ?, ?, ?, ?)
                         """,
                 groupId,
+                userId,
                 title,
                 icon,
                 nextOrder == null ? 0 : nextOrder

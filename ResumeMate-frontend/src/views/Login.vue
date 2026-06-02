@@ -6,7 +6,7 @@
           <img src="@/assets/logo.png" class="logo-img" alt="logo" draggable="false" />
         </div>
         <p class="login-kicker">AI CAREER PLATFORM</p>
-        <h1>智能简历生成<br />与岗位匹配分析系统</h1>
+        <h1>ResumeMate<br /></h1>
         <p class="login-desc">让 AI 帮你生成更匹配岗位的简历。精准分析，智能优化，助你脱颖而出。</p>
         <div class="login-meter glass-panel">
           <div class="login-meter-head">
@@ -23,28 +23,58 @@
 
       <main class="login-form-panel">
         <div class="login-form">
+          <div class="login-form-head">
+            <h2>{{ authMode === 'login' ? '欢迎登录' : '创建账号' }}</h2>
+            <p>{{ authMode === 'login' ? '登录后进入 ResumeMate 工作台。' : '注册后会自动进入系统。' }}</p>
+          </div>
           <div class="login-tabs">
-            <button class="login-tab" :class="{ active: loginMode === 'pwd' }" @click="loginMode = 'pwd'">密码登录</button>
-            <button class="login-tab" :class="{ active: loginMode === 'sms' }" @click="loginMode = 'sms'">验证码登录</button>
+            <button type="button" class="login-tab" :class="{ active: authMode === 'login' }" @click="switchMode('login')">账号登录</button>
+            <button type="button" class="login-tab" :class="{ active: authMode === 'register' }" @click="switchMode('register')">注册账号</button>
           </div>
           
-          <form v-if="loginMode === 'pwd'" class="form-body" @submit.prevent="submitLogin">
-            <label class="form-label">手机号 / 账号</label>
-            <div class="input-with-icon">
-              <input v-model.trim="username" autocomplete="username" placeholder="默认账号：admin" />
-            </div>
-            <label class="form-label">密码</label>
-            <div class="input-with-icon">
-              <input v-model="password" autocomplete="current-password" type="password" placeholder="默认密码：123456" />
-            </div>
-            <p v-if="loginError" class="login-error">{{ loginError }}</p>
-            <button class="primary-button block" type="submit" :disabled="loggingIn">
-              {{ loggingIn ? '登录中...' : '登 录' }}
+          <form v-if="authMode === 'login'" class="auth-form" @submit.prevent="submitLogin">
+            <label class="auth-field">
+              <span class="form-label">账号</span>
+              <div class="input-with-icon">
+                <input v-model.trim="loginForm.username" autocomplete="username" placeholder="请输入已注册账号" />
+              </div>
+            </label>
+            <label class="auth-field">
+              <span class="form-label">密码</span>
+              <div class="input-with-icon">
+                <input v-model="loginForm.password" autocomplete="current-password" type="password" placeholder="请输入密码" />
+              </div>
+            </label>
+            <p class="login-hint">没有账号请先注册；登录只校验数据库中的真实用户。</p>
+            <p v-if="message" class="login-error" :class="{ success: !messageIsError }">{{ message }}</p>
+            <button class="primary-button block login-submit" type="submit" :disabled="submitting">
+              {{ submitting ? '登录中...' : '登 录' }}
             </button>
           </form>
-          <div v-else class="form-body login-mode-placeholder">
-            验证码登录暂未接入，请使用账号密码登录。
-          </div>
+          <form v-else class="auth-form" @submit.prevent="submitRegister">
+            <label class="auth-field">
+              <span class="form-label">账号</span>
+              <div class="input-with-icon">
+                <input v-model.trim="registerForm.username" autocomplete="username" placeholder="3-64 位账号、邮箱或手机号" />
+              </div>
+            </label>
+            <label class="auth-field">
+              <span class="form-label">密码</span>
+              <div class="input-with-icon">
+                <input v-model="registerForm.password" autocomplete="new-password" type="password" placeholder="至少 6 位密码" />
+              </div>
+            </label>
+            <label class="auth-field">
+              <span class="form-label">确认密码</span>
+              <div class="input-with-icon">
+                <input v-model="registerForm.confirmPassword" autocomplete="new-password" type="password" placeholder="再次输入密码" />
+              </div>
+            </label>
+            <p v-if="message" class="login-error" :class="{ success: !messageIsError }">{{ message }}</p>
+            <button class="primary-button block login-submit" type="submit" :disabled="submitting">
+              {{ submitting ? '注册中...' : '注册并进入系统' }}
+            </button>
+          </form>
         </div>
       </main>
     </div>
@@ -52,37 +82,184 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../api'
 import { setAuthSession } from '../auth'
 
-const loginMode = ref('pwd')
-const username = ref('')
-const password = ref('')
-const loggingIn = ref(false)
-const loginError = ref('')
+const authMode = ref('login')
+const loginForm = reactive({
+  username: '',
+  password: '',
+})
+const registerForm = reactive({
+  username: '',
+  password: '',
+  confirmPassword: '',
+})
+const submitting = ref(false)
+const message = ref('')
+const messageIsError = ref(true)
 const router = useRouter()
 
+const switchMode = (mode) => {
+  authMode.value = mode
+  message.value = ''
+  messageIsError.value = true
+}
+
 const submitLogin = async () => {
-  if (!username.value || !password.value) {
-    loginError.value = '请输入账号和密码'
+  if (!loginForm.username || !loginForm.password) {
+    setMessage('请输入账号和密码', true)
     return
   }
   try {
-    loggingIn.value = true
-    loginError.value = ''
+    submitting.value = true
+    setMessage('', true)
     const session = await api.login({
-      username: username.value,
-      password: password.value,
+      username: loginForm.username,
+      password: loginForm.password,
     })
     setAuthSession(session)
     router.replace('/dashboard')
   } catch (error) {
-    loginError.value = '账号或密码错误'
+    setMessage('账号或密码错误', true)
     console.warn('Login failed', error)
   } finally {
-    loggingIn.value = false
+    submitting.value = false
   }
 }
+
+const submitRegister = async () => {
+  if (!registerForm.username || !registerForm.password || !registerForm.confirmPassword) {
+    setMessage('请完整填写注册信息', true)
+    return
+  }
+  if (registerForm.password !== registerForm.confirmPassword) {
+    setMessage('两次输入的密码不一致', true)
+    return
+  }
+  try {
+    submitting.value = true
+    setMessage('', true)
+    const session = await api.register({
+      username: registerForm.username,
+      password: registerForm.password,
+    })
+    setAuthSession(session)
+    router.replace('/dashboard')
+  } catch (error) {
+    setMessage(error.message || '注册失败，请换一个账号重试', true)
+    console.warn('Register failed', error)
+  } finally {
+    submitting.value = false
+  }
+}
+
+const setMessage = (value, isError) => {
+  message.value = value
+  messageIsError.value = isError
+}
 </script>
+
+<style scoped>
+.login-form {
+  width: min(100%, 420px);
+}
+
+.login-form-head {
+  margin-bottom: 22px;
+}
+
+.login-form-head h2 {
+  margin: 0 0 8px;
+  color: #111827;
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: 0;
+}
+
+.login-form-head p {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.login-tabs {
+  gap: 6px;
+  margin-bottom: 24px;
+  padding: 4px;
+  background: #eef2f7;
+  border: 1px solid #dbe2ef;
+  border-radius: 12px;
+}
+
+.login-tab {
+  flex: 1;
+  height: 42px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 15px;
+}
+
+.login-tab.active {
+  color: #0758d8;
+  background: #fff;
+  border-bottom-color: transparent;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.auth-form {
+  display: grid;
+  gap: 15px;
+}
+
+.auth-field {
+  display: grid;
+  gap: 8px;
+}
+
+.form-label {
+  margin: 0;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.input-with-icon {
+  height: 50px;
+  padding: 0 14px;
+  border-radius: 10px;
+}
+
+.input-with-icon input {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font-size: 15px;
+}
+
+.login-hint {
+  margin: -3px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.login-error {
+  margin: 0 !important;
+  line-height: 1.5;
+}
+
+.login-error.success {
+  color: #047857 !important;
+}
+
+.login-submit {
+  min-height: 50px;
+  margin-top: 2px;
+}
+</style>

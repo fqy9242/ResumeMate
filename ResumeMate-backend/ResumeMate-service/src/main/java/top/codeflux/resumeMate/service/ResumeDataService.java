@@ -12,6 +12,7 @@ import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeShare;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillCommand;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
@@ -44,6 +45,7 @@ public class ResumeDataService {
     private final PdfExportService pdfExportService;
     private final ResumeStorageService resumeStorageService;
     private final QrCodeService qrCodeService;
+    private final ResumeTextExtractionService resumeTextExtractionService;
 
     public ResumeDataService(
             ProfileRepository profileRepository,
@@ -54,7 +56,8 @@ public class ResumeDataService {
             ResumeDocumentRepository resumeDocumentRepository,
             PdfExportService pdfExportService,
             ResumeStorageRouter resumeStorageService,
-            QrCodeService qrCodeService
+            QrCodeService qrCodeService,
+            ResumeTextExtractionService resumeTextExtractionService
     ) {
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
@@ -65,6 +68,7 @@ public class ResumeDataService {
         this.pdfExportService = pdfExportService;
         this.resumeStorageService = resumeStorageService;
         this.qrCodeService = qrCodeService;
+        this.resumeTextExtractionService = resumeTextExtractionService;
     }
 
     public DashboardData getDashboard() {
@@ -149,6 +153,7 @@ public class ResumeDataService {
 
     public ResumeDocumentData buildResumeFromCurrentData(String targetRole) {
         PersonalProfile profile = getProfile();
+        List<Education> educations = educationsOf(profile, getEducations());
         return new ResumeDocumentData(
                 clean(profile.name()),
                 clean(targetRole),
@@ -157,7 +162,8 @@ public class ResumeDataService {
                 skillsOf(getSkillGroups()),
                 projectsOf(getProjects()),
                 List.of(),
-                educationOf(profile, getEducation()),
+                firstEducation(educations),
+                educations,
                 clean(profile.photoUrl()),
                 clean(profile.photoStorageKey())
         );
@@ -189,11 +195,52 @@ public class ResumeDataService {
                 storage.storageKey(),
                 storage.fileUrl(),
                 false,
+                "generated",
+                "application/pdf",
+                null,
                 "",
                 "",
                 sanitizedResume
         );
         return resumeDocumentRepository.save(archive);
+    }
+
+    public ResumeArchive uploadResumeArchive(byte[] content, String originalFilename, String contentType, String documentName, String position) {
+        if (content == null || content.length == 0) {
+            throw new IllegalArgumentException("上传文件不能为空");
+        }
+        if (content.length > 10 * 1024 * 1024) {
+            throw new IllegalArgumentException("上传文件不能超过 10MB");
+        }
+        String filename = safeUploadedFilename(originalFilename);
+        String resolvedContentType = clean(contentType);
+        if (resolvedContentType.isBlank() || "application/octet-stream".equalsIgnoreCase(resolvedContentType)) {
+            resolvedContentType = contentTypeOf(filename);
+        }
+        if (!isAllowedResumeFile(filename, resolvedContentType)) {
+            throw new IllegalArgumentException("仅支持 PDF、DOCX、TXT 或 Markdown 简历文件");
+        }
+        String id = "resume-" + UUID.randomUUID();
+        StorageResult storage = resumeStorageService.upload(id + "/" + filename, content, resolvedContentType);
+        String rawText = resumeTextExtractionService.extract(content, filename, resolvedContentType);
+        ResumeArchive archive = new ResumeArchive(
+                id,
+                choose(documentName, removeExtension(filename)),
+                clean(position),
+                "用户上传",
+                filename,
+                storage.storageType(),
+                storage.storageKey(),
+                storage.fileUrl(),
+                false,
+                "uploaded",
+                resolvedContentType,
+                null,
+                "",
+                "",
+                null
+        );
+        return resumeDocumentRepository.saveUploaded(archive, rawText);
     }
 
     public List<ResumeArchive> getResumeArchives() {
@@ -213,6 +260,26 @@ public class ResumeDataService {
         String templateTitle = choose(request == null ? "" : request.templateTitle(), current.templateTitle());
         String position = choose(request == null ? "" : request.position(), current.position());
         String name = choose(request == null ? "" : request.name(), current.name());
+        boolean publicVisible = request != null && Boolean.TRUE.equals(request.publicVisible());
+        if (isUploadedArchive(current)) {
+            return resumeDocumentRepository.save(new ResumeArchive(
+                    id,
+                    name,
+                    position,
+                    current.templateTitle(),
+                    current.fileName(),
+                    current.storageType(),
+                    current.storageKey(),
+                    current.fileUrl(),
+                    publicVisible,
+                    current.sourceType(),
+                    current.contentType(),
+                    current.review(),
+                    current.createdAt(),
+                    current.updatedAt(),
+                    current.resume()
+            ));
+        }
         byte[] pdf = pdfExportService.exportResume(resume, templateTitle);
         String fileName = safeFilename(name + "_" + position) + ".pdf";
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
@@ -228,7 +295,10 @@ public class ResumeDataService {
                 storage.storageType(),
                 storage.storageKey(),
                 storage.fileUrl(),
-                request != null && Boolean.TRUE.equals(request.publicVisible()),
+                publicVisible,
+                current.sourceType(),
+                current.contentType(),
+                current.review(),
                 current.createdAt(),
                 current.updatedAt(),
                 resume
@@ -237,11 +307,8 @@ public class ResumeDataService {
     }
 
     public ResumeArchive getPublicResumeArchive(String id) {
-        ResumeArchive archive = getResumeArchive(id);
-        if (!Boolean.TRUE.equals(archive.publicVisible())) {
-            throw new IllegalArgumentException("该简历未公开");
-        }
-        return archive;
+        return resumeDocumentRepository.findPublicById(id)
+                .orElseThrow(() -> new IllegalArgumentException("该简历未公开或不存在"));
     }
 
     public ResumeShare shareResumeArchive(String id, String publicBaseUrl) {
@@ -258,6 +325,9 @@ public class ResumeDataService {
                         current.storageKey(),
                         current.fileUrl(),
                         true,
+                        current.sourceType(),
+                        current.contentType(),
+                        current.review(),
                         current.createdAt(),
                         current.updatedAt(),
                         current.resume()
@@ -270,6 +340,14 @@ public class ResumeDataService {
     public byte[] readResumeArchivePdf(String id) {
         ResumeArchive archive = getResumeArchive(id);
         return resumeStorageService.read(archive.storageKey());
+    }
+
+    public String getResumeArchiveRawText(String id) {
+        return resumeDocumentRepository.findRawTextById(id).orElse("");
+    }
+
+    public ResumeArchive saveResumeReview(String id, ResumeReview review) {
+        return resumeDocumentRepository.updateReview(id, review);
     }
 
     public void deleteResumeArchive(String id) {
@@ -368,22 +446,20 @@ public class ResumeDataService {
         return resumeStorageService.read(current.photoStorageKey());
     }
 
-    public EducationExperience getEducation() {
-        return profileRepository.findDefaultEducation().orElseGet(this::emptyEducation);
+    public List<EducationExperience> getEducations() {
+        return profileRepository.findEducationExperiences();
     }
 
-    public EducationExperience saveEducation(EducationExperience request) {
-        EducationExperience value = request == null ? emptyEducation() : request;
-        EducationExperience saved = new EducationExperience(
-                "default",
-                clean(value.school()),
-                clean(value.major()),
-                clean(value.degree()),
-                clean(value.startDate()),
-                clean(value.endDate()),
-                clean(value.description())
-        );
-        return profileRepository.saveDefaultEducation(saved);
+    public List<EducationExperience> saveEducations(List<EducationExperience> request) {
+        List<EducationExperience> values = request == null ? List.of() : request;
+        List<EducationExperience> saved = new ArrayList<>();
+        for (EducationExperience value : values) {
+            EducationExperience normalized = normalizeEducation(value);
+            if (hasEducationContent(normalized)) {
+                saved.add(normalized);
+            }
+        }
+        return profileRepository.saveEducationExperiences(saved);
     }
 
     private ProjectExperience normalizeProject(ProjectExperience request) {
@@ -406,6 +482,7 @@ public class ResumeDataService {
         if (resume == null) {
             return emptyResume();
         }
+        List<Education> educations = sanitizeEducations(resume);
         return new ResumeDocumentData(
                 clean(resume.name()),
                 clean(resume.title()),
@@ -414,7 +491,8 @@ public class ResumeDataService {
                 cleanList(resume.skills()),
                 resume.projects() == null ? List.of() : resume.projects(),
                 resume.work() == null ? List.of() : resume.work(),
-                resume.education() == null ? new Education("", "", "") : resume.education(),
+                firstEducation(educations),
+                educations,
                 clean(resume.photoUrl()),
                 clean(resume.photoStorageKey())
         );
@@ -453,9 +531,12 @@ public class ResumeDataService {
         );
     }
 
-    private Education educationOf(PersonalProfile profile, EducationExperience education) {
+    private Education educationOf(String fallbackDegree, EducationExperience education) {
+        if (education == null) {
+            return new Education("", "", "");
+        }
         String major = clean(education.major());
-        String degree = choose(education.degree(), profile.education());
+        String degree = choose(education.degree(), fallbackDegree);
         if (!degree.isBlank() && !major.contains(degree)) {
             major = major.isBlank() ? degree : major + " · " + degree;
         }
@@ -464,6 +545,74 @@ public class ResumeDataService {
                 major,
                 periodOf(education)
         );
+    }
+
+    private List<Education> educationsOf(PersonalProfile profile, List<EducationExperience> educations) {
+        List<EducationExperience> values = educations == null ? List.of() : educations;
+        String fallbackDegree = values.size() <= 1 ? profile.education() : "";
+        List<Education> result = values.stream()
+                .map(value -> educationOf(fallbackDegree, value))
+                .filter(this::hasRenderedEducationContent)
+                .toList();
+        return result.isEmpty() ? List.of(new Education("", "", "")) : result;
+    }
+
+    private Education firstEducation(List<Education> educations) {
+        if (educations == null || educations.isEmpty()) {
+            return new Education("", "", "");
+        }
+        return educations.get(0);
+    }
+
+    private List<Education> sanitizeEducations(ResumeDocumentData resume) {
+        List<Education> values = resume.educations() == null ? List.of() : resume.educations();
+        List<Education> result = values.stream()
+                .map(value -> new Education(
+                        clean(value == null ? "" : value.school()),
+                        clean(value == null ? "" : value.major()),
+                        clean(value == null ? "" : value.period())
+                ))
+                .filter(this::hasRenderedEducationContent)
+                .toList();
+        if (result.isEmpty() && resume.education() != null) {
+            Education fallback = new Education(
+                    clean(resume.education().school()),
+                    clean(resume.education().major()),
+                    clean(resume.education().period())
+            );
+            if (hasRenderedEducationContent(fallback)) {
+                result = List.of(fallback);
+            }
+        }
+        return result.isEmpty() ? List.of(new Education("", "", "")) : result;
+    }
+
+    private EducationExperience normalizeEducation(EducationExperience value) {
+        EducationExperience source = value == null ? emptyEducation() : value;
+        return new EducationExperience(
+                choose(source.id(), "education-" + UUID.randomUUID()),
+                clean(source.school()),
+                clean(source.major()),
+                clean(source.degree()),
+                clean(source.startDate()),
+                clean(source.endDate()),
+                clean(source.description())
+        );
+    }
+
+    private boolean hasEducationContent(EducationExperience education) {
+        return education != null && (!clean(education.school()).isBlank()
+                || !clean(education.major()).isBlank()
+                || !clean(education.degree()).isBlank()
+                || !clean(education.startDate()).isBlank()
+                || !clean(education.endDate()).isBlank()
+                || !clean(education.description()).isBlank());
+    }
+
+    private boolean hasRenderedEducationContent(Education education) {
+        return education != null && (!clean(education.school()).isBlank()
+                || !clean(education.major()).isBlank()
+                || !clean(education.period()).isBlank());
     }
 
     private String periodOf(EducationExperience education) {
@@ -486,6 +635,55 @@ public class ResumeDataService {
     private String safeFilename(String value) {
         String text = clean(value).replaceAll("[\\\\/:*?\"<>|]", "_");
         return text.isBlank() ? "resume" : text;
+    }
+
+    private String safeUploadedFilename(String value) {
+        String name = clean(value).replace("\\", "/");
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        return name.isBlank() ? "uploaded-resume.pdf" : name;
+    }
+
+    private String removeExtension(String filename) {
+        String value = clean(filename);
+        int dot = value.lastIndexOf('.');
+        return dot > 0 ? value.substring(0, dot) : value;
+    }
+
+    private String contentTypeOf(String filename) {
+        String value = clean(filename).toLowerCase();
+        if (value.endsWith(".pdf")) {
+            return "application/pdf";
+        }
+        if (value.endsWith(".docx")) {
+            return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        }
+        if (value.endsWith(".txt")) {
+            return "text/plain";
+        }
+        if (value.endsWith(".md")) {
+            return "text/markdown";
+        }
+        return "application/octet-stream";
+    }
+
+    private boolean isAllowedResumeFile(String filename, String contentType) {
+        String lowerName = clean(filename).toLowerCase();
+        String lowerType = clean(contentType).toLowerCase();
+        return lowerName.endsWith(".pdf")
+                || lowerName.endsWith(".docx")
+                || lowerName.endsWith(".txt")
+                || lowerName.endsWith(".md")
+                || lowerType.contains("pdf")
+                || lowerType.contains("wordprocessingml")
+                || lowerType.startsWith("text/");
+    }
+
+    private boolean isUploadedArchive(ResumeArchive archive) {
+        return archive != null && "uploaded".equalsIgnoreCase(clean(archive.sourceType()));
     }
 
     private String normalizeBaseUrl(String value) {
@@ -557,7 +755,8 @@ public class ResumeDataService {
     }
 
     private ResumeDocumentData emptyResume() {
-        return new ResumeDocumentData("", "", List.of(), "", List.of(), List.of(), List.of(), new Education("", "", ""), "", "");
+        Education emptyEducation = new Education("", "", "");
+        return new ResumeDocumentData("", "", List.of(), "", List.of(), List.of(), List.of(), emptyEducation, List.of(emptyEducation), "", "");
     }
 
     private String choose(String candidate, String fallback) {

@@ -12,10 +12,45 @@
       </div>
     </div>
 
+    <article class="glass-card form-card upload-resume-panel">
+      <div class="section-inline-title">
+        <div>
+          <h2>上传已有简历</h2>
+          <p>支持 PDF、DOCX、TXT 或 Markdown 文件，上传后可在列表中评分和管理。</p>
+        </div>
+        <button type="button" class="outline-button compact" :disabled="uploading" @click="selectUploadFile">
+          <Icon name="upload" :size="18" />选择文件
+        </button>
+      </div>
+      <input ref="uploadInput" type="file" class="hidden-file-input" accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" @change="handleUploadFile" />
+      <div class="form-grid">
+        <label class="field">
+          <span>简历名称</span>
+          <input v-model="uploadForm.name" placeholder="不填则使用文件名" />
+        </label>
+        <label class="field">
+          <span>对应职位</span>
+          <input v-model="uploadForm.position" placeholder="例如：Java 后端开发工程师" />
+        </label>
+        <label class="field full">
+          <span>已选择文件</span>
+          <input :value="uploadFile?.name || '尚未选择文件'" readonly />
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="ghost-button" @click="resetUpload">清空</button>
+        <button type="button" class="primary-button" :disabled="uploading || !uploadFile" @click="uploadResume">
+          {{ uploading ? '上传中...' : '上传简历' }}
+        </button>
+      </div>
+      <p v-if="uploadMessage" class="save-feedback left">{{ uploadMessage }}</p>
+    </article>
+
     <div class="resume-doc-table-head">
       <span>简历名称</span>
       <span>对应职位</span>
-      <span>模板 / 存储</span>
+      <span>来源 / 存储</span>
+      <span>评分</span>
       <span>更新时间</span>
       <span>操作</span>
     </div>
@@ -35,7 +70,11 @@
           <span class="status-pill public-pill" :class="{ active: document.publicVisible }">
             {{ document.publicVisible ? '公开' : '私有' }}
           </span>
-          <p class="storage-label">{{ document.storageType || 'local' }}</p>
+          <p class="storage-label">{{ sourceLabel(document) }} · {{ document.storageType || 'local' }}</p>
+        </div>
+        <div class="resume-score-cell">
+          <strong v-if="document.review">{{ document.review.score }}分</strong>
+          <span v-else>未评分</span>
         </div>
         <div class="history-status">
           <span class="status-pill">已保存</span>
@@ -44,6 +83,11 @@
         <div class="row-actions">
           <button type="button" @click="preview(document)"><Icon name="eye" :size="20" /></button>
           <button type="button" :disabled="sharingId === document.id" @click="share(document)"><Icon name="link" :size="20" /></button>
+          <button type="button" :disabled="reviewingId === document.id" @click="review(document)"><Icon name="star" :size="20" /></button>
+          <button type="button" :class="{ 'job-loading-button': loadingJobsId === document.id }" :disabled="loadingJobsId === document.id" title="查看相关岗位" @click="loadRelatedJobs(document)">
+            <span v-if="loadingJobsId === document.id" class="mini-spinner" aria-hidden="true"></span>
+            <Icon v-else name="file-search" :size="20" />
+          </button>
           <button type="button" @click="startEdit(document)"><Icon name="edit" :size="20" /></button>
           <button type="button" @click="download(document)"><Icon name="download" :size="20" /></button>
           <button type="button" @click="remove(document)"><Icon name="trash" :size="20" /></button>
@@ -55,6 +99,83 @@
         <p>在“简历生成”中生成一次后，系统会自动把 PDF 和结构化简历保存到服务器。</p>
       </article>
     </div>
+
+    <article v-if="reviewResult" class="glass-card form-card resume-review-panel">
+      <div class="section-inline-title">
+        <div>
+          <h2>简历评分</h2>
+          <p>{{ reviewResult.headline }}</p>
+        </div>
+        <div class="score-ring">{{ reviewResult.score }}</div>
+      </div>
+      <div class="review-grid">
+        <section>
+          <h3><Icon name="check" :size="18" />优势</h3>
+          <ul>
+            <li v-for="item in reviewResult.strengths" :key="item">{{ item }}</li>
+          </ul>
+          <p v-if="!reviewResult.strengths?.length" class="empty-note">暂无明显优势项。</p>
+        </section>
+        <section>
+          <h3><Icon name="lightbulb" :size="18" />建议</h3>
+          <ul>
+            <li v-for="item in reviewResult.suggestions" :key="item">{{ item }}</li>
+          </ul>
+        </section>
+        <section>
+          <h3><Icon name="warning" :size="18" />风险</h3>
+          <ul>
+            <li v-for="item in reviewResult.risks" :key="item">{{ item }}</li>
+          </ul>
+        </section>
+      </div>
+      <p class="save-feedback left">{{ reviewResult.source }}</p>
+    </article>
+
+    <article v-if="loadingJobsId" class="glass-card form-card related-jobs-panel related-jobs-loading-panel">
+      <div class="section-inline-title">
+        <div>
+          <h2>相关岗位</h2>
+          <p>正在搜索招聘平台和公开网页，请稍候。</p>
+        </div>
+        <span class="loading-spinner" aria-hidden="true"></span>
+      </div>
+      <div class="related-job-skeleton-list" aria-hidden="true">
+        <span></span>
+        <span></span>
+        <span></span>
+      </div>
+    </article>
+
+    <article v-else-if="relatedJobsResult" class="glass-card form-card related-jobs-panel">
+      <div class="section-inline-title">
+        <div>
+          <h2>相关岗位</h2>
+          <p>{{ relatedJobsResult.keyword }} · {{ relatedJobsResult.source }}</p>
+        </div>
+        <a v-if="!relatedJobsResult.jobs?.length && relatedJobsResult.searchUrl" class="outline-button compact" :href="relatedJobsResult.searchUrl" target="_blank" rel="noreferrer">
+          <Icon name="search" :size="18" />打开搜索
+        </a>
+      </div>
+      <p class="save-feedback left">{{ relatedJobsResult.message }}</p>
+      <div v-if="relatedJobsResult.jobs?.length" class="related-job-list">
+        <article v-for="job in relatedJobsResult.jobs" :key="job.url || job.title" class="related-job-item">
+          <div class="related-job-main">
+            <strong>{{ job.title || '未命名岗位' }}</strong>
+            <p>{{ jobMeta(job) || '岗位信息待完善' }}</p>
+            <div class="job-tag-row">
+              <span v-if="job.salary" class="salary-pill">{{ job.salary }}</span>
+              <span v-for="tag in job.tags || []" :key="tag">{{ tag }}</span>
+            </div>
+          </div>
+          <a class="primary-button compact" :href="job.url" target="_blank" rel="noreferrer">查看岗位详情</a>
+        </article>
+      </div>
+      <div v-else class="related-job-empty">
+        <Icon name="info" :size="22" />
+        <span>未拿到可展示岗位列表，请先打开搜索入口查看。Boss 直聘如果返回验证码或登录页，系统不会绕过风控。</span>
+      </div>
+    </article>
 
     <article v-if="shareResult" class="glass-card form-card share-panel">
       <div class="section-inline-title">
@@ -124,8 +245,20 @@ const keyword = ref('')
 const editingDocument = ref(null)
 const saving = ref(false)
 const sharingId = ref('')
+const reviewingId = ref('')
+const loadingJobsId = ref('')
 const shareResult = ref(null)
 const shareMessage = ref('')
+const reviewResult = ref(null)
+const relatedJobsResult = ref(null)
+const uploadInput = ref(null)
+const uploadFile = ref(null)
+const uploading = ref(false)
+const uploadMessage = ref('')
+const uploadForm = ref({
+  name: '',
+  position: '',
+})
 const editForm = ref({
   name: '',
   position: '',
@@ -150,9 +283,57 @@ const goGenerate = () => {
 }
 
 const preview = (document) => {
+  if (!document.resume) {
+    download(document)
+    return
+  }
   storeResume(document.resume)
   storeSelectedTemplate(document.templateTitle)
   router.push('/preview')
+}
+
+const sourceLabel = (document) => (document.sourceType === 'uploaded' ? '用户上传' : '系统生成')
+
+const selectUploadFile = () => {
+  uploadInput.value?.click()
+}
+
+const handleUploadFile = (event) => {
+  uploadFile.value = event.target.files?.[0] || null
+  uploadMessage.value = ''
+  if (uploadFile.value && !uploadForm.value.name) {
+    uploadForm.value.name = uploadFile.value.name.replace(/\.[^.]+$/, '')
+  }
+}
+
+const resetUpload = () => {
+  uploadFile.value = null
+  uploadForm.value = { name: '', position: '' }
+  uploadMessage.value = ''
+  if (uploadInput.value) {
+    uploadInput.value.value = ''
+  }
+}
+
+const uploadResume = async () => {
+  if (!uploadFile.value || uploading.value) return
+  uploading.value = true
+  uploadMessage.value = '正在上传简历...'
+  try {
+    await api.uploadResumeDocument({
+      file: uploadFile.value,
+      name: uploadForm.value.name,
+      position: uploadForm.value.position,
+    })
+    await loadDocuments()
+    resetUpload()
+    uploadMessage.value = '上传成功，已保存到我的简历。'
+  } catch (error) {
+    console.warn('Failed to upload resume document', error)
+    uploadMessage.value = error.message || '上传失败，请确认文件格式后重试。'
+  } finally {
+    uploading.value = false
+  }
 }
 
 const startEdit = (document) => {
@@ -200,6 +381,48 @@ const share = async (document) => {
     sharingId.value = ''
   }
 }
+
+const review = async (document) => {
+  if (reviewingId.value) return
+  reviewingId.value = document.id
+  try {
+    reviewResult.value = await api.reviewResumeDocument(document.id)
+    documents.value = documents.value.map((item) =>
+      item.id === document.id ? { ...item, review: reviewResult.value } : item
+    )
+  } catch (error) {
+    console.warn('Failed to review resume document', error)
+  } finally {
+    reviewingId.value = ''
+  }
+}
+
+const loadRelatedJobs = async (document) => {
+  if (loadingJobsId.value) return
+  loadingJobsId.value = document.id
+  relatedJobsResult.value = null
+  try {
+    relatedJobsResult.value = await api.getRelatedJobs(document.id)
+  } catch (error) {
+    console.warn('Failed to load related jobs', error)
+    const fallbackKeyword = document.position || document.name || '相关岗位'
+    relatedJobsResult.value = {
+      source: 'Boss直聘',
+      keyword: fallbackKeyword,
+      searchUrl: bossSearchUrl(fallbackKeyword),
+      message: `相关岗位查询接口失败：${error.message || '请稍后重试'}。已提供 Boss 直聘搜索入口。`,
+      jobs: [],
+    }
+  } finally {
+    loadingJobsId.value = ''
+  }
+}
+
+const jobMeta = (job) =>
+  [job.company, job.location, job.experience, job.education].filter(Boolean).join(' · ')
+
+const bossSearchUrl = (keyword) =>
+  `https://www.zhipin.com/web/geek/job?query=${encodeURIComponent(keyword || '相关岗位')}&city=100010000`
 
 const copyShareLink = async () => {
   if (!shareResult.value?.url) return

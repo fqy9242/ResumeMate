@@ -142,6 +142,7 @@ function renderResumeHtml(resume) {
   }
 
   const workItems = Array.isArray(resume.work) && resume.work.length > 0 ? resume.work : resume.projects || []
+  const educationItems = educationListOf(resume)
   return `
     ${resume.photoUrl ? `<img class="resume-photo" src="${escapeAttribute(resume.photoUrl)}" alt="个人照片" />` : ''}
     <h1>${escapeHtml(resume.name)}</h1>
@@ -154,8 +155,23 @@ function renderResumeHtml(resume) {
     <h3>${Array.isArray(resume.work) && resume.work.length > 0 ? '工作经历' : '项目经历'}</h3>
     ${workItems.map(renderExperienceHtml).join('')}
     <h3>教育背景</h3>
-    <p><strong>${escapeHtml(resume.education?.school)}</strong> ${escapeHtml(resume.education?.period)}</p>
-    <p>${escapeHtml(resume.education?.major)}</p>
+    ${educationItems.map(renderEducationHtml).join('')}
+  `
+}
+
+function educationListOf(resume) {
+  const values = Array.isArray(resume.educations) && resume.educations.length
+    ? resume.educations
+    : resume.education
+      ? [resume.education]
+      : []
+  return values.filter((item) => item && [item.school, item.major, item.period].some(Boolean))
+}
+
+function renderEducationHtml(item) {
+  return `
+    <p><strong>${escapeHtml(item.school)}</strong> ${escapeHtml(item.period)}</p>
+    <p>${escapeHtml(item.major)}</p>
   `
 }
 

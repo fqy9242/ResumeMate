@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Repository;
+import top.codeflux.resumeMate.persistence.CurrentUserContext;
 import top.codeflux.resumeMate.domain.ResumeModels.EducationExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
 
@@ -48,27 +49,29 @@ public class ProfileRepository {
     }
 
     public Optional<PersonalProfile> findDefault() {
+        String userId = CurrentUserContext.requiredUserId();
         List<PersonalProfile> profiles = jdbcTemplate.query(
                 """
                         SELECT name, gender, birth_date, phone, email, education, target_role, introduction,
                                photo_url, photo_storage_type, photo_storage_key, photo_content_type
                         FROM personal_profile
-                        WHERE id = ?
+                        WHERE user_id = ?
                         """,
                 rowMapper,
-                DEFAULT_PROFILE_ID
+                userId
         );
         return profiles.stream().findFirst();
     }
 
     public PersonalProfile saveDefault(PersonalProfile profile) {
+        String userId = CurrentUserContext.requiredUserId();
         int updated = jdbcTemplate.update(
                 """
                         UPDATE personal_profile
                         SET name = ?, gender = ?, birth_date = ?, phone = ?, email = ?, education = ?,
                             target_role = ?, introduction = ?, photo_url = ?, photo_storage_type = ?,
                             photo_storage_key = ?, photo_content_type = ?, updated_at = CURRENT_TIMESTAMP
-                        WHERE id = ?
+                        WHERE user_id = ?
                         """,
                 profile.name(),
                 profile.gender(),
@@ -82,17 +85,18 @@ public class ProfileRepository {
                 profile.photoStorageType(),
                 profile.photoStorageKey(),
                 profile.photoContentType(),
-                DEFAULT_PROFILE_ID
+                userId
         );
         if (updated == 0) {
             jdbcTemplate.update(
                     """
                             INSERT INTO personal_profile
-                                (id, name, gender, birth_date, phone, email, education, target_role, introduction,
+                                (id, user_id, name, gender, birth_date, phone, email, education, target_role, introduction,
                                  photo_url, photo_storage_type, photo_storage_key, photo_content_type)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
-                    DEFAULT_PROFILE_ID,
+                    DEFAULT_PROFILE_ID + "-" + userId,
+                    userId,
                     profile.name(),
                     profile.gender(),
                     profile.birthDate(),
@@ -110,47 +114,42 @@ public class ProfileRepository {
         return profile;
     }
 
-    public Optional<EducationExperience> findDefaultEducation() {
-        List<EducationExperience> values = jdbcTemplate.query(
-                "SELECT id, school, major, degree, start_date, end_date, description FROM education_experience WHERE id = ?",
+    public List<EducationExperience> findEducationExperiences() {
+        String userId = CurrentUserContext.requiredUserId();
+        return jdbcTemplate.query(
+                """
+                        SELECT id, school, major, degree, start_date, end_date, description
+                        FROM education_experience
+                        WHERE user_id = ?
+                        ORDER BY sort_order ASC, created_at ASC, id ASC
+                        """,
                 educationRowMapper,
-                DEFAULT_PROFILE_ID
+                userId
         );
-        return values.stream().findFirst();
     }
 
-    public EducationExperience saveDefaultEducation(EducationExperience education) {
-        int updated = jdbcTemplate.update(
-                """
-                        UPDATE education_experience
-                        SET school = ?, major = ?, degree = ?, start_date = ?, end_date = ?, description = ?,
-                            updated_at = CURRENT_TIMESTAMP
-                        WHERE id = ?
-                        """,
-                education.school(),
-                education.major(),
-                education.degree(),
-                education.startDate(),
-                education.endDate(),
-                education.description(),
-                DEFAULT_PROFILE_ID
-        );
-        if (updated == 0) {
+    public List<EducationExperience> saveEducationExperiences(List<EducationExperience> educations) {
+        String userId = CurrentUserContext.requiredUserId();
+        jdbcTemplate.update("DELETE FROM education_experience WHERE user_id = ?", userId);
+        for (int index = 0; index < educations.size(); index++) {
+            EducationExperience education = educations.get(index);
             jdbcTemplate.update(
                     """
                             INSERT INTO education_experience
-                                (id, school, major, degree, start_date, end_date, description)
-                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                                (id, user_id, school, major, degree, start_date, end_date, description, sort_order)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
-                    DEFAULT_PROFILE_ID,
+                    education.id(),
+                    userId,
                     education.school(),
                     education.major(),
                     education.degree(),
                     education.startDate(),
                     education.endDate(),
-                    education.description()
+                    education.description(),
+                    index
             );
         }
-        return education;
+        return findEducationExperiences();
     }
 }

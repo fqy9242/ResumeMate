@@ -36,7 +36,7 @@ if not errorlevel 1 (
 )
 
 start "ResumeMate Backend" /D "%BACKEND_DIR%" cmd /k "mvn -pl ResumeMate-web -am spring-boot:run -Dspring-boot.run.arguments=--server.port=%BACKEND_PORT%"
-start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=http://localhost:%BACKEND_PORT%&& npm install && npm run dev"
+start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%&& npm install && npm run dev"
 
 echo Startup commands have been launched in separate windows.
 echo Close those windows or press Ctrl+C inside them to stop the services.

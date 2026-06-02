@@ -52,7 +52,7 @@
           </div>
         </template>
         <template v-else>
-          <h2 class="system-title">智能简历生成与岗位匹配分析系统</h2>
+          <h2 class="system-title"></h2>
           <div class="topbar-actions">
             <div v-if="showSearch" class="top-search">
               <Icon name="search" :size="20" />

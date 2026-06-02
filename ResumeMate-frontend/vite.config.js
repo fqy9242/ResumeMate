@@ -3,12 +3,12 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 
-export default defineConfig({
-  plugins: [vue(), vueDevTools()],
+export default defineConfig(({ command }) => ({
+  plugins: [vue(), command === 'serve' && vueDevTools()].filter(Boolean),
   server: {
     proxy: {
       '/api': {
-        target: process.env.VITE_BACKEND_URL ?? 'http://localhost:8080',
+        target: process.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8080',
         changeOrigin: true
       }
     }
@@ -18,4 +18,4 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
   }
-})
+}))

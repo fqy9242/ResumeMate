@@ -1,6 +1,7 @@
 package top.codeflux.resumeMate.web;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,7 +16,9 @@ import top.codeflux.resumeMate.domain.AiModels.OptimizationRequest;
 import top.codeflux.resumeMate.domain.AiModels.OptimizeSuggestion;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosis;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosisRequest;
+import top.codeflux.resumeMate.domain.ResumeModels.RelatedJobResult;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
 import top.codeflux.resumeMate.service.ResumeAiService;
 
 import java.util.List;
@@ -68,5 +71,15 @@ public class ResumeAiController {
     @PostMapping("/resumes/generate")
     public ApiResponse<ResumeDocumentData> generateResume(@RequestBody GenerateResumeRequest request) {
         return ApiResponse.ok(resumeAiService.generateResume(request));
+    }
+
+    @PostMapping("/resume-documents/{id}/review")
+    public ApiResponse<ResumeReview> reviewResume(@PathVariable String id) {
+        return ApiResponse.ok(resumeAiService.reviewResume(id));
+    }
+
+    @GetMapping("/resume-documents/{id}/related-jobs")
+    public ApiResponse<RelatedJobResult> findRelatedJobs(@PathVariable String id) {
+        return ApiResponse.ok(resumeAiService.findRelatedJobs(id));
     }
 }

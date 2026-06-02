@@ -1,0 +1,179 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - complementary [ref=e4]:
+      - generic [ref=e5] [cursor=pointer]:
+        - img "logo" [ref=e7]
+        - generic [ref=e8]:
+          - heading "ResumeMate" [level=1] [ref=e9]
+          - paragraph [ref=e10]: 您的简历伴侣
+      - navigation [ref=e11]:
+        - button "JD分析" [ref=e12] [cursor=pointer]:
+          - img [ref=e13]
+          - generic [ref=e17]: JD分析
+        - button "我的简历" [ref=e18] [cursor=pointer]:
+          - img [ref=e19]
+          - generic [ref=e22]: 我的简历
+        - button "匹配分析" [ref=e23] [cursor=pointer]:
+          - img [ref=e24]
+          - generic [ref=e28]: 匹配分析
+        - button "优化建议" [ref=e29] [cursor=pointer]:
+          - img [ref=e30]
+          - generic [ref=e35]: 优化建议
+        - button "历史记录" [ref=e36] [cursor=pointer]:
+          - img [ref=e37]
+          - generic [ref=e41]: 历史记录
+      - button "简历生成" [ref=e42] [cursor=pointer]:
+        - img [ref=e43]
+        - generic [ref=e47]: 简历生成
+    - generic [ref=e48]:
+      - generic [ref=e49]:
+        - heading [level=2]
+        - generic [ref=e50]:
+          - button [ref=e51] [cursor=pointer]:
+            - img [ref=e52]
+          - button [ref=e54] [cursor=pointer]:
+            - img [ref=e55]
+          - button [ref=e58] [cursor=pointer]:
+            - img [ref=e59]
+          - img [ref=e63] [cursor=pointer]
+      - main [ref=e66]:
+        - generic [ref=e67]:
+          - generic [ref=e68]:
+            - heading "个人中心" [level=1] [ref=e69]
+            - paragraph [ref=e70]: 管理您的个人信息、项目经历和技能特长。
+          - generic [ref=e71]:
+            - button "个人信息" [ref=e72] [cursor=pointer]:
+              - img [ref=e73]
+              - generic [ref=e76]: 个人信息
+            - button "项目经验" [ref=e77] [cursor=pointer]:
+              - img [ref=e78]
+              - generic [ref=e80]: 项目经验
+            - button "技能特长" [ref=e81] [cursor=pointer]:
+              - img [ref=e82]
+              - generic [ref=e85]: 技能特长
+          - generic [ref=e86]:
+            - generic [ref=e87]:
+              - generic [ref=e88]:
+                - generic [ref=e90]: 覃
+                - generic [ref=e91]:
+                  - strong [ref=e92]: 个人照片
+                  - paragraph [ref=e93]: 上传后，生成简历时会自动适配头像版布局。
+                  - button "上传照片" [ref=e94] [cursor=pointer]:
+                    - img [ref=e95]
+                    - text: 上传照片
+                    - button [ref=e98]
+              - generic [ref=e99]:
+                - generic [ref=e100]:
+                  - generic [ref=e101]: 姓名 *
+                  - textbox "姓名 *" [ref=e102]:
+                    - /placeholder: 请输入您的真实姓名
+                    - text: 覃惠通
+                - generic [ref=e103]:
+                  - generic [ref=e104]: 性别
+                  - combobox "性别" [ref=e105]:
+                    - option "请选择性别"
+                    - option "男" [selected]
+                    - option "女"
+                - generic [ref=e106]:
+                  - generic [ref=e107]: 出生日期
+                  - textbox "出生日期" [ref=e108]:
+                    - /placeholder: mm/dd/yyyy
+                - generic [ref=e109]:
+                  - generic [ref=e110]: 手机号码 *
+                  - textbox "手机号码 *" [ref=e111]:
+                    - /placeholder: 请输入11位手机号
+                    - text: "17777402163"
+                - generic [ref=e112]:
+                  - generic [ref=e113]: 电子邮箱 *
+                  - textbox "电子邮箱 *" [ref=e114]:
+                    - /placeholder: example@email.com
+                    - text: huitong_qin@163.com
+                - generic [ref=e115]:
+                  - generic [ref=e116]: 最高学历 *
+                  - combobox "最高学历 *" [ref=e117]:
+                    - option "请选择学历"
+                    - option "本科" [selected]
+                    - option "硕士"
+                    - option "博士"
+                    - option "其他"
+                - generic [ref=e118]:
+                  - generic [ref=e119]:
+                    - text: 自我介绍
+                    - button "自我介绍" [ref=e120] [cursor=pointer]:
+                      - img [ref=e121]
+                      - text: AI 帮我写
+                  - textbox "简述您的核心优势、工作态度及职业规划..." [ref=e123]
+              - generic [ref=e124]:
+                - generic [ref=e125]:
+                  - generic [ref=e126]:
+                    - heading "教育经历" [level=2] [ref=e127]
+                    - paragraph [ref=e128]: 可添加本科、硕士、博士等多段教育经历，生成简历时会按顺序展示。
+                  - button "添加教育经历" [ref=e129] [cursor=pointer]:
+                    - img [ref=e130]
+                    - text: 添加教育经历
+                - generic [ref=e132]:
+                  - strong [ref=e134]: 教育经历 1
+                  - generic [ref=e135]:
+                    - generic [ref=e136]:
+                      - generic [ref=e137]: 毕业院校 *
+                      - textbox "毕业院校 *" [ref=e138]:
+                        - /placeholder: 请输入学校全称
+                        - text: 广西农业职业技术大学
+                    - generic [ref=e139]:
+                      - generic [ref=e140]: 所学专业 *
+                      - textbox "所学专业 *" [ref=e141]:
+                        - /placeholder: 请输入专业名称
+                        - text: 计算机应用工程
+                    - generic [ref=e142]:
+                      - generic [ref=e143]: 学历/学位
+                      - textbox "学历/学位" [ref=e144]:
+                        - /placeholder: 例如：本科、硕士
+                        - text: 本科
+                    - generic [ref=e145]:
+                      - generic [ref=e146]: 入学时间
+                      - textbox "入学时间" [ref=e147]:
+                        - /placeholder: 例如：2020.09
+                        - text: "2023.09"
+                    - generic [ref=e148]:
+                      - generic [ref=e149]: 毕业时间
+                      - textbox "毕业时间" [ref=e150]:
+                        - /placeholder: 例如：2024.06
+                        - text: "2027.06"
+                    - generic [ref=e151]:
+                      - generic [ref=e152]: 教育经历补充
+                      - textbox "教育经历补充" [ref=e153]:
+                        - /placeholder: 可填写主修课程、获奖、校园项目等...
+              - generic [ref=e154]:
+                - button "取消" [ref=e155] [cursor=pointer]
+                - button "保存个人信息" [ref=e156] [cursor=pointer]
+            - complementary [ref=e157]:
+              - generic [ref=e158]:
+                - generic [ref=e159]:
+                  - img [ref=e161]
+                  - heading "AI 洞察与建议" [level=2] [ref=e163]
+                - generic [ref=e164]:
+                  - heading "填写策略" [level=3] [ref=e165]:
+                    - img [ref=e166]
+                    - text: 填写策略
+                  - paragraph [ref=e168]: 在"自我介绍"部分，建议您重点突出专业优势、代表项目和量化成果。
+                - generic [ref=e169]:
+                  - heading "话术参考" [level=3] [ref=e170]:
+                    - img [ref=e171]
+                    - text: 话术参考
+                  - list [ref=e173]:
+                    - listitem [ref=e174]: 具备扎实的专业理论基础，并能结合业务场景落地。
+                    - listitem [ref=e175]: 曾主导完成核心项目，推动效率、性能或转化指标提升。
+                    - listitem [ref=e176]: 生成简历时再填写本次投递职位，系统会按岗位调整表达重点。
+                - button "AI 一键诊断当前填写内容" [ref=e177] [cursor=pointer]:
+                  - img [ref=e178]
+                  - text: AI 一键诊断当前填写内容
+              - generic [ref=e181]:
+                - generic [ref=e182]:
+                  - strong [ref=e183]: 资料完整度
+                  - generic [ref=e184]: 80%
+                - paragraph [ref=e186]: 继续补齐联系方式和自我介绍，可提升简历内容质量。
+  - generic [ref=e187]:
+    - generic "Toggle devtools panel" [ref=e188] [cursor=pointer]:
+      - img [ref=e189]
+    - generic "Toggle Component Inspector" [ref=e194] [cursor=pointer]:
+      - img [ref=e195]

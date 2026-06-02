@@ -2,61 +2,158 @@ package top.codeflux.resumeMate.service;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import top.codeflux.resumeMate.domain.AuthModels.UserAccount;
+import top.codeflux.resumeMate.persistence.UserAccountRepository;
 
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.security.spec.InvalidKeySpecException;
+import java.security.spec.KeySpec;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 @Service
 public class AuthService {
 
-    private final String username;
-    private final String password;
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[A-Za-z0-9_@.+-]{3,64}$");
+    private static final int PASSWORD_MIN_LENGTH = 6;
+    private static final int PBKDF2_ITERATIONS = 120_000;
+    private static final int PBKDF2_KEY_LENGTH = 256;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private final UserAccountRepository userAccountRepository;
     private final long tokenTtlMinutes;
     private final Map<String, AuthSession> sessions = new ConcurrentHashMap<>();
 
     public AuthService(
-            @Value("${resumemate.auth.username:${RESUMEMATE_AUTH_USERNAME:admin}}") String username,
-            @Value("${resumemate.auth.password:${RESUMEMATE_AUTH_PASSWORD:123456}}") String password,
+            UserAccountRepository userAccountRepository,
             @Value("${resumemate.auth.token-ttl-minutes:${RESUMEMATE_AUTH_TOKEN_TTL_MINUTES:720}}") long tokenTtlMinutes
     ) {
-        this.username = username;
-        this.password = password;
+        this.userAccountRepository = userAccountRepository;
         this.tokenTtlMinutes = tokenTtlMinutes;
     }
 
     public AuthSession login(String candidateUsername, String candidatePassword) {
-        if (!username.equals(candidateUsername) || !password.equals(candidatePassword)) {
-            throw new IllegalArgumentException("账号或密码错误");
+        String normalizedUsername = normalizeUsername(candidateUsername);
+        Optional<UserAccount> userAccount = userAccountRepository.findByUsername(normalizedUsername);
+        if (userAccount.isPresent() && verifyPassword(candidatePassword, userAccount.get().passwordHash())) {
+            return issueSession(userAccount.get());
         }
-        Instant expiresAt = Instant.now().plus(tokenTtlMinutes, ChronoUnit.MINUTES);
-        AuthSession session = new AuthSession(UUID.randomUUID().toString(), username, expiresAt.toString());
-        sessions.put(session.token(), session);
-        return session;
+        throw new IllegalArgumentException("账号或密码错误");
+    }
+
+    public AuthSession register(String candidateUsername, String candidatePassword) {
+        String normalizedUsername = normalizeUsername(candidateUsername);
+        validateUsername(normalizedUsername);
+        validatePassword(candidatePassword);
+        if (userAccountRepository.existsByUsername(normalizedUsername)) {
+            throw new IllegalArgumentException("账号已存在");
+        }
+        UserAccount saved = userAccountRepository.save(new UserAccount(
+                "user-" + UUID.randomUUID(),
+                normalizedUsername,
+                hashPassword(candidatePassword),
+                "",
+                ""
+        ));
+        return issueSession(saved);
     }
 
     public boolean isValid(String authorizationHeader) {
+        return resolveSession(authorizationHeader).isPresent();
+    }
+
+    public Optional<AuthSession> resolveSession(String authorizationHeader) {
         String token = extractToken(authorizationHeader);
         if (token == null) {
-            return false;
+            return Optional.empty();
         }
         AuthSession session = sessions.get(token);
         if (session == null) {
-            return false;
+            return Optional.empty();
         }
         if (Instant.parse(session.expiresAt()).isBefore(Instant.now())) {
             sessions.remove(token);
-            return false;
+            return Optional.empty();
         }
-        return true;
+        return Optional.of(session);
     }
 
     public void logout(String authorizationHeader) {
         String token = extractToken(authorizationHeader);
         if (token != null) {
             sessions.remove(token);
+        }
+    }
+
+    private AuthSession issueSession(UserAccount userAccount) {
+        Instant expiresAt = Instant.now().plus(tokenTtlMinutes, ChronoUnit.MINUTES);
+        AuthSession session = new AuthSession(
+                UUID.randomUUID().toString(),
+                userAccount.id(),
+                userAccount.username(),
+                expiresAt.toString()
+        );
+        sessions.put(session.token(), session);
+        return session;
+    }
+
+    private void validateUsername(String value) {
+        if (!USERNAME_PATTERN.matcher(value).matches()) {
+            throw new IllegalArgumentException("账号需为3-64位字母、数字、下划线、邮箱符号或手机号");
+        }
+    }
+
+    private void validatePassword(String value) {
+        if (value == null || value.length() < PASSWORD_MIN_LENGTH) {
+            throw new IllegalArgumentException("密码至少需要6位");
+        }
+    }
+
+    private String hashPassword(String password) {
+        byte[] salt = new byte[16];
+        SECURE_RANDOM.nextBytes(salt);
+        byte[] hash = pbkdf2(password, salt, PBKDF2_ITERATIONS);
+        return "pbkdf2$" + PBKDF2_ITERATIONS + "$"
+                + Base64.getEncoder().encodeToString(salt) + "$"
+                + Base64.getEncoder().encodeToString(hash);
+    }
+
+    private boolean verifyPassword(String password, String encoded) {
+        String[] parts = encoded == null ? new String[0] : encoded.split("\\$");
+        if (parts.length != 4 || !"pbkdf2".equals(parts[0])) {
+            return false;
+        }
+        try {
+            int iterations = Integer.parseInt(parts[1]);
+            byte[] salt = Base64.getDecoder().decode(parts[2]);
+            byte[] expected = Base64.getDecoder().decode(parts[3]);
+            byte[] actual = pbkdf2(password, salt, iterations);
+            return java.security.MessageDigest.isEqual(expected, actual);
+        } catch (IllegalArgumentException error) {
+            return false;
+        }
+    }
+
+    private byte[] pbkdf2(String password, byte[] salt, int iterations) {
+        try {
+            KeySpec spec = new PBEKeySpec(
+                    password == null ? new char[0] : password.toCharArray(),
+                    salt,
+                    iterations,
+                    PBKDF2_KEY_LENGTH
+            );
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        } catch (NoSuchAlgorithmException | InvalidKeySpecException error) {
+            throw new IllegalStateException("Password hashing is unavailable", error);
         }
     }
 
@@ -67,6 +164,10 @@ public class AuthService {
         return authorizationHeader.substring("Bearer ".length()).trim();
     }
 
-    public record AuthSession(String token, String username, String expiresAt) {
+    private String normalizeUsername(String value) {
+        return value == null ? "" : value.trim().toLowerCase();
+    }
+
+    public record AuthSession(String token, String userId, String username, String expiresAt) {
     }
 }

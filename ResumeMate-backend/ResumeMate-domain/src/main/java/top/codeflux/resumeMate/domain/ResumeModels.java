@@ -40,6 +40,7 @@ public final class ResumeModels {
             List<ProjectItem> projects,
             List<WorkItem> work,
             Education education,
+            List<Education> educations,
             String photoUrl,
             String photoStorageKey
     ) {
@@ -89,6 +90,9 @@ public final class ResumeModels {
             String storageKey,
             String fileUrl,
             Boolean publicVisible,
+            String sourceType,
+            String contentType,
+            ResumeReview review,
             String createdAt,
             String updatedAt,
             ResumeDocumentData resume
@@ -99,6 +103,38 @@ public final class ResumeModels {
             String resumeId,
             String url,
             String qrCodeImage
+    ) {
+    }
+
+    public record ResumeReview(
+            String source,
+            int score,
+            String headline,
+            List<String> strengths,
+            List<String> suggestions,
+            List<String> risks
+    ) {
+    }
+
+    public record RelatedJob(
+            String title,
+            String company,
+            String salary,
+            String location,
+            String experience,
+            String education,
+            List<String> tags,
+            String source,
+            String url
+    ) {
+    }
+
+    public record RelatedJobResult(
+            String source,
+            String keyword,
+            String searchUrl,
+            String message,
+            List<RelatedJob> jobs
     ) {
     }
 

@@ -10,8 +10,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.http.HttpServletRequest;
 import top.codeflux.resumeMate.common.ApiResponse;
 import top.codeflux.resumeMate.domain.ResumeModels.Education;
@@ -110,6 +112,21 @@ public class ResumeResourceController {
         ));
     }
 
+    @PostMapping(value = "/resume-documents/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<ResumeArchive> uploadResumeArchive(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "name", required = false) String name,
+            @RequestParam(value = "position", required = false) String position
+    ) throws java.io.IOException {
+        return ApiResponse.ok(resumeDataService.uploadResumeArchive(
+                file.getBytes(),
+                file.getOriginalFilename(),
+                file.getContentType(),
+                name,
+                position
+        ));
+    }
+
     @GetMapping("/resume-documents/{id}")
     public ApiResponse<ResumeArchive> getResumeArchive(@PathVariable String id) {
         return ApiResponse.ok(resumeDataService.getResumeArchive(id));
@@ -136,12 +153,12 @@ public class ResumeResourceController {
         return ApiResponse.ok(null);
     }
 
-    @GetMapping(value = "/resume-documents/{id}/download", produces = MediaType.APPLICATION_PDF_VALUE)
+    @GetMapping("/resume-documents/{id}/download")
     public ResponseEntity<byte[]> downloadResumeArchive(@PathVariable String id) {
         ResumeArchive archive = resumeDataService.getResumeArchive(id);
         byte[] pdf = resumeDataService.readResumeArchivePdf(id);
         return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
+                .contentType(MediaType.parseMediaType(downloadContentType(archive)))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(archive.fileName(), StandardCharsets.UTF_8)
                         .build()
@@ -191,6 +208,7 @@ public class ResumeResourceController {
             List<ProjectItem> projects,
             List<WorkItem> work,
             Education education,
+            List<Education> educations,
             String photoUrl,
             String photoStorageKey
     ) {
@@ -198,7 +216,7 @@ public class ResumeResourceController {
             if (resume != null) {
                 return resume;
             }
-            return new ResumeDocumentData(name, title, contacts, summary, skills, projects, work, education, photoUrl, photoStorageKey);
+            return new ResumeDocumentData(name, title, contacts, summary, skills, projects, work, education, educations, photoUrl, photoStorageKey);
         }
     }
 
@@ -213,5 +231,22 @@ public class ResumeResourceController {
             return forwardedProto + "://" + forwardedHost;
         }
         return request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort();
+    }
+
+    private String downloadContentType(ResumeArchive archive) {
+        if (archive.contentType() != null && !archive.contentType().isBlank()) {
+            return archive.contentType();
+        }
+        String filename = archive.fileName() == null ? "" : archive.fileName().toLowerCase();
+        if (filename.endsWith(".docx")) {
+            return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        }
+        if (filename.endsWith(".txt")) {
+            return MediaType.TEXT_PLAIN_VALUE;
+        }
+        if (filename.endsWith(".md")) {
+            return "text/markdown";
+        }
+        return MediaType.APPLICATION_PDF_VALUE;
     }
 }

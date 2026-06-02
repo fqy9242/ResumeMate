@@ -29,10 +29,18 @@
           <div class="profile-photo-actions">
             <strong>个人照片</strong>
             <p>{{ photoMessage || '上传后，生成简历时会自动适配头像版布局。' }}</p>
-            <input ref="photoInput" type="file" accept="image/*" class="hidden-file-input" @change="uploadPhoto" />
-            <button type="button" class="outline-button compact" :disabled="photoUploading" @click="selectPhoto">
+            <label
+              class="outline-button compact photo-upload-trigger"
+              :class="{ disabled: photoUploading }"
+              :aria-disabled="photoUploading"
+              role="button"
+              tabindex="0"
+              @keydown.enter.prevent="selectPhoto"
+              @keydown.space.prevent="selectPhoto"
+            >
               <Icon name="user" :size="18" />{{ photoUploading ? '正在上传...' : '上传照片' }}
-            </button>
+              <input ref="photoInput" type="file" accept="image/*" class="hidden-file-input" :disabled="photoUploading" tabindex="-1" aria-hidden="true" @change="uploadPhoto" />
+            </label>
           </div>
         </section>
         <div class="form-grid">
@@ -81,34 +89,49 @@
 
         <section class="education-section">
           <div class="section-inline-title">
-            <h2>教育经历</h2>
-            <p>填写院校、专业和在读时间，用于生成简历教育背景。</p>
+            <div>
+              <h2>教育经历</h2>
+              <p>可添加本科、硕士、博士等多段教育经历，生成简历时会按顺序展示。</p>
+            </div>
+            <button type="button" class="outline-button compact" @click="addEducation">
+              <Icon name="plus" :size="18" />添加教育经历
+            </button>
           </div>
-          <div class="form-grid">
-            <label class="field">
-              <span>毕业院校 <b>*</b></span>
-              <input v-model="education.school" placeholder="请输入学校全称" />
-            </label>
-            <label class="field">
-              <span>所学专业 <b>*</b></span>
-              <input v-model="education.major" placeholder="请输入专业名称" />
-            </label>
-            <label class="field">
-              <span>学历/学位</span>
-              <input v-model="education.degree" placeholder="例如：本科、硕士" />
-            </label>
-            <label class="field">
-              <span>入学时间</span>
-              <input v-model="education.startDate" placeholder="例如：2020.09" />
-            </label>
-            <label class="field">
-              <span>毕业时间</span>
-              <input v-model="education.endDate" placeholder="例如：2024.06" />
-            </label>
-            <label class="field full">
-              <span>教育经历补充</span>
-              <textarea v-model="education.description" placeholder="可填写主修课程、获奖、校园项目等..."></textarea>
-            </label>
+          <div class="education-list">
+            <div v-for="(item, index) in educations" :key="item.id || index" class="education-entry">
+              <div class="education-entry-head">
+                <strong>教育经历 {{ index + 1 }}</strong>
+                <button v-if="educations.length > 1" type="button" class="text-button danger" @click="removeEducation(index)">
+                  <Icon name="trash" :size="17" />删除
+                </button>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>毕业院校 <b>*</b></span>
+                  <input v-model="item.school" placeholder="请输入学校全称" />
+                </label>
+                <label class="field">
+                  <span>所学专业 <b>*</b></span>
+                  <input v-model="item.major" placeholder="请输入专业名称" />
+                </label>
+                <label class="field">
+                  <span>学历/学位</span>
+                  <input v-model="item.degree" placeholder="例如：本科、硕士" />
+                </label>
+                <label class="field">
+                  <span>入学时间</span>
+                  <input v-model="item.startDate" placeholder="例如：2020.09" />
+                </label>
+                <label class="field">
+                  <span>毕业时间</span>
+                  <input v-model="item.endDate" placeholder="例如：2024.06" />
+                </label>
+                <label class="field full">
+                  <span>教育经历补充</span>
+                  <textarea v-model="item.description" placeholder="可填写主修课程、获奖、校园项目等..."></textarea>
+                </label>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -340,15 +363,7 @@ const profile = ref({
   photoStorageKey: '',
   photoContentType: '',
 })
-const education = ref({
-  id: 'default',
-  school: '',
-  major: '',
-  degree: '',
-  startDate: '',
-  endDate: '',
-  description: '',
-})
+const educations = ref([emptyEducation()])
 
 const requiredFields = [
   ['name', '姓名'],
@@ -383,7 +398,47 @@ const completionText = computed(() => {
 
 const profileInitial = computed(() => (profile.value.name || '照').trim().slice(0, 1))
 
+function emptyEducation() {
+  return {
+    id: `education-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    school: '',
+    major: '',
+    degree: '',
+    startDate: '',
+    endDate: '',
+    description: '',
+  }
+}
+
+const normalizeEducationList = (value) => {
+  const values = Array.isArray(value) ? value : value ? [value] : []
+  const normalized = values.filter(Boolean).map((item) => {
+    const fallback = emptyEducation()
+    return {
+      ...fallback,
+      ...item,
+      id: item.id || fallback.id,
+    }
+  })
+  return normalized.length ? normalized : [emptyEducation()]
+}
+
+const addEducation = () => {
+  educations.value.push(emptyEducation())
+}
+
+const removeEducation = (index) => {
+  if (educations.value.length <= 1) {
+    educations.value = [emptyEducation()]
+    return
+  }
+  educations.value.splice(index, 1)
+}
+
 const selectPhoto = () => {
+  if (photoUploading.value) {
+    return
+  }
   photoInput.value?.click()
 }
 
@@ -437,7 +492,7 @@ const saveAndContinue = async () => {
   saveMessage.value = '正在保存个人信息...'
   try {
     profile.value = await api.saveProfile(profile.value)
-    education.value = await api.saveEducation(education.value)
+    educations.value = normalizeEducationList(await api.saveEducation(educations.value))
     saveMessage.value = '保存成功！'
   } catch (error) {
     console.warn('Failed to save profile', error)
@@ -567,7 +622,7 @@ onMounted(async () => {
       gender: profileData?.gender || '请选择性别',
       education: profileData?.education || '请选择学历',
     }
-    education.value = educationData
+    educations.value = normalizeEducationList(educationData)
   } catch (error) {
     console.warn('Failed to load profile', error)
   }
@@ -621,5 +676,59 @@ onMounted(async () => {
   color: #fff;
   background: #0066ff;
   box-shadow: 0 4px 12px rgba(0, 80, 203, 0.2);
+}
+
+.section-inline-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.section-inline-title h2 {
+  margin: 0 0 6px;
+}
+
+.section-inline-title p {
+  margin: 0;
+}
+
+.education-list {
+  display: grid;
+  gap: 18px;
+}
+
+.education-entry {
+  padding-top: 18px;
+  border-top: 1px solid rgba(194, 198, 216, 0.72);
+}
+
+.education-entry:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.education-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  color: #1e293b;
+}
+
+.text-button.danger {
+  color: #dc2626;
+}
+
+.photo-upload-trigger {
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .section-inline-title {
+    display: grid;
+  }
 }
 </style>

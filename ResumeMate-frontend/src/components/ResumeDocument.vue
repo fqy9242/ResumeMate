@@ -54,11 +54,13 @@
     </section>
     <section class="resume-section">
       <h3><Icon name="school" :size="24" />教育背景</h3>
-      <div class="resume-item-title">
-        <strong>{{ resume.education.school }}</strong>
-        <span>{{ resume.education.period }}</span>
+      <div v-for="item in educationItems" :key="`${item.school}-${item.period}`" class="resume-education-item">
+        <div class="resume-item-title">
+          <strong>{{ item.school }}</strong>
+          <span>{{ item.period }}</span>
+        </div>
+        <p>{{ item.major }}</p>
       </div>
-      <p>{{ resume.education.major }}</p>
     </section>
   </article>
 </template>
@@ -98,12 +100,13 @@ const contactGlyphs = ['&#xe60f;', '&#xe7ca;', '&#xe8ae;', '&#xe600;']
 const contactItems = computed(() => props.resume.contacts || [])
 const workItems = computed(() => (Array.isArray(props.resume.work) ? props.resume.work : []))
 const projectItems = computed(() => (Array.isArray(props.resume.projects) ? props.resume.projects : []))
-const educationTitle = computed(() => {
-  const education = props.resume.education
-  if (!education) {
-    return ''
-  }
-  return [education.school, education.major].filter(Boolean).join(' - ')
+const educationItems = computed(() => {
+  const values = Array.isArray(props.resume.educations) && props.resume.educations.length
+    ? props.resume.educations
+    : props.resume.education
+      ? [props.resume.education]
+      : []
+  return values.filter((item) => item && [item.school, item.major, item.period].some(Boolean))
 })
 
 function isLinkContact(item) {
@@ -166,7 +169,7 @@ function renderLapisHtml(resume) {
     `<h1>${escapeHtml(resume.name)}</h1>`,
     renderContactsHtml(contactItems.value),
     `<h2>&#xe80c; 教育经历</h2>`,
-    renderEducationHtml(resume.education),
+    renderEducationHtml(educationItems.value),
     renderWorkHtml(workItems.value),
     renderProjectsHtml(projectItems.value),
     `<h2>&#xecfa; 专业技能</h2>`,
@@ -192,15 +195,15 @@ function renderContactsHtml(contacts) {
   return `<blockquote><p>${items.join('')}</p></blockquote>`
 }
 
-function renderEducationHtml(education) {
-  if (!education) {
+function renderEducationHtml(items) {
+  if (!items.length) {
     return ''
   }
-  return `
+  return items.map((education) => `
 <div class="entry-title">
-  <h3>${escapeHtml(educationTitle.value)}</h3>
+  <h3>${escapeHtml([education.school, education.major].filter(Boolean).join(' - '))}</h3>
   <p>${escapeHtml(education.period)}</p>
-</div>`
+</div>`).join('\n')
 }
 
 function renderWorkHtml(items) {

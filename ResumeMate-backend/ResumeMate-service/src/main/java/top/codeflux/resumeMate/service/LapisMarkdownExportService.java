@@ -58,7 +58,7 @@ public class LapisMarkdownExportService {
                 .replace("{{name}}", safe(resume.name()))
                 .replace("{{contacts}}", renderContacts(resume.contacts()))
                 .replace("{{summary}}", safe(resume.summary()))
-                .replace("{{educationEntries}}", renderEducation(resume.education()))
+                .replace("{{educationEntries}}", renderEducation(educationItems(resume)))
                 .replace("{{workSection}}", renderWorkSection(resume.work()))
                 .replace("{{projectSection}}", renderProjectSection(resume.projects()))
                 .replace("{{skillEntries}}", renderSkills(resume.skills()));
@@ -275,16 +275,37 @@ public class LapisMarkdownExportService {
         return "image/jpeg";
     }
 
-    private String renderEducation(Education education) {
-        if (education == null) {
+    private String renderEducation(List<Education> educations) {
+        if (educations == null || educations.isEmpty()) {
             return "";
         }
-        return """
-                <div class="entry-title">
-                    <h3>%s - %s</h3>
-                    <p>%s</p>
-                </div>
-                """.formatted(safe(education.school()), safe(education.major()), safe(education.period())).trim();
+        return educations.stream()
+                .filter(this::hasEducationContent)
+                .map(education -> """
+                        <div class="entry-title">
+                            <h3>%s - %s</h3>
+                            <p>%s</p>
+                        </div>
+                        """.formatted(safe(education.school()), safe(education.major()), safe(education.period())).trim())
+                .filter(value -> !value.isBlank())
+                .reduce((left, right) -> left + "\n" + right)
+                .orElse("");
+    }
+
+    private List<Education> educationItems(ResumeDocumentData resume) {
+        if (resume == null) {
+            return List.of();
+        }
+        if (resume.educations() != null && !resume.educations().isEmpty()) {
+            return resume.educations();
+        }
+        return resume.education() == null ? List.of() : List.of(resume.education());
+    }
+
+    private boolean hasEducationContent(Education education) {
+        return education != null && !(safe(education.school()).isBlank()
+                && safe(education.major()).isBlank()
+                && safe(education.period()).isBlank());
     }
 
     private String renderWorkSection(List<WorkItem> work) {

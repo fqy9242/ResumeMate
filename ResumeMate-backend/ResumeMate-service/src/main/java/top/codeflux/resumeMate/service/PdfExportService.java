@@ -8,6 +8,7 @@ import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.springframework.stereotype.Service;
+import top.codeflux.resumeMate.domain.ResumeModels.Education;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.WorkItem;
@@ -79,10 +80,13 @@ public class PdfExportService {
             }
         }
 
-        if (resume.education() != null) {
+        List<Education> educations = educationItems(resume);
+        if (!educations.isEmpty()) {
             writer.writeSection("教育背景");
-            writer.writeItemHeader(resume.education().school(), resume.education().period());
-            writer.writeParagraph(resume.education().major(), 11, 18, Color.BLACK);
+            for (Education education : educations) {
+                writer.writeItemHeader(education.school(), education.period());
+                writer.writeParagraph(education.major(), 11, 18, Color.BLACK);
+            }
         }
     }
 
@@ -121,6 +125,28 @@ public class PdfExportService {
 
     private List<String> safeList(List<String> values) {
         return values == null ? List.of() : values;
+    }
+
+    private List<Education> educationItems(ResumeDocumentData resume) {
+        if (resume == null) {
+            return List.of();
+        }
+        if (resume.educations() != null && !resume.educations().isEmpty()) {
+            return resume.educations().stream()
+                    .filter(this::hasEducationContent)
+                    .toList();
+        }
+        return hasEducationContent(resume.education()) ? List.of(resume.education()) : List.of();
+    }
+
+    private boolean hasEducationContent(Education education) {
+        return education != null && !(safe(education.school()).isBlank()
+                && safe(education.major()).isBlank()
+                && safe(education.period()).isBlank());
+    }
+
+    private String safe(String value) {
+        return value == null ? "" : value;
     }
 
     private byte[] photoBytes(ResumeDocumentData resume) {

@@ -2,34 +2,32 @@ package top.codeflux.resumeMate.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+import top.codeflux.resumeMate.persistence.CurrentUserContext;
 import top.codeflux.resumeMate.service.AuthService;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
 
     private final AuthService authService;
-    private final boolean enabled;
 
-    public AuthInterceptor(
-            AuthService authService,
-            @Value("${resumemate.auth.enabled:${RESUMEMATE_AUTH_ENABLED:true}}") boolean enabled
-    ) {
+    public AuthInterceptor(AuthService authService) {
         this.authService = authService;
-        this.enabled = enabled;
     }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        if (!enabled || "OPTIONS".equalsIgnoreCase(request.getMethod()) || isPublicEndpoint(request)) {
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || isPublicEndpoint(request)) {
             return true;
         }
-        if (authService.isValid(request.getHeader("Authorization"))) {
+        Optional<AuthService.AuthSession> session = authService.resolveSession(request.getHeader("Authorization"));
+        if (session.isPresent()) {
+            CurrentUserContext.setUserId(session.get().userId());
             return true;
         }
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -39,8 +37,13 @@ public class AuthInterceptor implements HandlerInterceptor {
         return false;
     }
 
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
+        CurrentUserContext.clear();
+    }
+
     private boolean isPublicEndpoint(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return "/api/auth/login".equals(path) || path.startsWith("/api/public/");
+        return "/api/auth/login".equals(path) || "/api/auth/register".equals(path) || path.startsWith("/api/public/");
     }
 }

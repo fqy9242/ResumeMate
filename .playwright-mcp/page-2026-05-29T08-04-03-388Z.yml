@@ -1,0 +1,99 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e78]:
+    - complementary [ref=e79]:
+      - generic [ref=e80] [cursor=pointer]:
+        - img "logo" [ref=e82]
+        - generic [ref=e83]:
+          - heading "ResumeMate" [level=1] [ref=e84]
+          - paragraph [ref=e85]: 您的简历伴侣
+      - navigation [ref=e86]:
+        - button "JD分析" [ref=e87] [cursor=pointer]:
+          - img [ref=e88]
+          - generic [ref=e92]: JD分析
+        - button "我的简历" [ref=e93] [cursor=pointer]:
+          - img [ref=e94]
+          - generic [ref=e97]: 我的简历
+        - button "匹配分析" [ref=e98] [cursor=pointer]:
+          - img [ref=e99]
+          - generic [ref=e103]: 匹配分析
+        - button "优化建议" [ref=e104] [cursor=pointer]:
+          - img [ref=e105]
+          - generic [ref=e110]: 优化建议
+        - button "历史记录" [ref=e111] [cursor=pointer]:
+          - img [ref=e112]
+          - generic [ref=e116]: 历史记录
+      - button "简历生成" [ref=e117] [cursor=pointer]:
+        - img [ref=e118]
+        - generic [ref=e122]: 简历生成
+    - generic [ref=e123]:
+      - generic [ref=e124]:
+        - heading [level=2]
+        - generic [ref=e125]:
+          - button [ref=e126] [cursor=pointer]:
+            - img [ref=e127]
+          - button [ref=e129] [cursor=pointer]:
+            - img [ref=e130]
+          - button [ref=e133] [cursor=pointer]:
+            - img [ref=e134]
+          - img [ref=e138] [cursor=pointer]
+      - main [ref=e141]:
+        - generic [ref=e142]:
+          - generic [ref=e143]:
+            - heading "欢迎回来，开启你的智能求职之旅" [level=1] [ref=e144]
+            - paragraph [ref=e145]: 系统已准备就绪，今天想优化哪份简历？
+          - generic [ref=e146]:
+            - article [ref=e147]:
+              - img [ref=e149]
+              - generic [ref=e152]:
+                - paragraph [ref=e153]: 简历生成次数
+                - strong [ref=e154]: 1 次
+            - article [ref=e155]:
+              - img [ref=e157]
+              - generic [ref=e161]:
+                - paragraph [ref=e162]: 平均匹配得分
+                - strong [ref=e163]: 0 分
+            - article [ref=e164]:
+              - img [ref=e166]
+              - generic [ref=e169]:
+                - paragraph [ref=e170]: 已维护项目
+                - strong [ref=e171]: 0 个
+          - generic [ref=e172]:
+            - heading "快捷功能区" [level=2] [ref=e173]
+            - generic [ref=e174]:
+              - button "填写个人信息 完善基础信息，奠定简历基石" [ref=e175] [cursor=pointer]:
+                - img [ref=e177]
+                - strong [ref=e180]: 填写个人信息
+                - paragraph [ref=e181]: 完善基础信息，奠定简历基石
+              - button "维护项目经历 结构化记录核心工作与项目成果" [ref=e182] [cursor=pointer]:
+                - img [ref=e184]
+                - strong [ref=e187]: 维护项目经历
+                - paragraph [ref=e188]: 结构化记录核心工作与项目成果
+              - button "填写技能信息 盘点专业技能，建立个人能力标签" [ref=e189] [cursor=pointer]:
+                - img [ref=e191]
+                - strong [ref=e200]: 填写技能信息
+                - paragraph [ref=e201]: 盘点专业技能，建立个人能力标签
+              - button "岗位 JD 分析 解析目标职位核心诉求" [ref=e202] [cursor=pointer]:
+                - img [ref=e204]
+                - strong [ref=e208]: 岗位 JD 分析
+                - paragraph [ref=e209]: 解析目标职位核心诉求
+              - button "AI一键分析 分析当前填写内容并生成优化建议" [ref=e210] [cursor=pointer]:
+                - img [ref=e212]
+                - strong [ref=e216]: AI一键分析
+                - paragraph [ref=e217]: 分析当前填写内容并生成优化建议
+              - button "岗位匹配分析 评估你的简历与JD的契合度" [ref=e218] [cursor=pointer]:
+                - img [ref=e220]
+                - strong [ref=e224]: 岗位匹配分析
+                - paragraph [ref=e225]: 评估你的简历与JD的契合度
+              - button "简历优化建议 获取内容润色与结构建议" [ref=e226] [cursor=pointer]:
+                - img [ref=e228]
+                - strong [ref=e233]: 简历优化建议
+                - paragraph [ref=e234]: 获取内容润色与结构建议
+              - button "我的简历 查看、下载和管理已生成简历" [ref=e235] [cursor=pointer]:
+                - img [ref=e237]
+                - strong [ref=e240]: 我的简历
+                - paragraph [ref=e241]: 查看、下载和管理已生成简历
+  - generic [ref=e38]:
+    - generic "Toggle devtools panel" [ref=e39] [cursor=pointer]:
+      - img [ref=e40]
+    - generic "Toggle Component Inspector" [ref=e45] [cursor=pointer]:
+      - img [ref=e46]

@@ -1,0 +1,158 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - complementary [ref=e4]:
+      - generic [ref=e5] [cursor=pointer]:
+        - img "logo" [ref=e7]
+        - generic [ref=e8]:
+          - heading "ResumeMate" [level=1] [ref=e9]
+          - paragraph [ref=e10]: 您的简历伴侣
+      - navigation [ref=e11]:
+        - button "JD分析" [ref=e12] [cursor=pointer]:
+          - img [ref=e13]
+          - generic [ref=e17]: JD分析
+        - button "我的简历" [ref=e18] [cursor=pointer]:
+          - img [ref=e19]
+          - generic [ref=e22]: 我的简历
+        - button "匹配分析" [ref=e23] [cursor=pointer]:
+          - img [ref=e24]
+          - generic [ref=e28]: 匹配分析
+        - button "优化建议" [ref=e29] [cursor=pointer]:
+          - img [ref=e30]
+          - generic [ref=e35]: 优化建议
+        - button "历史记录" [ref=e36] [cursor=pointer]:
+          - img [ref=e37]
+          - generic [ref=e41]: 历史记录
+      - button "简历生成" [ref=e42] [cursor=pointer]:
+        - img [ref=e43]
+        - generic [ref=e47]: 简历生成
+    - generic [ref=e48]:
+      - generic [ref=e49]:
+        - heading [level=2]
+        - generic [ref=e50]:
+          - button [ref=e51] [cursor=pointer]:
+            - img [ref=e52]
+          - button [ref=e54] [cursor=pointer]:
+            - img [ref=e55]
+          - button [ref=e58] [cursor=pointer]:
+            - img [ref=e59]
+          - img [ref=e63] [cursor=pointer]
+      - main [ref=e66]:
+        - generic [ref=e67]:
+          - generic [ref=e68]:
+            - generic [ref=e69]:
+              - heading "我的简历" [level=1] [ref=e70]
+              - paragraph [ref=e71]: 查看、下载和管理每次生成后保存到服务器的简历。每份简历都对应一个投递职位。
+            - generic [ref=e72]:
+              - img [ref=e73]
+              - textbox "搜索简历名称或职位..." [ref=e76]
+              - button "生成" [ref=e77] [cursor=pointer]:
+                - img [ref=e78]
+                - text: 生成
+          - article [ref=e79]:
+            - generic [ref=e80]:
+              - generic [ref=e81]:
+                - heading "上传已有简历" [level=2] [ref=e82]
+                - paragraph [ref=e83]: 支持 PDF、DOCX、TXT 或 Markdown 文件，上传后可在列表中评分和管理。
+              - button "选择文件" [ref=e84] [cursor=pointer]:
+                - img [ref=e85]
+                - text: 选择文件
+            - generic [ref=e87]:
+              - generic [ref=e88]:
+                - generic [ref=e89]: 简历名称
+                - textbox "简历名称" [ref=e90]:
+                  - /placeholder: 不填则使用文件名
+              - generic [ref=e91]:
+                - generic [ref=e92]: 对应职位
+                - textbox "对应职位" [ref=e93]:
+                  - /placeholder: 例如：Java 后端开发工程师
+              - generic [ref=e94]:
+                - generic [ref=e95]: 已选择文件
+                - textbox "已选择文件" [ref=e96]: 尚未选择文件
+            - generic [ref=e97]:
+              - button "清空" [ref=e98] [cursor=pointer]
+              - button "上传简历" [disabled] [ref=e99]
+          - generic [ref=e100]:
+            - generic [ref=e101]: 简历名称
+            - generic [ref=e102]: 对应职位
+            - generic [ref=e103]: 来源 / 存储
+            - generic [ref=e104]: 评分
+            - generic [ref=e105]: 更新时间
+            - generic [ref=e106]: 操作
+          - generic [ref=e107]:
+            - article [ref=e108]:
+              - generic [ref=e109]:
+                - img [ref=e111]
+                - generic [ref=e114]:
+                  - strong [ref=e115]: 覃惠通
+                  - paragraph [ref=e116]: 覃惠通_通用岗位.pdf
+              - generic [ref=e117]:
+                - img [ref=e119]
+                - text: 通用岗位
+              - generic [ref=e122]:
+                - generic [ref=e123]: 简洁模板
+                - generic [ref=e124]: 私有
+                - paragraph [ref=e125]: 系统生成 · local
+              - generic [ref=e127]: 未评分
+              - generic [ref=e128]:
+                - generic [ref=e129]: 已保存
+                - paragraph [ref=e130]: 2026-05-29 15:42
+              - generic [ref=e131]:
+                - button [ref=e132] [cursor=pointer]:
+                  - img [ref=e133]
+                - button [ref=e136] [cursor=pointer]:
+                  - img [ref=e137]
+                - button [ref=e140] [cursor=pointer]:
+                  - img [ref=e141]
+                - button "查看相关岗位" [ref=e143] [cursor=pointer]:
+                  - img [ref=e144]
+                - button [ref=e149] [cursor=pointer]:
+                  - img [ref=e150]
+                - button [ref=e152] [cursor=pointer]:
+                  - img [ref=e153]
+                - button [ref=e155] [cursor=pointer]:
+                  - img [ref=e156]
+            - article [ref=e159]:
+              - generic [ref=e160]:
+                - img [ref=e162]
+                - generic [ref=e165]:
+                  - strong [ref=e166]: 覃惠通
+                  - paragraph [ref=e167]: 覃惠通_洗碗工.pdf
+              - generic [ref=e168]:
+                - img [ref=e170]
+                - text: 洗碗工
+              - generic [ref=e173]:
+                - generic [ref=e174]: 简洁模板
+                - generic [ref=e175]: 私有
+                - paragraph [ref=e176]: 系统生成 · local
+              - generic [ref=e178]: 未评分
+              - generic [ref=e179]:
+                - generic [ref=e180]: 已保存
+                - paragraph [ref=e181]: 2026-05-29 15:11
+              - generic [ref=e182]:
+                - button [ref=e183] [cursor=pointer]:
+                  - img [ref=e184]
+                - button [ref=e187] [cursor=pointer]:
+                  - img [ref=e188]
+                - button [ref=e191] [cursor=pointer]:
+                  - img [ref=e192]
+                - button "查看相关岗位" [ref=e194] [cursor=pointer]:
+                  - img [ref=e195]
+                - button [ref=e200] [cursor=pointer]:
+                  - img [ref=e201]
+                - button [ref=e203] [cursor=pointer]:
+                  - img [ref=e204]
+                - button [ref=e206] [cursor=pointer]:
+                  - img [ref=e207]
+          - article [ref=e222]:
+            - generic [ref=e224]:
+              - heading "相关岗位" [level=2] [ref=e225]
+              - paragraph [ref=e226]: 通用岗位 · Boss直聘
+            - paragraph [ref=e227]: "Request failed: 404"
+            - generic [ref=e228]:
+              - img [ref=e229]
+              - generic [ref=e231]: 未拿到可展示岗位列表，请先打开搜索入口查看。Boss 直聘如果返回验证码或登录页，系统不会绕过风控。
+  - generic [ref=e210]:
+    - generic "Toggle devtools panel" [ref=e211] [cursor=pointer]:
+      - img [ref=e212]
+    - generic "Toggle Component Inspector" [ref=e217] [cursor=pointer]:
+      - img [ref=e218]

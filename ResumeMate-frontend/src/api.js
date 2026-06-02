@@ -18,7 +18,7 @@ async function request(path, options = {}) {
     if (response.status === 401) {
       clearAuthSession()
     }
-    throw new Error(`Request failed: ${response.status}`)
+    throw new Error(await readErrorMessage(response))
   }
 
   const payload = await response.json()
@@ -33,6 +33,16 @@ const post = (path, body) =>
     method: 'POST',
     body: JSON.stringify(body),
   })
+
+async function readErrorMessage(response) {
+  try {
+    const payload = await response.clone().json()
+    return payload.message || `Request failed: ${response.status}`
+  } catch {
+    const message = await response.text()
+    return message || `Request failed: ${response.status}`
+  }
+}
 
 async function requestMultipart(path, formData) {
   const token = getAuthToken()
@@ -133,6 +143,7 @@ export function saveBlob(blob, filename) {
 
 export const api = {
   login: (payload) => post('/api/auth/login', payload),
+  register: (payload) => post('/api/auth/register', payload),
   logout: () => post('/api/auth/logout', {}),
   getDashboard: () => request('/api/dashboard'),
   getProjects: () => request('/api/projects'),
@@ -150,9 +161,18 @@ export const api = {
   getPreviewResume: () => request('/api/resumes/preview'),
   getResumeDocuments: () => request('/api/resume-documents'),
   createResumeDocument: (payload) => post('/api/resume-documents', payload),
+  uploadResumeDocument: ({ file, name, position }) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('name', name || '')
+    formData.append('position', position || '')
+    return requestMultipart('/api/resume-documents/upload', formData)
+  },
   getResumeDocument: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}`),
   getPublicResumeDocument: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}`),
   shareResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/share`, {}),
+  reviewResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/review`, {}),
+  getRelatedJobs: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}/related-jobs`),
   updateResumeDocument: (id, payload) =>
     request(`/api/resume-documents/${encodeURIComponent(id)}`, {
       method: 'PUT',
