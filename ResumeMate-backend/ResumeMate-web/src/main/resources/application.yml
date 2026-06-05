@@ -13,8 +13,21 @@ spring:
       chat:
         model: ${OPENAI_CHAT_MODEL:mimo-v2.5-pro}
         temperature: ${OPENAI_CHAT_TEMPERATURE:0.7}
+      embedding:
+        base-url: ${OPENAI_BASE_URL:https://token-plan-cn.xiaomimimo.com/v1}
+        api-key: ${OPENAI_API_KEY:}
+        options:
+          model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
 
 resumemate:
+  rag:
+    enabled: ${RESUMEMATE_RAG_ENABLED:true}
+    auto-seed: ${RESUMEMATE_RAG_AUTO_SEED:true}
+    auto-import: ${RESUMEMATE_RAG_AUTO_IMPORT:true}
+    import-path: ${RESUMEMATE_RAG_IMPORT_PATH:rag-knowledge}
+    max-import-files: ${RESUMEMATE_RAG_MAX_IMPORT_FILES:80}
+    top-k: ${RESUMEMATE_RAG_TOP_K:4}
+    max-candidates: ${RESUMEMATE_RAG_MAX_CANDIDATES:160}
   upload:
     # local: 保存到本机磁盘；oss: 上传到阿里云 OSS
     type: ${RESUMEMATE_UPLOAD_TYPE:local}

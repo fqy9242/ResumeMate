@@ -53,6 +53,7 @@ public class ResumeAiService {
     private final ResumeDataService resumeDataService;
     private final PromptTemplateService promptTemplateService;
     private final BossJobCrawlerService bossJobCrawlerService;
+    private final ResumeRagService resumeRagService;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final String openAiBaseUrl;
@@ -63,6 +64,7 @@ public class ResumeAiService {
             ResumeDataService resumeDataService,
             PromptTemplateService promptTemplateService,
             BossJobCrawlerService bossJobCrawlerService,
+            ResumeRagService resumeRagService,
             @Value("${spring.ai.openai.base-url:https://api.openai.com}") String openAiBaseUrl,
             @Value("${spring.ai.openai.api-key:}") String openAiApiKey,
             @Value("${spring.ai.openai.chat.model:gpt-5-mini}") String openAiModel
@@ -70,6 +72,7 @@ public class ResumeAiService {
         this.resumeDataService = resumeDataService;
         this.promptTemplateService = promptTemplateService;
         this.bossJobCrawlerService = bossJobCrawlerService;
+        this.resumeRagService = resumeRagService;
         this.objectMapper = new ObjectMapper();
         this.openAiBaseUrl = openAiBaseUrl;
         this.openAiApiKey = openAiApiKey;
@@ -85,6 +88,11 @@ public class ResumeAiService {
         if (rawText.isBlank()) {
             return emptyJdAnalysis();
         }
+        resumeRagService.rememberJobDescription(
+                request == null ? "" : request.title(),
+                request == null ? "" : request.company(),
+                rawText
+        );
         if (hasText(openAiApiKey)) {
             try {
                 return analyzeJdWithAi(request);
@@ -152,6 +160,10 @@ public class ResumeAiService {
         if (resume == null || safeList(resume.skills()).isEmpty()) {
             adviceSteps.add(new AdviceStep("补充技能信息", "当前未维护技能信息，技能匹配度只能按 0 分计算。"));
         }
+        String ragContext = resumeRagService.retrieveContext(targetRole + "\n" + jdText + "\n" + resumeText);
+        if (hasText(ragContext)) {
+            adviceSteps.add(new AdviceStep("参考优秀简历写法", "系统已检索到相近岗位的简历表达参考。建议按“职责 + 技术方案 + 量化结果”改写项目经历，但不要补充你没有真实做过的内容。"));
+        }
 
         return new MatchReport(
                 totalScore,
@@ -162,7 +174,8 @@ public class ResumeAiService {
                         new MatchMetric("关键词覆盖率", keywordScore, "file-search", "orange")
                 ),
                 missingSkills,
-                "已根据真实JD关键词与所选简历《" + choose(archive.name(), targetRole) + "》计算匹配度。",
+                "已根据真实JD关键词与所选简历《" + choose(archive.name(), targetRole) + "》计算匹配度"
+                        + (hasText(ragContext) ? "，并参考RAG知识库给出优化方向。" : "。"),
                 List.copyOf(adviceSteps)
         );
     }
@@ -225,7 +238,9 @@ public class ResumeAiService {
     public RelatedJobResult findRelatedJobs(String resumeDocumentId) {
         String id = clean(resumeDocumentId);
         if (id.isBlank()) {
-            return bossJobCrawlerService.findRelatedJobs("", 12);
+            RelatedJobResult result = bossJobCrawlerService.findRelatedJobs("", 12);
+            resumeRagService.rememberRelatedJobs(result);
+            return result;
         }
         ResumeArchive archive = resumeDataService.getResumeArchive(id);
         ResumeDocumentData resume = archive.resume();
@@ -236,7 +251,9 @@ public class ResumeAiService {
                         choose(archive.name(), "软件开发工程师")
                 )
         );
-        return bossJobCrawlerService.findRelatedJobs(keyword, 12);
+        RelatedJobResult result = bossJobCrawlerService.findRelatedJobs(keyword, 12);
+        resumeRagService.rememberRelatedJobs(result);
+        return result;
     }
 
     public ProfileDiagnosis diagnoseProfile(ProfileDiagnosisRequest request) {
@@ -473,10 +490,12 @@ public class ResumeAiService {
 
     private ResumeReview reviewResumeWithAi(ResumeArchive archive, String resumeText) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("resume-review-system.txt");
+        String ragContext = resumeRagService.retrieveContext(archive.position() + "\n" + resumeText);
         String userPrompt = promptTemplateService.render("resume-review-user.txt", Map.of(
                 "resumeName", safe(archive.name()),
                 "position", safe(archive.position()),
-                "resumeText", compactForPrompt(resumeText, 9000)
+                "resumeText", compactForPrompt(resumeText, 9000),
+                "ragContext", compactForPrompt(ragContext, 5000)
         ));
         String content = callChatCompletion(systemPrompt, userPrompt, 60);
         JsonNode node = objectMapper.readTree(stripJsonFence(content));
@@ -488,7 +507,7 @@ public class ResumeAiService {
         if (score == 0 && strengths.isEmpty() && suggestions.isEmpty()) {
             throw new IOException("OpenAI response has no usable resume review fields");
         }
-        return new ResumeReview("AI模型返回", score, headline, strengths, suggestions, risks);
+        return new ResumeReview(hasText(ragContext) ? "AI模型返回（RAG增强）" : "AI模型返回", score, headline, strengths, suggestions, risks);
     }
 
     private ResumeReview localResumeReview(String resumeText, String source) {

@@ -143,3 +143,19 @@ CREATE TABLE IF NOT EXISTS resume_document (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_resume_document_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS resume_rag_chunk (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL DEFAULT 'system',
+    scope VARCHAR(30) NOT NULL DEFAULT 'system',
+    source_type VARCHAR(40) NOT NULL DEFAULT '',
+    source_key VARCHAR(160) NOT NULL DEFAULT '',
+    title VARCHAR(180) NOT NULL DEFAULT '',
+    content MEDIUMTEXT,
+    embedding_json JSON,
+    metadata_json JSON,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_resume_rag_visible (scope, user_id),
+    KEY idx_resume_rag_source (user_id, source_type, source_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

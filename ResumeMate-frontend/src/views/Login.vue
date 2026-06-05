@@ -233,6 +233,13 @@ const setMessage = (value, isError) => {
   height: 50px;
   padding: 0 14px;
   border-radius: 10px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.input-with-icon:focus-within {
+  border-color: rgba(0, 102, 255, 0.42);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 4px rgba(0, 102, 255, 0.08);
 }
 
 .input-with-icon input {
@@ -240,6 +247,26 @@ const setMessage = (value, isError) => {
   min-height: 0;
   padding: 0;
   font-size: 15px;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+.input-with-icon input:focus,
+.input-with-icon input:focus-visible {
+  background: transparent;
+  box-shadow: none;
+  outline: 0;
+  transform: none;
+}
+
+.input-with-icon input:-webkit-autofill,
+.input-with-icon input:-webkit-autofill:hover,
+.input-with-icon input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px transparent inset;
+  -webkit-text-fill-color: #111827;
+  caret-color: #111827;
+  transition: background-color 9999s ease-out;
 }
 
 .login-hint {

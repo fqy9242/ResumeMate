@@ -116,6 +116,19 @@ public final class ResumeModels {
     ) {
     }
 
+    public record ResumeKnowledgeChunk(
+            String id,
+            String userId,
+            String scope,
+            String sourceType,
+            String sourceKey,
+            String title,
+            String content,
+            List<Double> embedding,
+            String metadata
+    ) {
+    }
+
     public record RelatedJob(
             String title,
             String company,

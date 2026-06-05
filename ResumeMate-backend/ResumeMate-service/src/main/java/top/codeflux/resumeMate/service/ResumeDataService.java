@@ -46,6 +46,7 @@ public class ResumeDataService {
     private final ResumeStorageService resumeStorageService;
     private final QrCodeService qrCodeService;
     private final ResumeTextExtractionService resumeTextExtractionService;
+    private final ResumeRagService resumeRagService;
 
     public ResumeDataService(
             ProfileRepository profileRepository,
@@ -57,7 +58,8 @@ public class ResumeDataService {
             PdfExportService pdfExportService,
             ResumeStorageRouter resumeStorageService,
             QrCodeService qrCodeService,
-            ResumeTextExtractionService resumeTextExtractionService
+            ResumeTextExtractionService resumeTextExtractionService,
+            ResumeRagService resumeRagService
     ) {
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
@@ -69,6 +71,7 @@ public class ResumeDataService {
         this.resumeStorageService = resumeStorageService;
         this.qrCodeService = qrCodeService;
         this.resumeTextExtractionService = resumeTextExtractionService;
+        this.resumeRagService = resumeRagService;
     }
 
     public DashboardData getDashboard() {
@@ -202,7 +205,9 @@ public class ResumeDataService {
                 "",
                 sanitizedResume
         );
-        return resumeDocumentRepository.save(archive);
+        ResumeArchive saved = resumeDocumentRepository.save(archive);
+        resumeRagService.rememberResumeArchive(saved, resumeKnowledgeText(sanitizedResume));
+        return saved;
     }
 
     public ResumeArchive uploadResumeArchive(byte[] content, String originalFilename, String contentType, String documentName, String position) {
@@ -240,7 +245,9 @@ public class ResumeDataService {
                 "",
                 null
         );
-        return resumeDocumentRepository.saveUploaded(archive, rawText);
+        ResumeArchive saved = resumeDocumentRepository.saveUploaded(archive, rawText);
+        resumeRagService.rememberResumeArchive(saved, rawText);
+        return saved;
     }
 
     public List<ResumeArchive> getResumeArchives() {
@@ -262,7 +269,7 @@ public class ResumeDataService {
         String name = choose(request == null ? "" : request.name(), current.name());
         boolean publicVisible = request != null && Boolean.TRUE.equals(request.publicVisible());
         if (isUploadedArchive(current)) {
-            return resumeDocumentRepository.save(new ResumeArchive(
+            ResumeArchive updated = resumeDocumentRepository.save(new ResumeArchive(
                     id,
                     name,
                     position,
@@ -279,6 +286,8 @@ public class ResumeDataService {
                     current.updatedAt(),
                     current.resume()
             ));
+            resumeRagService.rememberResumeArchive(updated, getResumeArchiveRawText(id));
+            return updated;
         }
         byte[] pdf = pdfExportService.exportResume(resume, templateTitle);
         String fileName = safeFilename(name + "_" + position) + ".pdf";
@@ -303,7 +312,9 @@ public class ResumeDataService {
                 current.updatedAt(),
                 resume
         );
-        return resumeDocumentRepository.save(updated);
+        ResumeArchive saved = resumeDocumentRepository.save(updated);
+        resumeRagService.rememberResumeArchive(saved, resumeKnowledgeText(resume));
+        return saved;
     }
 
     public ResumeArchive getPublicResumeArchive(String id) {
@@ -352,6 +363,7 @@ public class ResumeDataService {
 
     public void deleteResumeArchive(String id) {
         ResumeArchive archive = getResumeArchive(id);
+        resumeRagService.forgetResumeArchive(id);
         resumeDocumentRepository.delete(id);
         resumeStorageService.delete(archive.storageKey());
     }
@@ -630,6 +642,49 @@ public class ResumeDataService {
         }
         String base = choose(resume.title(), resume.name());
         return (base.isBlank() ? "resume" : base) + ".pdf";
+    }
+
+    private String resumeKnowledgeText(ResumeDocumentData resume) {
+        if (resume == null) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder();
+        appendLine(builder, "姓名", resume.name());
+        appendLine(builder, "目标岗位", resume.title());
+        appendLine(builder, "联系方式", String.join("，", cleanList(resume.contacts())));
+        appendLine(builder, "个人总结", resume.summary());
+        appendLine(builder, "技能", String.join("，", cleanList(resume.skills())));
+        if (resume.educations() != null && !resume.educations().isEmpty()) {
+            for (Education education : resume.educations()) {
+                appendLine(builder, "教育经历", clean(education.school()) + " " + clean(education.major()) + " " + clean(education.period()));
+            }
+        } else if (resume.education() != null) {
+            appendLine(builder, "教育经历", clean(resume.education().school()) + " " + clean(resume.education().major()) + " " + clean(resume.education().period()));
+        }
+        if (resume.projects() != null) {
+            for (ProjectItem project : resume.projects()) {
+                appendLine(builder, "项目", clean(project.name()) + " " + clean(project.role()) + " " + clean(project.period()));
+                for (String bullet : cleanList(project.bullets())) {
+                    appendLine(builder, "项目要点", bullet);
+                }
+            }
+        }
+        if (resume.work() != null) {
+            for (var work : resume.work()) {
+                appendLine(builder, "工作经历", clean(work.company()) + " " + clean(work.role()) + " " + clean(work.period()));
+                for (String bullet : cleanList(work.bullets())) {
+                    appendLine(builder, "工作要点", bullet);
+                }
+            }
+        }
+        return builder.toString();
+    }
+
+    private void appendLine(StringBuilder builder, String label, String value) {
+        String text = clean(value);
+        if (!text.isBlank()) {
+            builder.append(label).append("：").append(text).append('\n');
+        }
     }
 
     private String safeFilename(String value) {

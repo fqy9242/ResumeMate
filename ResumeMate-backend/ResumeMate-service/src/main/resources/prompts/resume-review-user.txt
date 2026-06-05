@@ -1,5 +1,8 @@
 简历名称：{{resumeName}}
 目标职位：{{position}}
 
+RAG知识库参考：
+{{ragContext}}
+
 简历文本：
 {{resumeText}}
