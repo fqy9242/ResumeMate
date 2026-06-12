@@ -49,7 +49,7 @@
     <div class="resume-doc-table-head">
       <span>简历名称</span>
       <span>对应职位</span>
-      <span>来源 / 存储</span>
+      <span>公开 / 数据</span>
       <span>评分</span>
       <span>更新时间</span>
       <span>操作</span>
@@ -70,6 +70,12 @@
           <span class="status-pill public-pill" :class="{ active: document.publicVisible }">
             {{ document.publicVisible ? '公开' : '私有' }}
           </span>
+          <div class="resume-social-metrics">
+            <span title="浏览量" data-tooltip="浏览量"><Icon name="eye" :size="15" />{{ document.viewCount || 0 }}</span>
+            <span title="点赞数" data-tooltip="点赞数"><Icon name="heart" :size="15" />{{ document.likeCount || 0 }}</span>
+            <span title="收藏数" data-tooltip="收藏数"><Icon name="bookmark" :size="15" />{{ document.favoriteCount || 0 }}</span>
+            <span title="评论数" data-tooltip="评论数"><Icon name="comment" :size="15" />{{ document.commentCount || 0 }}</span>
+          </div>
           <p class="storage-label">{{ sourceLabel(document) }} · {{ document.storageType || 'local' }}</p>
         </div>
         <div class="resume-score-cell">
@@ -81,16 +87,16 @@
           <p>{{ document.updatedAt || document.createdAt }}</p>
         </div>
         <div class="row-actions">
-          <button type="button" @click="preview(document)"><Icon name="eye" :size="20" /></button>
-          <button type="button" :disabled="sharingId === document.id" @click="share(document)"><Icon name="link" :size="20" /></button>
-          <button type="button" :disabled="reviewingId === document.id" @click="review(document)"><Icon name="star" :size="20" /></button>
-          <button type="button" :class="{ 'job-loading-button': loadingJobsId === document.id }" :disabled="loadingJobsId === document.id" title="查看相关岗位" @click="loadRelatedJobs(document)">
+          <button type="button" title="预览简历" aria-label="预览简历" data-tooltip="预览简历" @click="preview(document)"><Icon name="eye" :size="20" /></button>
+          <button type="button" :disabled="sharingId === document.id" :title="sharingId === document.id ? '正在生成分享链接' : '分享简历'" :aria-label="sharingId === document.id ? '正在生成分享链接' : '分享简历'" :data-tooltip="sharingId === document.id ? '正在生成分享链接' : '分享简历'" @click="share(document)"><Icon name="link" :size="20" /></button>
+          <button type="button" :disabled="reviewingId === document.id" :title="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :aria-label="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :data-tooltip="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" @click="review(document)"><Icon name="star" :size="20" /></button>
+          <button type="button" :class="{ 'job-loading-button': loadingJobsId === document.id }" :disabled="loadingJobsId === document.id" :title="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" :aria-label="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" :data-tooltip="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" @click="loadRelatedJobs(document)">
             <span v-if="loadingJobsId === document.id" class="mini-spinner" aria-hidden="true"></span>
             <Icon v-else name="file-search" :size="20" />
           </button>
-          <button type="button" @click="startEdit(document)"><Icon name="edit" :size="20" /></button>
-          <button type="button" @click="download(document)"><Icon name="download" :size="20" /></button>
-          <button type="button" @click="remove(document)"><Icon name="trash" :size="20" /></button>
+          <button type="button" title="编辑简历信息" aria-label="编辑简历信息" data-tooltip="编辑简历信息" @click="startEdit(document)"><Icon name="edit" :size="20" /></button>
+          <button type="button" title="下载简历" aria-label="下载简历" data-tooltip="下载简历" @click="download(document)"><Icon name="download" :size="20" /></button>
+          <button type="button" title="删除简历" aria-label="删除简历" data-tooltip="删除简历" @click="remove(document)"><Icon name="trash" :size="20" /></button>
         </div>
       </article>
 

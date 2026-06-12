@@ -54,9 +54,7 @@ public class LapisMarkdownExportService {
     public String buildMarkdown(ResumeDocumentData resume) {
         String template = loadResource(TEMPLATE_RESOURCE);
         return template
-                .replace("{{photo}}", renderPhoto(resume))
-                .replace("{{name}}", safe(resume.name()))
-                .replace("{{contacts}}", renderContacts(resume.contacts()))
+                .replace("{{profileHeader}}", renderProfileHeader(resume))
                 .replace("{{summary}}", safe(resume.summary()))
                 .replace("{{educationEntries}}", renderEducation(educationItems(resume)))
                 .replace("{{workSection}}", renderWorkSection(resume.work()))
@@ -77,11 +75,30 @@ public class LapisMarkdownExportService {
                   <link rel="stylesheet" href="lapis-cv/styles/lapis-cv-serif.css">
                   <style>
                     @page { size: A4; margin: 13mm 15mm; }
+                    .resume-profile {
+                      margin: 0 1mm 6mm;
+                    }
+                    .resume-profile.with-photo {
+                      display: grid;
+                      min-height: 36mm;
+                      grid-template-columns: minmax(0, 1fr) 28mm;
+                      gap: 8mm;
+                      align-items: start;
+                    }
+                    .resume-profile h1 {
+                      margin: 3mm 0 0;
+                      padding: 1mm 0 0;
+                    }
+                    .resume-profile blockquote {
+                      margin: 0;
+                    }
+                    .resume-profile blockquote p {
+                      text-align: left;
+                    }
                     .resume-photo {
-                      float: right;
                       width: 28mm;
                       height: 36mm;
-                      margin: 0 0 5mm 8mm;
+                      margin: 0;
                       border: 1px solid #d5dbe7;
                       overflow: hidden;
                       background: #fff;
@@ -194,6 +211,53 @@ public class LapisMarkdownExportService {
         } catch (IOException exception) {
             throw new IllegalStateException("读取资源失败: " + resourcePath, exception);
         }
+    }
+
+    private String renderProfileHeader(ResumeDocumentData resume) {
+        String photo = renderPhoto(resume);
+        String className = photo.isBlank() ? "resume-profile" : "resume-profile with-photo";
+        return """
+                <section class="%s">
+                    <div class="resume-profile-main">
+                        <h1>%s</h1>
+                        %s
+                    </div>
+                    %s
+                </section>
+                """.formatted(
+                className,
+                escapeHtml(resume == null ? "" : resume.name()),
+                renderContactsHtml(resume == null ? List.of() : resume.contacts()),
+                photo
+        ).trim();
+    }
+
+    private String renderContactsHtml(List<String> contacts) {
+        List<String> values = contacts == null ? List.of() : contacts.stream()
+                .filter(value -> value != null && !value.isBlank())
+                .toList();
+        if (values.isEmpty()) {
+            return "";
+        }
+        String[] icons = {"&#xe60f;", "&#xe7ca;", "&#xe8ae;", "&#xe600;"};
+        List<String> items = new ArrayList<>();
+        for (int index = 0; index < values.size(); index++) {
+            String icon = icons[Math.min(index, icons.length - 1)];
+            items.add("<span class=\"icon\">" + icon + "</span> " + renderContactValueHtml(values.get(index)));
+        }
+        return "<blockquote><p>" + String.join("&emsp;&emsp;", items) + "</p></blockquote>";
+    }
+
+    private String renderContactValueHtml(String value) {
+        String cleanValue = safe(value);
+        if (cleanValue.startsWith("http://") || cleanValue.startsWith("https://")) {
+            return "<a href=\"" + escapeAttribute(cleanValue) + "\">" + escapeHtml(cleanValue) + "</a>";
+        }
+        if (cleanValue.contains(".com/") || cleanValue.startsWith("github.com/")) {
+            String href = cleanValue.startsWith("http") ? cleanValue : "https://" + cleanValue;
+            return "<a href=\"" + escapeAttribute(href) + "\">" + escapeHtml(cleanValue) + "</a>";
+        }
+        return "<code>" + escapeHtml(cleanValue) + "</code>";
     }
 
     private String renderContacts(List<String> contacts) {
@@ -368,6 +432,15 @@ public class LapisMarkdownExportService {
 
     private String safe(String value) {
         return value == null ? "" : value.replace("\r", "");
+    }
+
+    private String escapeHtml(String value) {
+        return safe(value)
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
     private String escapeAttribute(String value) {

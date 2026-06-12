@@ -103,6 +103,8 @@ const showSearch = computed(() => ['/skills', '/generate'].includes(currentRoute
 
 const isNavActive = (itemRoute) => {
   const path = '/' + itemRoute
-  return currentRoute.path === path || (currentRoute.path === '/preview' && path === '/generate')
+  return currentRoute.path === path
+    || (currentRoute.path === '/preview' && path === '/generate')
+    || (itemRoute === 'community' && currentRoute.path.startsWith('/community/'))
 }
 </script>

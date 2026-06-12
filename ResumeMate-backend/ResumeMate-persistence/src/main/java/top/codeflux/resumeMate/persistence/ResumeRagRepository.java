@@ -1,8 +1,8 @@
 package top.codeflux.resumeMate.persistence;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.RowMapper;
 import org.springframework.stereotype.Repository;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeKnowledgeChunk;
 
@@ -18,7 +18,7 @@ public class ResumeRagRepository {
     private static final TypeReference<List<Double>> DOUBLE_LIST = new TypeReference<>() {
     };
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
     private final RowMapper<ResumeKnowledgeChunk> rowMapper = (rs, rowNum) -> new ResumeKnowledgeChunk(
             rs.getString("id"),
             rs.getString("user_id"),
@@ -31,12 +31,12 @@ public class ResumeRagRepository {
             rs.getString("metadata_json")
     );
 
-    public ResumeRagRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ResumeRagRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     public void upsert(ResumeKnowledgeChunk chunk) {
-        jdbcTemplate.update(
+        sql.update(
                 """
                         INSERT INTO resume_rag_chunk (
                             id, user_id, scope, source_type, source_key, title, content, embedding_json, metadata_json
@@ -65,7 +65,7 @@ public class ResumeRagRepository {
     }
 
     public void deleteSource(String userId, String sourceType, String sourceKey) {
-        jdbcTemplate.update(
+        sql.update(
                 "DELETE FROM resume_rag_chunk WHERE user_id = ? AND source_type = ? AND source_key = ?",
                 clean(userId, SYSTEM_USER_ID),
                 clean(sourceType, ""),
@@ -77,7 +77,7 @@ public class ResumeRagRepository {
         String currentUserId = clean(userId, "");
         int safeLimit = Math.max(1, Math.min(limit, 500));
         if (currentUserId.isBlank()) {
-            return jdbcTemplate.query(
+            return sql.query(
                     """
                             SELECT id, user_id, scope, source_type, source_key, title, content, embedding_json, metadata_json
                             FROM resume_rag_chunk
@@ -90,7 +90,7 @@ public class ResumeRagRepository {
                     safeLimit
             );
         }
-        return jdbcTemplate.query(
+        return sql.query(
                 """
                         SELECT id, user_id, scope, source_type, source_key, title, content, embedding_json, metadata_json
                         FROM resume_rag_chunk
@@ -108,7 +108,7 @@ public class ResumeRagRepository {
     }
 
     public int countSystemChunks() {
-        Integer count = jdbcTemplate.queryForObject(
+        Integer count = sql.queryForObject(
                 "SELECT COUNT(*) FROM resume_rag_chunk WHERE scope = ?",
                 Integer.class,
                 SYSTEM_SCOPE

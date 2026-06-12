@@ -1,21 +1,21 @@
 package top.codeflux.resumeMate.persistence;
 
 import jakarta.annotation.PostConstruct;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
 
 @Component
 public class DatabaseSchemaInitializer {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
 
-    public DatabaseSchemaInitializer(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public DatabaseSchemaInitializer(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     @PostConstruct
     public void initialize() {
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS app_user (
                     id VARCHAR(64) PRIMARY KEY,
                     username VARCHAR(80) NOT NULL,
@@ -25,7 +25,7 @@ public class DatabaseSchemaInitializer {
                     UNIQUE KEY uk_app_user_username (username)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS personal_profile (
                     id VARCHAR(64) PRIMARY KEY,
                     user_id VARCHAR(64) NOT NULL,
@@ -48,11 +48,11 @@ public class DatabaseSchemaInitializer {
                 """);
         addColumnIfMissing("personal_profile", "user_id", "VARCHAR(64) NOT NULL DEFAULT 'legacy'");
         addColumnIfMissing("personal_profile", "photo_url", "VARCHAR(1000) NOT NULL DEFAULT ''");
-        jdbcTemplate.execute("ALTER TABLE personal_profile MODIFY COLUMN photo_url MEDIUMTEXT");
+        sql.execute("ALTER TABLE personal_profile MODIFY COLUMN photo_url MEDIUMTEXT");
         addColumnIfMissing("personal_profile", "photo_storage_type", "VARCHAR(30) NOT NULL DEFAULT ''");
         addColumnIfMissing("personal_profile", "photo_storage_key", "VARCHAR(500) NOT NULL DEFAULT ''");
         addColumnIfMissing("personal_profile", "photo_content_type", "VARCHAR(80) NOT NULL DEFAULT ''");
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS education_experience (
                     id VARCHAR(64) PRIMARY KEY,
                     user_id VARCHAR(64) NOT NULL,
@@ -70,7 +70,7 @@ public class DatabaseSchemaInitializer {
                 """);
         addColumnIfMissing("education_experience", "user_id", "VARCHAR(64) NOT NULL DEFAULT 'legacy'");
         addColumnIfMissing("education_experience", "sort_order", "INT NOT NULL DEFAULT 0");
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS project_experience (
                     id VARCHAR(64) PRIMARY KEY,
                     user_id VARCHAR(64) NOT NULL,
@@ -88,7 +88,7 @@ public class DatabaseSchemaInitializer {
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
         addColumnIfMissing("project_experience", "user_id", "VARCHAR(64) NOT NULL DEFAULT 'legacy'");
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS skill_group (
                     id VARCHAR(64) PRIMARY KEY,
                     user_id VARCHAR(64) NOT NULL,
@@ -101,7 +101,7 @@ public class DatabaseSchemaInitializer {
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
         addColumnIfMissing("skill_group", "user_id", "VARCHAR(64) NOT NULL DEFAULT 'legacy'");
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS skill_item (
                     id VARCHAR(64) PRIMARY KEY,
                     group_id VARCHAR(64) NOT NULL,
@@ -114,7 +114,7 @@ public class DatabaseSchemaInitializer {
                     CONSTRAINT fk_skill_item_group FOREIGN KEY (group_id) REFERENCES skill_group (id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS resume_history (
                     id VARCHAR(64) PRIMARY KEY,
                     user_id VARCHAR(64) NOT NULL,
@@ -133,7 +133,7 @@ public class DatabaseSchemaInitializer {
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
         addColumnIfMissing("resume_history", "user_id", "VARCHAR(64) NOT NULL DEFAULT 'legacy'");
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS generated_resume (
                     id VARCHAR(64) PRIMARY KEY,
                     user_id VARCHAR(64) NOT NULL,
@@ -155,10 +155,10 @@ public class DatabaseSchemaInitializer {
                 """);
         addColumnIfMissing("generated_resume", "user_id", "VARCHAR(64) NOT NULL DEFAULT 'legacy'");
         addColumnIfMissing("generated_resume", "photo_url", "VARCHAR(1000) NOT NULL DEFAULT ''");
-        jdbcTemplate.execute("ALTER TABLE generated_resume MODIFY COLUMN photo_url MEDIUMTEXT");
+        sql.execute("ALTER TABLE generated_resume MODIFY COLUMN photo_url MEDIUMTEXT");
         addColumnIfMissing("generated_resume", "photo_storage_key", "VARCHAR(500) NOT NULL DEFAULT ''");
         addColumnIfMissing("generated_resume", "education_list_json", "JSON");
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS resume_document (
                     id VARCHAR(64) PRIMARY KEY,
                     user_id VARCHAR(64) NOT NULL,
@@ -170,6 +170,7 @@ public class DatabaseSchemaInitializer {
                     storage_key VARCHAR(500) NOT NULL DEFAULT '',
                     file_url VARCHAR(1000) NOT NULL DEFAULT '',
                     public_visible TINYINT(1) NOT NULL DEFAULT 0,
+                    view_count INT NOT NULL DEFAULT 0,
                     source_type VARCHAR(30) NOT NULL DEFAULT 'generated',
                     content_type VARCHAR(120) NOT NULL DEFAULT 'application/pdf',
                     raw_text MEDIUMTEXT,
@@ -182,11 +183,12 @@ public class DatabaseSchemaInitializer {
                 """);
         addColumnIfMissing("resume_document", "user_id", "VARCHAR(64) NOT NULL DEFAULT 'legacy'");
         addColumnIfMissing("resume_document", "public_visible", "TINYINT(1) NOT NULL DEFAULT 0");
+        addColumnIfMissing("resume_document", "view_count", "INT NOT NULL DEFAULT 0");
         addColumnIfMissing("resume_document", "source_type", "VARCHAR(30) NOT NULL DEFAULT 'generated'");
         addColumnIfMissing("resume_document", "content_type", "VARCHAR(120) NOT NULL DEFAULT 'application/pdf'");
         addColumnIfMissing("resume_document", "raw_text", "MEDIUMTEXT");
         addColumnIfMissing("resume_document", "review_json", "JSON");
-        jdbcTemplate.execute("""
+        sql.execute("""
                 CREATE TABLE IF NOT EXISTS resume_rag_chunk (
                     id VARCHAR(64) PRIMARY KEY,
                     user_id VARCHAR(64) NOT NULL DEFAULT 'system',
@@ -203,11 +205,34 @@ public class DatabaseSchemaInitializer {
                     KEY idx_resume_rag_source (user_id, source_type, source_key)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
+        sql.execute("""
+                CREATE TABLE IF NOT EXISTS community_resume_reaction (
+                    resume_id VARCHAR(64) NOT NULL,
+                    user_id VARCHAR(64) NOT NULL,
+                    reaction_type VARCHAR(20) NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (resume_id, user_id, reaction_type),
+                    KEY idx_community_reaction_resume (resume_id),
+                    KEY idx_community_reaction_user (user_id, reaction_type)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """);
+        sql.execute("""
+                CREATE TABLE IF NOT EXISTS community_resume_comment (
+                    id VARCHAR(64) PRIMARY KEY,
+                    resume_id VARCHAR(64) NOT NULL,
+                    user_id VARCHAR(64) NOT NULL,
+                    content TEXT,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    KEY idx_community_comment_resume (resume_id, created_at),
+                    KEY idx_community_comment_user (user_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """);
         migrateLegacyRowsToOnlyUser();
     }
 
     private void addColumnIfMissing(String tableName, String columnName, String definition) {
-        Integer count = jdbcTemplate.queryForObject(
+        Integer count = sql.queryForObject(
                 """
                         SELECT COUNT(*)
                         FROM information_schema.columns
@@ -220,16 +245,16 @@ public class DatabaseSchemaInitializer {
                 columnName
         );
         if (count == null || count == 0) {
-            jdbcTemplate.execute("ALTER TABLE " + tableName + " ADD COLUMN " + columnName + " " + definition);
+            sql.execute("ALTER TABLE " + tableName + " ADD COLUMN " + columnName + " " + definition);
         }
     }
 
     private void migrateLegacyRowsToOnlyUser() {
-        Integer userCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM app_user", Integer.class);
+        Integer userCount = sql.queryForObject("SELECT COUNT(*) FROM app_user", Integer.class);
         if (userCount == null || userCount != 1) {
             return;
         }
-        String userId = jdbcTemplate.queryForObject("SELECT id FROM app_user LIMIT 1", String.class);
+        String userId = sql.queryForObject("SELECT id FROM app_user LIMIT 1", String.class);
         if (userId == null || userId.isBlank()) {
             return;
         }
@@ -242,7 +267,7 @@ public class DatabaseSchemaInitializer {
                 "generated_resume",
                 "resume_document"
         }) {
-            jdbcTemplate.update("UPDATE " + tableName + " SET user_id = ? WHERE user_id = 'legacy'", userId);
+            sql.update("UPDATE " + tableName + " SET user_id = ? WHERE user_id = 'legacy'", userId);
         }
     }
 }

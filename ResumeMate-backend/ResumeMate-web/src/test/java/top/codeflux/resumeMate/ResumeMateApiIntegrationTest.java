@@ -18,6 +18,8 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -384,6 +386,8 @@ class ResumeMateApiIntegrationTest {
                 .getContentAsString();
 
         String id = objectMapper.readTree(responseBody).path("data").path("id").asText();
+        Path storedThumbnail = Path.of("target/test-uploads", id, "thumbnail.png");
+        assertThat(Files.exists(storedThumbnail)).isTrue();
 
         perform(get("/api/resume-documents/{id}", id))
                 .andExpect(status().isOk())
@@ -417,7 +421,24 @@ class ResumeMateApiIntegrationTest {
 
         perform(get("/api/public/resume-documents/{id}", id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.publicVisible").value(true));
+                .andExpect(jsonPath("$.data.publicVisible").value(true))
+                .andExpect(jsonPath("$.data.viewCount").value(1));
+
+        MockHttpServletResponse thumbnail = mockMvc.perform(get("/api/public/resume-documents/{id}/thumbnail", id))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        byte[] thumbnailBytes = thumbnail.getContentAsByteArray();
+        assertThat(thumbnail.getContentType()).isEqualTo(MediaType.IMAGE_PNG_VALUE);
+        assertThat(thumbnailBytes).hasSizeGreaterThan(8);
+        assertThat(thumbnailBytes[0]).isEqualTo((byte) 0x89);
+        assertThat(thumbnailBytes[1]).isEqualTo((byte) 'P');
+        assertThat(thumbnailBytes[2]).isEqualTo((byte) 'N');
+        assertThat(thumbnailBytes[3]).isEqualTo((byte) 'G');
+
+        perform(get("/api/resume-documents/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.viewCount").value(1));
 
         perform(put("/api/resume-documents/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -461,6 +482,171 @@ class ResumeMateApiIntegrationTest {
     }
 
     @Test
+    void communityAllowsOtherUsersToInteractWithPublicResumes() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String ownerUsername = "community_owner_" + suffix;
+        String viewerUsername = "community_viewer_" + suffix;
+        String ownerToken = registerToken(ownerUsername);
+        String viewerToken = registerToken(viewerUsername);
+
+        String responseBody = mockMvc.perform(post("/api/resume-documents")
+                        .with(bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "社区公开简历",
+                                  "position": "Java 后端开发工程师",
+                                  "templateTitle": "简洁模板",
+                                  "resume": {
+                                    "name": "社区用户",
+                                    "title": "Java 后端开发工程师",
+                                    "contacts": ["community@example.com"],
+                                    "summary": "具备 Spring Boot、Redis 和高并发接口经验。",
+                                    "skills": ["Java", "Spring Boot", "Redis"],
+                                    "projects": [],
+                                    "work": [],
+                                    "education": {
+                                      "school": "测试大学",
+                                      "major": "软件工程",
+                                      "period": "2022.09 - 2026.06"
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String id = objectMapper.readTree(responseBody).path("data").path("id").asText();
+
+        mockMvc.perform(post("/api/resume-documents/{id}/share", id)
+                        .with(bearer(ownerToken))
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").value("http://localhost:5173/share/resumes/" + id));
+
+        mockMvc.perform(get("/api/community/resumes")
+                        .with(bearer(ownerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + id + "')]").doesNotExist());
+
+        mockMvc.perform(get("/api/community/resumes")
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + id + "')]").exists())
+                .andExpect(jsonPath("$.data[?(@.id == '" + id + "')].ownerName").value(ownerUsername));
+
+        mockMvc.perform(post("/api/community/resumes/{id}/like", id)
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.liked").value(true))
+                .andExpect(jsonPath("$.data.likeCount").value(1));
+
+        mockMvc.perform(post("/api/community/resumes/{id}/favorite", id)
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.favorited").value(true))
+                .andExpect(jsonPath("$.data.favoriteCount").value(1));
+
+        mockMvc.perform(post("/api/community/resumes/{id}/comments", id)
+                        .with(bearer(viewerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "content": "结构很清晰，项目亮点也比较明确。"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.commentCount").value(1))
+                .andExpect(jsonPath("$.data.comments[0].username").value(viewerUsername))
+                .andExpect(jsonPath("$.data.comments[0].content").value("结构很清晰，项目亮点也比较明确。"));
+
+        mockMvc.perform(get("/api/community/resumes/{id}", id)
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.likeCount").value(1))
+                .andExpect(jsonPath("$.data.favoriteCount").value(1))
+                .andExpect(jsonPath("$.data.commentCount").value(1));
+    }
+
+    @Test
+    void communityShowsResumesMadePublicByEditFormToOtherUsers() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String ownerUsername = "community_edit_owner_" + suffix;
+        String viewerUsername = "community_edit_viewer_" + suffix;
+        String ownerToken = registerToken(ownerUsername);
+        String viewerToken = registerToken(viewerUsername);
+
+        String responseBody = mockMvc.perform(post("/api/resume-documents")
+                        .with(bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "编辑公开简历",
+                                  "position": "Java 后端开发工程师",
+                                  "templateTitle": "简洁模板",
+                                  "resume": {
+                                    "name": "编辑公开用户",
+                                    "title": "Java 后端开发工程师",
+                                    "contacts": ["edit-community@example.com"],
+                                    "summary": "具备 Spring Boot 项目经验。",
+                                    "skills": ["Java", "Spring Boot"],
+                                    "projects": [],
+                                    "work": [],
+                                    "education": {
+                                      "school": "测试大学",
+                                      "major": "软件工程",
+                                      "period": "2022.09 - 2026.06"
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String id = objectMapper.readTree(responseBody).path("data").path("id").asText();
+
+        mockMvc.perform(put("/api/resume-documents/{id}", id)
+                        .with(bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "编辑公开简历",
+                                  "position": "Java 后端开发工程师",
+                                  "templateTitle": "简洁模板",
+                                  "publicVisible": true
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publicVisible").value(true));
+
+        mockMvc.perform(put("/api/resume-documents/{id}", id)
+                        .with(bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "编辑公开简历-改名",
+                                  "position": "Java 后端开发工程师",
+                                  "templateTitle": "简洁模板"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publicVisible").value(true));
+
+        mockMvc.perform(get("/api/community/resumes")
+                        .with(bearer(ownerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + id + "')]").doesNotExist());
+
+        mockMvc.perform(get("/api/community/resumes")
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + id + "')]").exists())
+                .andExpect(jsonPath("$.data[?(@.id == '" + id + "')].ownerName").value(ownerUsername));
+    }
+
+    @Test
     void uploadedResumeCanBeArchivedDownloadedAndReviewed() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -498,6 +684,22 @@ class ResumeMateApiIntegrationTest {
         perform(get("/api/resume-documents/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.review.score").value(org.hamcrest.Matchers.greaterThan(50)));
+
+        perform(post("/api/resume-documents/{id}/share", id)
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").value("http://localhost:5173/share/resumes/" + id));
+
+        mockMvc.perform(get("/api/public/resume-documents/{id}/text", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("Spring Boot")));
+
+        MockHttpServletResponse publicDownload = mockMvc.perform(get("/api/public/resume-documents/{id}/download", id))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        assertThat(publicDownload.getContentType()).isEqualTo(MediaType.TEXT_PLAIN_VALUE);
+        assertThat(publicDownload.getContentAsString()).contains("Spring Boot");
 
         MockHttpServletResponse download = perform(get("/api/resume-documents/{id}/download", id))
                 .andExpect(status().isOk())

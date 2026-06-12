@@ -47,6 +47,7 @@ public class ResumeDataService {
     private final QrCodeService qrCodeService;
     private final ResumeTextExtractionService resumeTextExtractionService;
     private final ResumeRagService resumeRagService;
+    private final ResumeThumbnailService resumeThumbnailService;
 
     public ResumeDataService(
             ProfileRepository profileRepository,
@@ -59,7 +60,8 @@ public class ResumeDataService {
             ResumeStorageRouter resumeStorageService,
             QrCodeService qrCodeService,
             ResumeTextExtractionService resumeTextExtractionService,
-            ResumeRagService resumeRagService
+            ResumeRagService resumeRagService,
+            ResumeThumbnailService resumeThumbnailService
     ) {
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
@@ -72,6 +74,7 @@ public class ResumeDataService {
         this.qrCodeService = qrCodeService;
         this.resumeTextExtractionService = resumeTextExtractionService;
         this.resumeRagService = resumeRagService;
+        this.resumeThumbnailService = resumeThumbnailService;
     }
 
     public DashboardData getDashboard() {
@@ -188,6 +191,7 @@ public class ResumeDataService {
         String fileName = safeFilename(resolvedName + "_" + resolvedPosition) + ".pdf";
         byte[] pdf = pdfExportService.exportResume(sanitizedResume, clean(templateTitle));
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
+        storePdfThumbnail(id, pdf);
         ResumeArchive archive = new ResumeArchive(
                 id,
                 resolvedName,
@@ -203,7 +207,11 @@ public class ResumeDataService {
                 null,
                 "",
                 "",
-                sanitizedResume
+                sanitizedResume,
+                0,
+                0,
+                0,
+                0
         );
         ResumeArchive saved = resumeDocumentRepository.save(archive);
         resumeRagService.rememberResumeArchive(saved, resumeKnowledgeText(sanitizedResume));
@@ -228,6 +236,9 @@ public class ResumeDataService {
         String id = "resume-" + UUID.randomUUID();
         StorageResult storage = resumeStorageService.upload(id + "/" + filename, content, resolvedContentType);
         String rawText = resumeTextExtractionService.extract(content, filename, resolvedContentType);
+        if (isPdfFile(filename, resolvedContentType)) {
+            storePdfThumbnail(id, content);
+        }
         ResumeArchive archive = new ResumeArchive(
                 id,
                 choose(documentName, removeExtension(filename)),
@@ -243,7 +254,11 @@ public class ResumeDataService {
                 null,
                 "",
                 "",
-                null
+                null,
+                0,
+                0,
+                0,
+                0
         );
         ResumeArchive saved = resumeDocumentRepository.saveUploaded(archive, rawText);
         resumeRagService.rememberResumeArchive(saved, rawText);
@@ -267,7 +282,9 @@ public class ResumeDataService {
         String templateTitle = choose(request == null ? "" : request.templateTitle(), current.templateTitle());
         String position = choose(request == null ? "" : request.position(), current.position());
         String name = choose(request == null ? "" : request.name(), current.name());
-        boolean publicVisible = request != null && Boolean.TRUE.equals(request.publicVisible());
+        boolean publicVisible = request == null || request.publicVisible() == null
+                ? Boolean.TRUE.equals(current.publicVisible())
+                : Boolean.TRUE.equals(request.publicVisible());
         if (isUploadedArchive(current)) {
             ResumeArchive updated = resumeDocumentRepository.save(new ResumeArchive(
                     id,
@@ -284,7 +301,11 @@ public class ResumeDataService {
                     current.review(),
                     current.createdAt(),
                     current.updatedAt(),
-                    current.resume()
+                    current.resume(),
+                    current.viewCount(),
+                    current.likeCount(),
+                    current.favoriteCount(),
+                    current.commentCount()
             ));
             resumeRagService.rememberResumeArchive(updated, getResumeArchiveRawText(id));
             return updated;
@@ -292,6 +313,7 @@ public class ResumeDataService {
         byte[] pdf = pdfExportService.exportResume(resume, templateTitle);
         String fileName = safeFilename(name + "_" + position) + ".pdf";
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
+        storePdfThumbnail(id, pdf);
         if (!current.storageKey().equals(storage.storageKey())) {
             resumeStorageService.delete(current.storageKey());
         }
@@ -310,7 +332,11 @@ public class ResumeDataService {
                 current.review(),
                 current.createdAt(),
                 current.updatedAt(),
-                resume
+                resume,
+                current.viewCount(),
+                current.likeCount(),
+                current.favoriteCount(),
+                current.commentCount()
         );
         ResumeArchive saved = resumeDocumentRepository.save(updated);
         resumeRagService.rememberResumeArchive(saved, resumeKnowledgeText(resume));
@@ -318,8 +344,34 @@ public class ResumeDataService {
     }
 
     public ResumeArchive getPublicResumeArchive(String id) {
-        return resumeDocumentRepository.findPublicById(id)
-                .orElseThrow(() -> new IllegalArgumentException("该简历未公开或不存在"));
+        resumeDocumentRepository.incrementPublicViewCount(id);
+        return requirePublicArchive(id);
+    }
+
+    public byte[] readPublicResumeArchiveFile(String id) {
+        ResumeArchive archive = requirePublicArchive(id);
+        return resumeStorageService.read(archive.storageKey());
+    }
+
+    public byte[] readPublicResumeArchiveThumbnail(String id) {
+        ResumeArchive archive = requirePublicArchive(id);
+        if (!isPdfArchive(archive)) {
+            throw new IllegalArgumentException("只有 PDF 简历支持真实图片缩略图");
+        }
+        String thumbnailKey = thumbnailStorageKey(archive);
+        try {
+            return resumeStorageService.read(thumbnailKey);
+        } catch (RuntimeException missingThumbnail) {
+            byte[] pdf = resumeStorageService.read(archive.storageKey());
+            byte[] thumbnail = resumeThumbnailService.renderPdfFirstPage(archive.storageKey(), pdf);
+            resumeStorageService.upload(thumbnailObjectName(id), thumbnail, "image/png");
+            return thumbnail;
+        }
+    }
+
+    public String getPublicResumeArchiveRawText(String id) {
+        requirePublicArchive(id);
+        return resumeDocumentRepository.findPublicRawTextById(id).orElse("");
     }
 
     public ResumeShare shareResumeArchive(String id, String publicBaseUrl) {
@@ -341,7 +393,11 @@ public class ResumeDataService {
                         current.review(),
                         current.createdAt(),
                         current.updatedAt(),
-                        current.resume()
+                        current.resume(),
+                        current.viewCount(),
+                        current.likeCount(),
+                        current.favoriteCount(),
+                        current.commentCount()
                 ));
         String url = normalizeBaseUrl(publicBaseUrl) + "/share/resumes/" + publicArchive.id();
         String qrCodeImage = "data:image/png;base64," + Base64.getEncoder().encodeToString(qrCodeService.generatePng(url));
@@ -357,6 +413,11 @@ public class ResumeDataService {
         return resumeDocumentRepository.findRawTextById(id).orElse("");
     }
 
+    private ResumeArchive requirePublicArchive(String id) {
+        return resumeDocumentRepository.findPublicById(id)
+                .orElseThrow(() -> new IllegalArgumentException("该简历未公开或不存在"));
+    }
+
     public ResumeArchive saveResumeReview(String id, ResumeReview review) {
         return resumeDocumentRepository.updateReview(id, review);
     }
@@ -366,6 +427,7 @@ public class ResumeDataService {
         resumeRagService.forgetResumeArchive(id);
         resumeDocumentRepository.delete(id);
         resumeStorageService.delete(archive.storageKey());
+        resumeStorageService.delete(thumbnailStorageKey(archive));
     }
 
     public List<HistoryRecord> getHistoryRecords() {
@@ -739,6 +801,37 @@ public class ResumeDataService {
 
     private boolean isUploadedArchive(ResumeArchive archive) {
         return archive != null && "uploaded".equalsIgnoreCase(clean(archive.sourceType()));
+    }
+
+    private boolean isPdfArchive(ResumeArchive archive) {
+        if (archive == null) {
+            return false;
+        }
+        return isPdfFile(archive.fileName(), archive.contentType());
+    }
+
+    private boolean isPdfFile(String fileName, String contentType) {
+        String lowerType = clean(contentType).toLowerCase();
+        String lowerName = clean(fileName).toLowerCase();
+        return lowerType.contains("pdf") || lowerName.endsWith(".pdf");
+    }
+
+    private void storePdfThumbnail(String resumeId, byte[] pdf) {
+        byte[] thumbnail = resumeThumbnailService.renderPdfFirstPage(resumeId, pdf);
+        resumeStorageService.upload(thumbnailObjectName(resumeId), thumbnail, "image/png");
+    }
+
+    private String thumbnailObjectName(String resumeId) {
+        return clean(resumeId) + "/thumbnail.png";
+    }
+
+    private String thumbnailStorageKey(ResumeArchive archive) {
+        String storageKey = clean(archive == null ? "" : archive.storageKey()).replace("\\", "/");
+        int slash = storageKey.lastIndexOf('/');
+        if (slash >= 0) {
+            return storageKey.substring(0, slash + 1) + "thumbnail.png";
+        }
+        return thumbnailObjectName(archive == null ? "" : archive.id());
     }
 
     private String normalizeBaseUrl(String value) {

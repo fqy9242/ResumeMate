@@ -89,7 +89,7 @@
         </div>
       </section>
 
-      <section class="glass-card settings-card settings-card-wide">
+      <!-- <section class="glass-card settings-card settings-card-wide">
         <div class="settings-section-header">
           <span class="settings-icon"><Icon name="database" :size="24" /></span>
           <div>
@@ -114,7 +114,7 @@
             <em>后端配置</em>
           </div>
         </div>
-      </section>
+      </section> -->
     </div>
   </section>
 </template>

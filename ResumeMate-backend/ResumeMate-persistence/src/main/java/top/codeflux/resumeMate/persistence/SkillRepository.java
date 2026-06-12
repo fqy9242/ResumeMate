@@ -1,7 +1,7 @@
 package top.codeflux.resumeMate.persistence;
 
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.jdbc.core.JdbcTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
 import org.springframework.stereotype.Repository;
 import top.codeflux.resumeMate.persistence.CurrentUserContext;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
@@ -15,15 +15,15 @@ import java.util.UUID;
 @DependsOn("databaseSchemaInitializer")
 public class SkillRepository {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
 
-    public SkillRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public SkillRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     public List<SkillGroup> findGroups() {
         String userId = CurrentUserContext.requiredUserId();
-        return jdbcTemplate.query(
+        return sql.query(
                 """
                         SELECT id, title, icon
                         FROM skill_group
@@ -32,7 +32,7 @@ public class SkillRepository {
                         """,
                 (groupRs, rowNum) -> {
                     String groupId = groupRs.getString("id");
-                    List<SkillItem> skills = jdbcTemplate.query(
+                    List<SkillItem> skills = sql.query(
                             """
                                     SELECT name, level, percent
                                     FROM skill_item
@@ -62,12 +62,12 @@ public class SkillRepository {
         String groupId = findGroupIdByTitle(category).orElseGet(() -> createGroup(category, icon));
         String existingItemId = findSkillItemId(groupId, skill.name()).orElse(null);
         if (existingItemId == null) {
-            Integer nextOrder = jdbcTemplate.queryForObject(
+            Integer nextOrder = sql.queryForObject(
                     "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM skill_item WHERE group_id = ?",
                     Integer.class,
                     groupId
             );
-            jdbcTemplate.update(
+            sql.update(
                     """
                             INSERT INTO skill_item (id, group_id, name, level, percent, sort_order)
                             VALUES (?, ?, ?, ?, ?, ?)
@@ -80,7 +80,7 @@ public class SkillRepository {
                     nextOrder == null ? 0 : nextOrder
             );
         } else {
-            jdbcTemplate.update(
+            sql.update(
                     """
                             UPDATE skill_item
                             SET level = ?, percent = ?, updated_at = CURRENT_TIMESTAMP
@@ -95,7 +95,7 @@ public class SkillRepository {
     }
 
     public int countSkills() {
-        Integer value = jdbcTemplate.queryForObject(
+        Integer value = sql.queryForObject(
                 """
                         SELECT COUNT(*)
                         FROM skill_item item
@@ -110,7 +110,7 @@ public class SkillRepository {
 
     private Optional<String> findGroupIdByTitle(String title) {
         String userId = CurrentUserContext.requiredUserId();
-        List<String> ids = jdbcTemplate.query(
+        List<String> ids = sql.query(
                 "SELECT id FROM skill_group WHERE title = ? AND user_id = ?",
                 (rs, rowNum) -> rs.getString("id"),
                 title,
@@ -120,7 +120,7 @@ public class SkillRepository {
     }
 
     private Optional<String> findSkillItemId(String groupId, String name) {
-        List<String> ids = jdbcTemplate.query(
+        List<String> ids = sql.query(
                 "SELECT id FROM skill_item WHERE group_id = ? AND name = ?",
                 (rs, rowNum) -> rs.getString("id"),
                 groupId,
@@ -132,12 +132,12 @@ public class SkillRepository {
     private String createGroup(String title, String icon) {
         String userId = CurrentUserContext.requiredUserId();
         String groupId = "skill-group-" + UUID.randomUUID();
-        Integer nextOrder = jdbcTemplate.queryForObject(
+        Integer nextOrder = sql.queryForObject(
                 "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM skill_group WHERE user_id = ?",
                 Integer.class,
                 userId
         );
-        jdbcTemplate.update(
+        sql.update(
                 """
                         INSERT INTO skill_group (id, user_id, title, icon, sort_order)
                         VALUES (?, ?, ?, ?, ?)

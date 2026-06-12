@@ -1,7 +1,7 @@
 package top.codeflux.resumeMate.persistence;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.RowMapper;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Repository;
 import top.codeflux.resumeMate.persistence.CurrentUserContext;
@@ -17,7 +17,7 @@ public class ProfileRepository {
 
     private static final String DEFAULT_PROFILE_ID = "default";
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
 
     private final RowMapper<PersonalProfile> rowMapper = (rs, rowNum) -> new PersonalProfile(
             rs.getString("name"),
@@ -44,13 +44,13 @@ public class ProfileRepository {
             rs.getString("description")
     );
 
-    public ProfileRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ProfileRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     public Optional<PersonalProfile> findDefault() {
         String userId = CurrentUserContext.requiredUserId();
-        List<PersonalProfile> profiles = jdbcTemplate.query(
+        List<PersonalProfile> profiles = sql.query(
                 """
                         SELECT name, gender, birth_date, phone, email, education, target_role, introduction,
                                photo_url, photo_storage_type, photo_storage_key, photo_content_type
@@ -65,7 +65,7 @@ public class ProfileRepository {
 
     public PersonalProfile saveDefault(PersonalProfile profile) {
         String userId = CurrentUserContext.requiredUserId();
-        int updated = jdbcTemplate.update(
+        int updated = sql.update(
                 """
                         UPDATE personal_profile
                         SET name = ?, gender = ?, birth_date = ?, phone = ?, email = ?, education = ?,
@@ -88,7 +88,7 @@ public class ProfileRepository {
                 userId
         );
         if (updated == 0) {
-            jdbcTemplate.update(
+            sql.update(
                     """
                             INSERT INTO personal_profile
                                 (id, user_id, name, gender, birth_date, phone, email, education, target_role, introduction,
@@ -116,7 +116,7 @@ public class ProfileRepository {
 
     public List<EducationExperience> findEducationExperiences() {
         String userId = CurrentUserContext.requiredUserId();
-        return jdbcTemplate.query(
+        return sql.query(
                 """
                         SELECT id, school, major, degree, start_date, end_date, description
                         FROM education_experience
@@ -130,10 +130,10 @@ public class ProfileRepository {
 
     public List<EducationExperience> saveEducationExperiences(List<EducationExperience> educations) {
         String userId = CurrentUserContext.requiredUserId();
-        jdbcTemplate.update("DELETE FROM education_experience WHERE user_id = ?", userId);
+        sql.update("DELETE FROM education_experience WHERE user_id = ?", userId);
         for (int index = 0; index < educations.size(); index++) {
             EducationExperience education = educations.get(index);
-            jdbcTemplate.update(
+            sql.update(
                     """
                             INSERT INTO education_experience
                                 (id, user_id, school, major, degree, start_date, end_date, description, sort_order)

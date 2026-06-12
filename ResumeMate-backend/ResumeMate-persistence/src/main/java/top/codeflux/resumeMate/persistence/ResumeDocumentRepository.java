@@ -2,15 +2,15 @@ package top.codeflux.resumeMate.persistence;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import top.codeflux.resumeMate.persistence.CurrentUserContext;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.RowMapper;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
 
-import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
@@ -25,7 +25,7 @@ public class ResumeDocumentRepository {
     };
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
     private final RowMapper<ResumeArchive> rowMapper = (rs, rowNum) -> new ResumeArchive(
             rs.getString("id"),
             rs.getString("name"),
@@ -39,24 +39,44 @@ public class ResumeDocumentRepository {
             rs.getString("source_type"),
             rs.getString("content_type"),
             JsonSupport.read(rs.getString("review_json"), REVIEW_TYPE, null),
-            format(rs.getTimestamp("created_at")),
-            format(rs.getTimestamp("updated_at")),
-            JsonSupport.read(rs.getString("resume_json"), RESUME_TYPE, null)
+            format(rs.getDateTime("created_at")),
+            format(rs.getDateTime("updated_at")),
+            JsonSupport.read(rs.getString("resume_json"), RESUME_TYPE, null),
+            rs.getInt("view_count"),
+            rs.getInt("like_count"),
+            rs.getInt("favorite_count"),
+            rs.getInt("comment_count")
     );
 
-    public ResumeDocumentRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ResumeDocumentRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     public List<ResumeArchive> findAll() {
         String userId = CurrentUserContext.requiredUserId();
-        return jdbcTemplate.query(
+        return sql.query(
                 """
-                        SELECT id, name, position, template_title, file_name, storage_type, storage_key, file_url,
-                               public_visible, source_type, content_type, review_json, resume_json, created_at, updated_at
-                        FROM resume_document
-                        WHERE user_id = ?
-                        ORDER BY updated_at DESC
+                        SELECT rd.id, rd.name, rd.position, rd.template_title, rd.file_name, rd.storage_type,
+                               rd.storage_key, rd.file_url, rd.public_visible, rd.view_count, rd.source_type,
+                               rd.content_type, rd.review_json, rd.resume_json, rd.created_at, rd.updated_at,
+                               COALESCE(stats.like_count, 0) AS like_count,
+                               COALESCE(stats.favorite_count, 0) AS favorite_count,
+                               COALESCE(comment_stats.comment_count, 0) AS comment_count
+                        FROM resume_document rd
+                        LEFT JOIN (
+                            SELECT resume_id,
+                                   SUM(CASE WHEN reaction_type = 'LIKE' THEN 1 ELSE 0 END) AS like_count,
+                                   SUM(CASE WHEN reaction_type = 'FAVORITE' THEN 1 ELSE 0 END) AS favorite_count
+                            FROM community_resume_reaction
+                            GROUP BY resume_id
+                        ) stats ON stats.resume_id = rd.id
+                        LEFT JOIN (
+                            SELECT resume_id, COUNT(*) AS comment_count
+                            FROM community_resume_comment
+                            GROUP BY resume_id
+                        ) comment_stats ON comment_stats.resume_id = rd.id
+                        WHERE rd.user_id = ?
+                        ORDER BY rd.updated_at DESC
                         """,
                 rowMapper,
                 userId
@@ -65,12 +85,28 @@ public class ResumeDocumentRepository {
 
     public Optional<ResumeArchive> findById(String id) {
         String userId = CurrentUserContext.requiredUserId();
-        return jdbcTemplate.query(
+        return sql.query(
                 """
-                        SELECT id, name, position, template_title, file_name, storage_type, storage_key, file_url,
-                               public_visible, source_type, content_type, review_json, resume_json, created_at, updated_at
-                        FROM resume_document
-                        WHERE id = ? AND user_id = ?
+                        SELECT rd.id, rd.name, rd.position, rd.template_title, rd.file_name, rd.storage_type,
+                               rd.storage_key, rd.file_url, rd.public_visible, rd.view_count, rd.source_type,
+                               rd.content_type, rd.review_json, rd.resume_json, rd.created_at, rd.updated_at,
+                               COALESCE(stats.like_count, 0) AS like_count,
+                               COALESCE(stats.favorite_count, 0) AS favorite_count,
+                               COALESCE(comment_stats.comment_count, 0) AS comment_count
+                        FROM resume_document rd
+                        LEFT JOIN (
+                            SELECT resume_id,
+                                   SUM(CASE WHEN reaction_type = 'LIKE' THEN 1 ELSE 0 END) AS like_count,
+                                   SUM(CASE WHEN reaction_type = 'FAVORITE' THEN 1 ELSE 0 END) AS favorite_count
+                            FROM community_resume_reaction
+                            GROUP BY resume_id
+                        ) stats ON stats.resume_id = rd.id
+                        LEFT JOIN (
+                            SELECT resume_id, COUNT(*) AS comment_count
+                            FROM community_resume_comment
+                            GROUP BY resume_id
+                        ) comment_stats ON comment_stats.resume_id = rd.id
+                        WHERE rd.id = ? AND rd.user_id = ?
                         """,
                 rowMapper,
                 id,
@@ -79,12 +115,28 @@ public class ResumeDocumentRepository {
     }
 
     public Optional<ResumeArchive> findPublicById(String id) {
-        return jdbcTemplate.query(
+        return sql.query(
                 """
-                        SELECT id, name, position, template_title, file_name, storage_type, storage_key, file_url,
-                               public_visible, source_type, content_type, review_json, resume_json, created_at, updated_at
-                        FROM resume_document
-                        WHERE id = ? AND public_visible = 1
+                        SELECT rd.id, rd.name, rd.position, rd.template_title, rd.file_name, rd.storage_type,
+                               rd.storage_key, rd.file_url, rd.public_visible, rd.view_count, rd.source_type,
+                               rd.content_type, rd.review_json, rd.resume_json, rd.created_at, rd.updated_at,
+                               COALESCE(stats.like_count, 0) AS like_count,
+                               COALESCE(stats.favorite_count, 0) AS favorite_count,
+                               COALESCE(comment_stats.comment_count, 0) AS comment_count
+                        FROM resume_document rd
+                        LEFT JOIN (
+                            SELECT resume_id,
+                                   SUM(CASE WHEN reaction_type = 'LIKE' THEN 1 ELSE 0 END) AS like_count,
+                                   SUM(CASE WHEN reaction_type = 'FAVORITE' THEN 1 ELSE 0 END) AS favorite_count
+                            FROM community_resume_reaction
+                            GROUP BY resume_id
+                        ) stats ON stats.resume_id = rd.id
+                        LEFT JOIN (
+                            SELECT resume_id, COUNT(*) AS comment_count
+                            FROM community_resume_comment
+                            GROUP BY resume_id
+                        ) comment_stats ON comment_stats.resume_id = rd.id
+                        WHERE rd.id = ? AND rd.public_visible = 1
                         """,
                 rowMapper,
                 id
@@ -93,7 +145,7 @@ public class ResumeDocumentRepository {
 
     public ResumeArchive save(ResumeArchive archive) {
         String userId = CurrentUserContext.requiredUserId();
-        int updated = jdbcTemplate.update(
+        int updated = sql.update(
                 """
                         UPDATE resume_document
                         SET name = ?, position = ?, template_title = ?, file_name = ?, storage_type = ?,
@@ -117,7 +169,7 @@ public class ResumeDocumentRepository {
                 userId
         );
         if (updated == 0) {
-            jdbcTemplate.update(
+            sql.update(
                     """
                             INSERT INTO resume_document
                                 (id, user_id, name, position, template_title, file_name, storage_type, storage_key, file_url,
@@ -145,7 +197,7 @@ public class ResumeDocumentRepository {
 
     public ResumeArchive saveUploaded(ResumeArchive archive, String rawText) {
         String userId = CurrentUserContext.requiredUserId();
-        jdbcTemplate.update(
+        sql.update(
                 """
                         INSERT INTO resume_document
                             (id, user_id, name, position, template_title, file_name, storage_type, storage_key, file_url,
@@ -172,7 +224,7 @@ public class ResumeDocumentRepository {
     }
 
     public Optional<String> findRawTextById(String id) {
-        return jdbcTemplate.query(
+        return sql.query(
                 "SELECT raw_text FROM resume_document WHERE id = ? AND user_id = ?",
                 (rs, rowNum) -> rs.getString("raw_text") == null ? "" : rs.getString("raw_text"),
                 id,
@@ -180,8 +232,16 @@ public class ResumeDocumentRepository {
         ).stream().findFirst();
     }
 
+    public Optional<String> findPublicRawTextById(String id) {
+        return sql.query(
+                "SELECT raw_text FROM resume_document WHERE id = ? AND public_visible = 1",
+                (rs, rowNum) -> rs.getString("raw_text") == null ? "" : rs.getString("raw_text"),
+                id
+        ).stream().findFirst();
+    }
+
     public ResumeArchive updateReview(String id, ResumeReview review) {
-        jdbcTemplate.update(
+        sql.update(
                 "UPDATE resume_document SET review_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?",
                 JsonSupport.write(review),
                 id,
@@ -190,12 +250,21 @@ public class ResumeDocumentRepository {
         return findById(id).orElseThrow(() -> new IllegalArgumentException("简历不存在: " + id));
     }
 
-    public void delete(String id) {
-        jdbcTemplate.update("DELETE FROM resume_document WHERE id = ? AND user_id = ?", id, CurrentUserContext.requiredUserId());
+    public void incrementPublicViewCount(String id) {
+        sql.update(
+                "UPDATE resume_document SET view_count = view_count + 1 WHERE id = ? AND public_visible = 1",
+                id
+        );
     }
 
-    private String format(Timestamp timestamp) {
-        return timestamp == null ? "" : timestamp.toLocalDateTime().format(TIME_FORMATTER);
+    public void delete(String id) {
+        sql.update("DELETE FROM community_resume_comment WHERE resume_id = ?", id);
+        sql.update("DELETE FROM community_resume_reaction WHERE resume_id = ?", id);
+        sql.update("DELETE FROM resume_document WHERE id = ? AND user_id = ?", id, CurrentUserContext.requiredUserId());
+    }
+
+    private String format(LocalDateTime dateTime) {
+        return dateTime == null ? "" : dateTime.format(TIME_FORMATTER);
     }
 
     private String sourceTypeOf(ResumeArchive archive) {

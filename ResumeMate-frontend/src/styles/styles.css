@@ -942,6 +942,7 @@ a.soft-button {
 
 .project-actions button,
 .row-actions button {
+  position: relative;
   color: #1f2937;
   background: transparent;
 }
@@ -2040,6 +2041,83 @@ a.soft-button {
   margin: 8px 0 0;
   color: #667085;
   font-size: 13px;
+}
+
+.resume-social-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.resume-social-metrics span {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.row-actions button[data-tooltip]::before,
+.resume-social-metrics span[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  z-index: 20;
+  width: max-content;
+  max-width: 160px;
+  padding: 7px 10px;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.92);
+  border-radius: 6px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.row-actions button[data-tooltip]::after,
+.resume-social-metrics span[data-tooltip]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  z-index: 21;
+  width: 8px;
+  height: 8px;
+  background: rgba(15, 23, 42, 0.92);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px) rotate(45deg);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.row-actions button[data-tooltip]:hover::before,
+.row-actions button[data-tooltip]:focus-visible::before,
+.resume-social-metrics span[data-tooltip]:hover::before,
+.resume-social-metrics span[data-tooltip]:focus-visible::before {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.row-actions button[data-tooltip]:hover::after,
+.row-actions button[data-tooltip]:focus-visible::after,
+.resume-social-metrics span[data-tooltip]:hover::after,
+.resume-social-metrics span[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0) rotate(45deg);
+}
+
+.resume-social-metrics .svg-icon {
+  color: #0758d8;
 }
 
 .public-pill {

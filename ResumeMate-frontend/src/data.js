@@ -1,6 +1,7 @@
 export const navItems = [
   { route: 'jd', label: 'JD分析', icon: 'clipboard-search' },
   { route: 'resumes', label: '我的简历', icon: 'document' },
+  { route: 'community', label: '简历社区', icon: 'group' },
   { route: 'match', label: '匹配分析', icon: 'chart' },
   { route: 'optimize', label: '优化建议', icon: 'sync' },
   { route: 'history', label: '历史记录', icon: 'history' },

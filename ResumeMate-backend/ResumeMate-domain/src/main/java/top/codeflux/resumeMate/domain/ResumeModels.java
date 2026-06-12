@@ -95,7 +95,11 @@ public final class ResumeModels {
             ResumeReview review,
             String createdAt,
             String updatedAt,
-            ResumeDocumentData resume
+            ResumeDocumentData resume,
+            Integer viewCount,
+            Integer likeCount,
+            Integer favoriteCount,
+            Integer commentCount
     ) {
     }
 
@@ -104,6 +108,45 @@ public final class ResumeModels {
             String url,
             String qrCodeImage
     ) {
+    }
+
+    public record CommunityResume(
+            String id,
+            String name,
+            String position,
+            String templateTitle,
+            String fileName,
+            String fileUrl,
+            Boolean publicVisible,
+            String sourceType,
+            String contentType,
+            ResumeReview review,
+            String createdAt,
+            String updatedAt,
+            ResumeDocumentData resume,
+            String ownerId,
+            String ownerName,
+            int likeCount,
+            int favoriteCount,
+            int commentCount,
+            boolean liked,
+            boolean favorited,
+            List<CommunityComment> comments
+    ) {
+    }
+
+    public record CommunityComment(
+            String id,
+            String resumeId,
+            String userId,
+            String username,
+            String content,
+            String createdAt,
+            String updatedAt
+    ) {
+    }
+
+    public record CommunityCommentRequest(String content) {
     }
 
     public record ResumeReview(

@@ -19,6 +19,10 @@ spring:
         options:
           model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
 
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
 resumemate:
   rag:
     enabled: ${RESUMEMATE_RAG_ENABLED:true}

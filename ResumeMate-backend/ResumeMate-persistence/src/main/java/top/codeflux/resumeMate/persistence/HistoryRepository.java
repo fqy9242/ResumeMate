@@ -2,8 +2,8 @@ package top.codeflux.resumeMate.persistence;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.RowMapper;
 import org.springframework.stereotype.Repository;
 import top.codeflux.resumeMate.persistence.CurrentUserContext;
 import top.codeflux.resumeMate.domain.ResumeModels.HistoryRecord;
@@ -18,7 +18,7 @@ public class HistoryRepository {
     private static final TypeReference<ResumeDocumentData> RESUME_TYPE = new TypeReference<>() {
     };
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
     private final RowMapper<HistoryRecord> rowMapper = (rs, rowNum) -> new HistoryRecord(
             rs.getString("id"),
             rs.getString("name"),
@@ -32,13 +32,13 @@ public class HistoryRepository {
             JsonSupport.read(rs.getString("resume_json"), RESUME_TYPE, null)
     );
 
-    public HistoryRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public HistoryRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     public List<HistoryRecord> findAll() {
         String userId = CurrentUserContext.requiredUserId();
-        return jdbcTemplate.query(
+        return sql.query(
                 """
                         SELECT id, name, version, target, score, status, time_label, icon, tone, resume_json
                         FROM resume_history
@@ -52,7 +52,7 @@ public class HistoryRepository {
 
     public HistoryRecord save(HistoryRecord record) {
         String userId = CurrentUserContext.requiredUserId();
-        int updated = jdbcTemplate.update(
+        int updated = sql.update(
                 """
                         UPDATE resume_history
                         SET name = ?, version = ?, target = ?, score = ?, status = ?, time_label = ?,
@@ -72,7 +72,7 @@ public class HistoryRepository {
                 userId
         );
         if (updated == 0) {
-            jdbcTemplate.update(
+            sql.update(
                     """
                             INSERT INTO resume_history
                                 (id, user_id, name, version, target, score, status, time_label, icon, tone, resume_json)
@@ -95,11 +95,11 @@ public class HistoryRepository {
     }
 
     public void delete(String id) {
-        jdbcTemplate.update("DELETE FROM resume_history WHERE id = ? AND user_id = ?", id, CurrentUserContext.requiredUserId());
+        sql.update("DELETE FROM resume_history WHERE id = ? AND user_id = ?", id, CurrentUserContext.requiredUserId());
     }
 
     public int count() {
-        Integer value = jdbcTemplate.queryForObject(
+        Integer value = sql.queryForObject(
                 "SELECT COUNT(*) FROM resume_history WHERE user_id = ?",
                 Integer.class,
                 CurrentUserContext.requiredUserId()
@@ -108,7 +108,7 @@ public class HistoryRepository {
     }
 
     public int averageScore() {
-        Integer value = jdbcTemplate.queryForObject(
+        Integer value = sql.queryForObject(
                 "SELECT COALESCE(ROUND(AVG(score)), 0) FROM resume_history WHERE user_id = ?",
                 Integer.class,
                 CurrentUserContext.requiredUserId()

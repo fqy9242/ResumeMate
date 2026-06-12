@@ -2,10 +2,12 @@ import { clearAuthSession, getAuthToken } from './auth'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 
+const apiUrl = (path) => `${API_BASE_URL}${path}`
+
 async function request(path, options = {}) {
   const token = getAuthToken()
   const { headers = {}, ...fetchOptions } = options
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(apiUrl(path), {
     ...fetchOptions,
     headers: {
       'Content-Type': 'application/json',
@@ -46,7 +48,7 @@ async function readErrorMessage(response) {
 
 async function requestMultipart(path, formData) {
   const token = getAuthToken()
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(apiUrl(path), {
     method: 'POST',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -71,7 +73,7 @@ async function requestMultipart(path, formData) {
 
 async function requestBlob(path, body) {
   const token = getAuthToken()
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(apiUrl(path), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -97,7 +99,7 @@ async function requestBlob(path, body) {
 
 async function requestBlobGet(path) {
   const token = getAuthToken()
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(apiUrl(path), {
     headers: {
       Accept: 'application/pdf',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -170,7 +172,17 @@ export const api = {
   },
   getResumeDocument: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}`),
   getPublicResumeDocument: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}`),
+  getPublicResumeDocumentText: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}/text`),
+  publicResumeDocumentThumbnailUrl: (id) =>
+    apiUrl(`/api/public/resume-documents/${encodeURIComponent(id)}/thumbnail`),
+  publicResumeDocumentFileUrl: (id, inline = false) =>
+    apiUrl(`/api/public/resume-documents/${encodeURIComponent(id)}/download${inline ? '?inline=true' : ''}`),
   shareResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/share`, {}),
+  getCommunityResumes: () => request('/api/community/resumes'),
+  getCommunityResume: (id) => request(`/api/community/resumes/${encodeURIComponent(id)}`),
+  toggleCommunityLike: (id) => post(`/api/community/resumes/${encodeURIComponent(id)}/like`, {}),
+  toggleCommunityFavorite: (id) => post(`/api/community/resumes/${encodeURIComponent(id)}/favorite`, {}),
+  addCommunityComment: (id, payload) => post(`/api/community/resumes/${encodeURIComponent(id)}/comments`, payload),
   reviewResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/review`, {}),
   getRelatedJobs: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}/related-jobs`),
   updateResumeDocument: (id, payload) =>
@@ -183,6 +195,7 @@ export const api = {
       method: 'DELETE',
     }),
   downloadResumeDocument: (id) => requestBlobGet(`/api/resume-documents/${encodeURIComponent(id)}/download`),
+  downloadPublicResumeDocument: (id) => requestBlobGet(`/api/public/resume-documents/${encodeURIComponent(id)}/download`),
   getHistory: () => request('/api/history'),
   saveHistory: (payload) => post('/api/history', payload),
   deleteHistory: (id) =>

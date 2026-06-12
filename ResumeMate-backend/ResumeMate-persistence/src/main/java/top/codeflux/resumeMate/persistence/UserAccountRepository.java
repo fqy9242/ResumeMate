@@ -1,9 +1,8 @@
 package top.codeflux.resumeMate.persistence;
 
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.RowMapper;
 import top.codeflux.resumeMate.domain.AuthModels.UserAccount;
 
 import java.util.Optional;
@@ -11,7 +10,7 @@ import java.util.Optional;
 @Repository
 public class UserAccountRepository {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
     private final RowMapper<UserAccount> rowMapper = (rs, rowNum) -> new UserAccount(
             rs.getString("id"),
             rs.getString("username"),
@@ -20,28 +19,24 @@ public class UserAccountRepository {
             rs.getString("updated_at")
     );
 
-    public UserAccountRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public UserAccountRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     public Optional<UserAccount> findByUsername(String username) {
-        try {
-            return Optional.ofNullable(jdbcTemplate.queryForObject(
-                    """
-                            SELECT id, username, password_hash, created_at, updated_at
-                            FROM app_user
-                            WHERE username = ?
-                            """,
-                    rowMapper,
-                    username
-            ));
-        } catch (EmptyResultDataAccessException error) {
-            return Optional.empty();
-        }
+        return Optional.ofNullable(sql.queryForObject(
+                """
+                        SELECT id, username, password_hash, created_at, updated_at
+                        FROM app_user
+                        WHERE username = ?
+                        """,
+                rowMapper,
+                username
+        ));
     }
 
     public boolean existsByUsername(String username) {
-        Integer count = jdbcTemplate.queryForObject(
+        Integer count = sql.queryForObject(
                 "SELECT COUNT(*) FROM app_user WHERE username = ?",
                 Integer.class,
                 username
@@ -50,7 +45,7 @@ public class UserAccountRepository {
     }
 
     public UserAccount save(UserAccount user) {
-        jdbcTemplate.update(
+        sql.update(
                 """
                         INSERT INTO app_user (id, username, password_hash)
                         VALUES (?, ?, ?)

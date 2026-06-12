@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS resume_document (
     storage_key VARCHAR(500) NOT NULL DEFAULT '',
     file_url VARCHAR(1000) NOT NULL DEFAULT '',
     public_visible TINYINT(1) NOT NULL DEFAULT 0,
+    view_count INT NOT NULL DEFAULT 0,
     source_type VARCHAR(30) NOT NULL DEFAULT 'generated',
     content_type VARCHAR(120) NOT NULL DEFAULT 'application/pdf',
     raw_text MEDIUMTEXT,
@@ -158,4 +159,25 @@ CREATE TABLE IF NOT EXISTS resume_rag_chunk (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_resume_rag_visible (scope, user_id),
     KEY idx_resume_rag_source (user_id, source_type, source_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS community_resume_reaction (
+    resume_id VARCHAR(64) NOT NULL,
+    user_id VARCHAR(64) NOT NULL,
+    reaction_type VARCHAR(20) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (resume_id, user_id, reaction_type),
+    KEY idx_community_reaction_resume (resume_id),
+    KEY idx_community_reaction_user (user_id, reaction_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS community_resume_comment (
+    id VARCHAR(64) PRIMARY KEY,
+    resume_id VARCHAR(64) NOT NULL,
+    user_id VARCHAR(64) NOT NULL,
+    content TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_community_comment_resume (resume_id, created_at),
+    KEY idx_community_comment_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

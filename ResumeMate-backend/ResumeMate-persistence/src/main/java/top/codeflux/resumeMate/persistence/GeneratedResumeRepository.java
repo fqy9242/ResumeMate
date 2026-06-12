@@ -2,8 +2,8 @@ package top.codeflux.resumeMate.persistence;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.RowMapper;
 import org.springframework.stereotype.Repository;
 import top.codeflux.resumeMate.persistence.CurrentUserContext;
 import top.codeflux.resumeMate.domain.ResumeModels.Education;
@@ -30,7 +30,7 @@ public class GeneratedResumeRepository {
     private static final TypeReference<List<Education>> EDUCATION_LIST = new TypeReference<>() {
     };
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
     private final RowMapper<ResumeDocumentData> rowMapper = (rs, rowNum) -> {
         Education education = JsonSupport.read(rs.getString("education_json"), EDUCATION_TYPE, new Education("", "", ""));
         List<Education> educations = JsonSupport.read(rs.getString("education_list_json"), EDUCATION_LIST, List.of());
@@ -52,13 +52,13 @@ public class GeneratedResumeRepository {
         );
     };
 
-    public GeneratedResumeRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public GeneratedResumeRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     public Optional<ResumeDocumentData> findDefault() {
         String userId = CurrentUserContext.requiredUserId();
-        return jdbcTemplate.query(
+        return sql.query(
                 """
                         SELECT name, title, contacts_json, summary, skills_json, projects_json, work_json,
                                education_json, education_list_json, photo_url, photo_storage_key
@@ -72,7 +72,7 @@ public class GeneratedResumeRepository {
 
     public ResumeDocumentData saveDefault(ResumeDocumentData resume) {
         String userId = CurrentUserContext.requiredUserId();
-        int updated = jdbcTemplate.update(
+        int updated = sql.update(
                 """
                         UPDATE generated_resume
                         SET name = ?, title = ?, contacts_json = ?, summary = ?,
@@ -95,7 +95,7 @@ public class GeneratedResumeRepository {
                 userId
         );
         if (updated == 0) {
-            jdbcTemplate.update(
+            sql.update(
                     """
                             INSERT INTO generated_resume
                                 (id, user_id, name, title, contacts_json, summary, skills_json, projects_json, work_json,

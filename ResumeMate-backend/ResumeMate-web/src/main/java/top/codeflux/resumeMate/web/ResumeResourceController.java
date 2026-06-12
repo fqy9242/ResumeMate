@@ -137,6 +137,18 @@ public class ResumeResourceController {
         return ApiResponse.ok(resumeDataService.getPublicResumeArchive(id));
     }
 
+    @GetMapping("/public/resume-documents/{id}/text")
+    public ApiResponse<String> getPublicResumeArchiveText(@PathVariable String id) {
+        return ApiResponse.ok(resumeDataService.getPublicResumeArchiveRawText(id));
+    }
+
+    @GetMapping(value = "/public/resume-documents/{id}/thumbnail", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> getPublicResumeArchiveThumbnail(@PathVariable String id) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .body(resumeDataService.readPublicResumeArchiveThumbnail(id));
+    }
+
     @PutMapping("/resume-documents/{id}")
     public ApiResponse<ResumeArchive> updateResumeArchive(@PathVariable String id, @RequestBody ResumeArchive request) {
         return ApiResponse.ok(resumeDataService.updateResumeArchive(id, request));
@@ -157,13 +169,17 @@ public class ResumeResourceController {
     public ResponseEntity<byte[]> downloadResumeArchive(@PathVariable String id) {
         ResumeArchive archive = resumeDataService.getResumeArchive(id);
         byte[] pdf = resumeDataService.readResumeArchivePdf(id);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(downloadContentType(archive)))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename(archive.fileName(), StandardCharsets.UTF_8)
-                        .build()
-                .toString())
-                .body(pdf);
+        return fileResponse(archive, pdf, false);
+    }
+
+    @GetMapping("/public/resume-documents/{id}/download")
+    public ResponseEntity<byte[]> downloadPublicResumeArchive(
+            @PathVariable String id,
+            @RequestParam(value = "inline", defaultValue = "false") boolean inline
+    ) {
+        ResumeArchive archive = resumeDataService.getPublicResumeArchive(id);
+        byte[] file = resumeDataService.readPublicResumeArchiveFile(id);
+        return fileResponse(archive, file, inline);
     }
 
     @GetMapping("/history")
@@ -248,5 +264,16 @@ public class ResumeResourceController {
             return "text/markdown";
         }
         return MediaType.APPLICATION_PDF_VALUE;
+    }
+
+    private ResponseEntity<byte[]> fileResponse(ResumeArchive archive, byte[] content, boolean inline) {
+        ContentDisposition.Builder disposition = inline ? ContentDisposition.inline() : ContentDisposition.attachment();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(downloadContentType(archive)))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition
+                        .filename(archive.fileName(), StandardCharsets.UTF_8)
+                        .build()
+                        .toString())
+                .body(content);
     }
 }

@@ -1,9 +1,5 @@
 <!-- Based on BingyanStudio/LapisCV Markdown structure. License: MIT. -->
-{{photo}}
-
-# {{name}}
-
-{{contacts}}
+{{profileHeader}}
 
 ## &#xe80c; 教育经历
 {{educationEntries}}

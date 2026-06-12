@@ -140,11 +140,30 @@ const lapisPreviewHtml = computed(() => `
         --text-strong: #121418 !important;
       }
     }
+    .resume-profile {
+      margin: 0 1mm 6mm;
+    }
+    .resume-profile.with-photo {
+      display: grid;
+      min-height: 36mm;
+      grid-template-columns: minmax(0, 1fr) 28mm;
+      gap: 8mm;
+      align-items: start;
+    }
+    .resume-profile h1 {
+      margin: 3mm 0 0;
+      padding: 1mm 0 0;
+    }
+    .resume-profile blockquote {
+      margin: 0;
+    }
+    .resume-profile blockquote p {
+      text-align: left;
+    }
     .resume-photo {
-      float: right;
       width: 28mm;
       height: 36mm;
-      margin: 0 0 5mm 8mm;
+      margin: 0;
       border: 1px solid #d5dbe7;
       overflow: hidden;
       background: #fff;
@@ -165,9 +184,7 @@ const lapisPreviewHtml = computed(() => `
 
 function renderLapisHtml(resume) {
   return [
-    renderPhotoHtml(resume.photoUrl),
-    `<h1>${escapeHtml(resume.name)}</h1>`,
-    renderContactsHtml(contactItems.value),
+    renderProfileHeaderHtml(resume),
     `<h2>&#xe80c; 教育经历</h2>`,
     renderEducationHtml(educationItems.value),
     renderWorkHtml(workItems.value),
@@ -175,6 +192,18 @@ function renderLapisHtml(resume) {
     `<h2>&#xecfa; 专业技能</h2>`,
     renderListHtml(resume.skills || []),
   ].filter(Boolean).join('\n')
+}
+
+function renderProfileHeaderHtml(resume) {
+  const photo = renderPhotoHtml(resume.photoUrl)
+  return `
+<section class="resume-profile${photo ? ' with-photo' : ''}">
+  <div class="resume-profile-main">
+    <h1>${escapeHtml(resume.name)}</h1>
+    ${renderContactsHtml(contactItems.value)}
+  </div>
+  ${photo}
+</section>`
 }
 
 function renderPhotoHtml(photoUrl) {

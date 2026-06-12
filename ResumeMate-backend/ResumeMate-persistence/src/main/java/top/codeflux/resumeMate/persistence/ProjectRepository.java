@@ -2,8 +2,8 @@ package top.codeflux.resumeMate.persistence;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.RowMapper;
 import org.springframework.stereotype.Repository;
 import top.codeflux.resumeMate.persistence.CurrentUserContext;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
@@ -18,7 +18,7 @@ public class ProjectRepository {
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
     };
 
-    private final JdbcTemplate jdbcTemplate;
+    private final MybatisPlusTemplate sql;
     private final RowMapper<ProjectExperience> rowMapper = (rs, rowNum) -> new ProjectExperience(
             rs.getString("id"),
             rs.getString("name"),
@@ -30,13 +30,13 @@ public class ProjectRepository {
             JsonSupport.read(rs.getString("highlights_json"), STRING_LIST, List.of())
     );
 
-    public ProjectRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ProjectRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
     }
 
     public List<ProjectExperience> findAll() {
         String userId = CurrentUserContext.requiredUserId();
-        return jdbcTemplate.query(
+        return sql.query(
                 """
                         SELECT id, name, role, period, tags_json, description, responsibilities_json, highlights_json
                         FROM project_experience
@@ -50,7 +50,7 @@ public class ProjectRepository {
 
     public Optional<ProjectExperience> findById(String id) {
         String userId = CurrentUserContext.requiredUserId();
-        return jdbcTemplate.query(
+        return sql.query(
                 """
                         SELECT id, name, role, period, tags_json, description, responsibilities_json, highlights_json
                         FROM project_experience
@@ -64,7 +64,7 @@ public class ProjectRepository {
 
     public ProjectExperience save(ProjectExperience project) {
         String userId = CurrentUserContext.requiredUserId();
-        int updated = jdbcTemplate.update(
+        int updated = sql.update(
                 """
                         UPDATE project_experience
                         SET name = ?, role = ?, period = ?, tags_json = ?, description = ?,
@@ -83,12 +83,12 @@ public class ProjectRepository {
                 userId
         );
         if (updated == 0) {
-            Integer nextOrder = jdbcTemplate.queryForObject(
+            Integer nextOrder = sql.queryForObject(
                     "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM project_experience WHERE user_id = ?",
                     Integer.class,
                     userId
             );
-            jdbcTemplate.update(
+            sql.update(
                     """
                             INSERT INTO project_experience
                                 (id, user_id, name, role, period, tags_json, description, responsibilities_json, highlights_json, sort_order)
@@ -110,11 +110,11 @@ public class ProjectRepository {
     }
 
     public void delete(String id) {
-        jdbcTemplate.update("DELETE FROM project_experience WHERE id = ? AND user_id = ?", id, CurrentUserContext.requiredUserId());
+        sql.update("DELETE FROM project_experience WHERE id = ? AND user_id = ?", id, CurrentUserContext.requiredUserId());
     }
 
     public int count() {
-        Integer value = jdbcTemplate.queryForObject(
+        Integer value = sql.queryForObject(
                 "SELECT COUNT(*) FROM project_experience WHERE user_id = ?",
                 Integer.class,
                 CurrentUserContext.requiredUserId()
