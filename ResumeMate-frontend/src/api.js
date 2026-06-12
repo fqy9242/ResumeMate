@@ -144,6 +144,7 @@ export function saveBlob(blob, filename) {
 }
 
 export const api = {
+  getCaptcha: () => request('/api/auth/captcha'),
   login: (payload) => post('/api/auth/login', payload),
   register: (payload) => post('/api/auth/register', payload),
   logout: () => post('/api/auth/logout', {}),
@@ -219,6 +220,7 @@ export const api = {
   analyzeMatch: (payload) => post('/api/match/analyze', payload),
   optimizeResume: (payload) => post('/api/optimize', payload),
   diagnoseProfile: (payload) => post('/api/profile/diagnose', payload),
+  askHelpAssistant: (payload) => post('/api/help/assistant', payload),
   generateResume: (payload) => post('/api/resumes/generate', payload),
   exportResumePdf: (payload) => requestBlob('/api/resumes/export/pdf', payload),
   saveProfile: (payload) =>

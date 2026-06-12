@@ -190,6 +190,21 @@ class ResumeMateApiIntegrationTest {
     }
 
     @Test
+    void helpAssistantUsesRagKnowledgeBase() throws Exception {
+        perform(post("/api/help/assistant")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "question": "上传简历分享会泄露手机号吗？"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ragEnhanced").value(true))
+                .andExpect(jsonPath("$.data.answer").value(org.hamcrest.Matchers.containsString("上传")))
+                .andExpect(jsonPath("$.data.references.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+    }
+
+    @Test
     void profileCanBeLoadedAndSaved() throws Exception {
         perform(get("/api/profile"))
                 .andExpect(status().isOk())

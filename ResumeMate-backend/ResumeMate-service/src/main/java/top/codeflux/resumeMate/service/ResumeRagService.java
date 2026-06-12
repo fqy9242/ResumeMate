@@ -8,6 +8,7 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
@@ -31,9 +32,11 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
+@DependsOn("databaseSchemaInitializer")
 public class ResumeRagService {
 
     private static final String SYSTEM_EXAMPLES_RESOURCE = "rag/resume-examples.md";
+    private static final String SYSTEM_HELP_RESOURCE = "rag/help-center.md";
     private static final int MAX_INGEST_CHUNKS = 8;
 
     private final ResumeRagRepository resumeRagRepository;
@@ -81,21 +84,24 @@ public class ResumeRagService {
             return;
         }
         try {
-            if (resumeRagRepository.countSystemChunks() > 0) {
-                return;
-            }
-            List<KnowledgeSection> sections = readSystemExamples();
-            for (int i = 0; i < sections.size(); i++) {
-                KnowledgeSection section = sections.get(i);
-                upsertKnowledge(
-                        ResumeRagRepository.SYSTEM_USER_ID,
-                        ResumeRagRepository.SYSTEM_SCOPE,
-                        "system-example",
-                        "default-" + (i + 1),
-                        section.title(),
-                        section.content(),
-                        Map.of("source", "default-resume-example")
-                );
+            List<SystemKnowledgeResource> resources = List.of(
+                    new SystemKnowledgeResource(SYSTEM_EXAMPLES_RESOURCE, "system-example", "default-resume-example"),
+                    new SystemKnowledgeResource(SYSTEM_HELP_RESOURCE, "system-help", "default-help-center")
+            );
+            for (SystemKnowledgeResource resource : resources) {
+                List<KnowledgeSection> sections = readKnowledgeSections(resource.path());
+                for (int i = 0; i < sections.size(); i++) {
+                    KnowledgeSection section = sections.get(i);
+                    upsertKnowledge(
+                            ResumeRagRepository.SYSTEM_USER_ID,
+                            ResumeRagRepository.SYSTEM_SCOPE,
+                            resource.sourceType(),
+                            resource.sourceKeyPrefix() + "-" + (i + 1),
+                            section.title(),
+                            section.content(),
+                            Map.of("source", resource.sourceKeyPrefix())
+                    );
+                }
             }
         } catch (RuntimeException | IOException ignored) {
             // RAG is an enhancement; startup must not depend on external embedding availability.
@@ -387,9 +393,25 @@ public class ResumeRagService {
             String text = token.trim();
             if (text.length() >= 2) {
                 tokens.add(text);
+                addChineseNgrams(tokens, text);
             }
         }
         return tokens;
+    }
+
+    private void addChineseNgrams(Set<String> tokens, String text) {
+        if (text.codePoints().noneMatch(codePoint -> Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN)) {
+            return;
+        }
+        int[] codePoints = text.codePoints().toArray();
+        for (int n = 2; n <= 3; n++) {
+            if (codePoints.length < n) {
+                continue;
+            }
+            for (int i = 0; i <= codePoints.length - n && tokens.size() < 240; i++) {
+                tokens.add(new String(codePoints, i, n));
+            }
+        }
     }
 
     private List<String> splitText(String content) {
@@ -475,8 +497,8 @@ public class ResumeRagService {
         return "text/plain";
     }
 
-    private List<KnowledgeSection> readSystemExamples() throws IOException {
-        ClassPathResource resource = new ClassPathResource(SYSTEM_EXAMPLES_RESOURCE);
+    private List<KnowledgeSection> readKnowledgeSections(String resourcePath) throws IOException {
+        ClassPathResource resource = new ClassPathResource(resourcePath);
         String content = resource.getContentAsString(StandardCharsets.UTF_8);
         List<KnowledgeSection> sections = new ArrayList<>();
         for (String rawSection : content.split("(?m)^---\\s*$")) {
@@ -512,6 +534,7 @@ public class ResumeRagService {
 
     private String sourceLabel(String sourceType) {
         return switch (clean(sourceType)) {
+            case "system-help" -> "系统帮助";
             case "resume-archive" -> "用户历史简历";
             case "job-description" -> "用户复制JD";
             case "related-job" -> "用户查看岗位";
@@ -562,6 +585,9 @@ public class ResumeRagService {
     }
 
     private record KnowledgeSection(String title, String content) {
+    }
+
+    private record SystemKnowledgeResource(String path, String sourceType, String sourceKeyPrefix) {
     }
 
     private record ScoredChunk(ResumeKnowledgeChunk chunk, double score) {

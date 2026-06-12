@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import top.codeflux.resumeMate.common.ApiResponse;
 import top.codeflux.resumeMate.domain.AiModels.GenerateResumeRequest;
+import top.codeflux.resumeMate.domain.AiModels.HelpAssistantAnswer;
+import top.codeflux.resumeMate.domain.AiModels.HelpAssistantRequest;
 import top.codeflux.resumeMate.domain.AiModels.JdAnalysis;
 import top.codeflux.resumeMate.domain.AiModels.JdAnalysisRequest;
 import top.codeflux.resumeMate.domain.AiModels.MatchAnalysisRequest;
@@ -66,6 +68,11 @@ public class ResumeAiController {
     @PostMapping("/profile/diagnose")
     public ApiResponse<ProfileDiagnosis> diagnoseProfile(@RequestBody ProfileDiagnosisRequest request) {
         return ApiResponse.ok(resumeAiService.diagnoseProfile(request));
+    }
+
+    @PostMapping("/help/assistant")
+    public ApiResponse<HelpAssistantAnswer> answerHelpQuestion(@RequestBody HelpAssistantRequest request) {
+        return ApiResponse.ok(resumeAiService.answerHelpQuestion(request));
     }
 
     @PostMapping("/resumes/generate")

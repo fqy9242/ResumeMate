@@ -23,6 +23,17 @@ public final class AiModels {
     public record ProfileDiagnosisRequest(PersonalProfile profile) {
     }
 
+    public record HelpAssistantRequest(String question) {
+    }
+
+    public record HelpAssistantAnswer(
+            String source,
+            String answer,
+            List<String> references,
+            boolean ragEnhanced
+    ) {
+    }
+
     public record ProfileDiagnosis(
             String source,
             String headline,

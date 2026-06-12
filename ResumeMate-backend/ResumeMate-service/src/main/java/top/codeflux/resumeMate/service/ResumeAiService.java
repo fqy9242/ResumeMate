@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.domain.AiModels.AdviceStep;
 import top.codeflux.resumeMate.domain.AiModels.GenerateResumeRequest;
+import top.codeflux.resumeMate.domain.AiModels.HelpAssistantAnswer;
+import top.codeflux.resumeMate.domain.AiModels.HelpAssistantRequest;
 import top.codeflux.resumeMate.domain.AiModels.JdAnalysis;
 import top.codeflux.resumeMate.domain.AiModels.JdAnalysisRequest;
 import top.codeflux.resumeMate.domain.AiModels.JdSkill;
@@ -81,6 +83,31 @@ public class ResumeAiService {
                 .connectTimeout(Duration.ofSeconds(20));
         proxySelectorFromEnvironment().ifPresent(httpClientBuilder::proxy);
         this.httpClient = httpClientBuilder.build();
+    }
+
+    public HelpAssistantAnswer answerHelpQuestion(HelpAssistantRequest request) {
+        String question = clean(request == null ? "" : request.question());
+        if (question.isBlank()) {
+            return new HelpAssistantAnswer(
+                    "本地规则返回",
+                    "请先输入你想了解的问题，例如“上传简历分享会泄露手机号吗？”。",
+                    List.of(),
+                    false
+            );
+        }
+        String ragContext = resumeRagService.retrieveContext("ResumeMate 帮助中心\n" + question, 5);
+        List<String> references = ragReferences(ragContext);
+        if (hasText(openAiApiKey)) {
+            try {
+                return answerHelpQuestionWithAi(question, ragContext, references);
+            } catch (RuntimeException | IOException | InterruptedException error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                return localHelpAnswer(question, ragContext, references, "AI调用失败：" + safeErrorMessage(error) + "。已使用RAG知识库和本地帮助规则回答。");
+            }
+        }
+        return localHelpAnswer(question, ragContext, references, "未配置OPENAI_API_KEY，已使用RAG知识库和本地帮助规则回答。");
     }
 
     public JdAnalysis analyzeJd(JdAnalysisRequest request) {
@@ -280,6 +307,57 @@ public class ResumeAiService {
         ResumeDocumentData saved = resumeDataService.saveGeneratedResume(resume);
         resumeDataService.archiveGeneratedResume(saved, templateTitle, targetRole);
         return saved;
+    }
+
+    private HelpAssistantAnswer answerHelpQuestionWithAi(String question, String ragContext, List<String> references) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("help-assistant-system.txt");
+        String userPrompt = promptTemplateService.render("help-assistant-user.txt", Map.of(
+                "question", question,
+                "ragContext", compactForPrompt(ragContext, 5000)
+        ));
+        String answer = compactForAnswer(callChatCompletion(systemPrompt, userPrompt, 45), 600);
+        if (!hasText(answer)) {
+            throw new IOException("OpenAI response content is empty");
+        }
+        return new HelpAssistantAnswer(
+                hasText(ragContext) ? "AI模型返回（RAG增强）" : "AI模型返回（未命中RAG）",
+                answer,
+                references,
+                hasText(ragContext)
+        );
+    }
+
+    private HelpAssistantAnswer localHelpAnswer(String question, String ragContext, List<String> references, String source) {
+        String answer;
+        if (containsAny(question, List.of("上传", "用户添加", "原始", "隐私", "打码", "脱敏", "泄露", "手机号", "邮箱"))) {
+            answer = "用户上传的原始简历在公开分享页只显示脱敏文本预览，手机号、邮箱等会打码，原文件仅作者本人可在“我的简历”下载。";
+        } else if (containsAny(question, List.of("生成", "HR", "hr", "分享", "下载", "二维码"))) {
+            answer = "系统生成的简历分享会保留完整内容和下载能力，适合直接发给 HR 查看，也会生成链接和二维码图片。";
+        } else if (containsAny(question, List.of("社区", "点赞", "收藏", "评论", "公开"))) {
+            answer = "简历设为公开后会出现在其他用户的简历社区中，支持点赞、收藏和评论；自己的公开简历数据在“我的简历”查看。";
+        } else if (containsAny(question, List.of("通知", "提醒", "铃铛"))) {
+            answer = "右上角通知会展示他人对你公开简历的点赞、收藏和评论，打开通知后会自动标记为已读。";
+        } else if (containsAny(question, List.of("RAG", "rag", "知识库", "学习", "向量"))) {
+            answer = "RAG知识库会检索系统样例、用户简历、复制过的JD、相关岗位和导入文件，为AI评分、匹配和帮助问答提供参考。";
+        } else if (containsAny(question, List.of("AI", "ai", "失败", "超时", "key", "Key", "配置"))) {
+            answer = "AI能力依赖 OPENAI_API_KEY、OPENAI_BASE_URL 和模型配置；调用失败时系统会返回原因并尽量使用本地规则兜底。";
+        } else if (hasText(ragContext)) {
+            answer = "我从RAG知识库检索到了相关资料。建议先定位对应模块，或补充更具体的问题，例如“如何分享简历”或“RAG会学习哪些内容”。";
+        } else {
+            answer = "暂未从知识库命中明确说明。你可以描述具体页面或操作，我会根据系统已有功能继续排查。";
+        }
+        return new HelpAssistantAnswer(source, answer, references, hasText(ragContext));
+    }
+
+    private List<String> ragReferences(String ragContext) {
+        List<String> references = new ArrayList<>();
+        for (String line : safe(ragContext).split("\\R")) {
+            String text = line.trim();
+            if (text.startsWith("【参考") && text.endsWith("】")) {
+                references.add(text.substring(1, text.length() - 1));
+            }
+        }
+        return references.stream().limit(4).toList();
     }
 
     private JdAnalysis analyzeJdWithAi(JdAnalysisRequest request) throws IOException, InterruptedException {
@@ -741,6 +819,11 @@ public class ResumeAiService {
     private String compactForPrompt(String value, int maxLength) {
         String text = safe(value).replaceAll("\\s+", " ").trim();
         return text.length() > maxLength ? text.substring(0, maxLength) : text;
+    }
+
+    private String compactForAnswer(String value, int maxLength) {
+        String text = safe(value).trim();
+        return text.length() > maxLength ? text.substring(0, maxLength) + "..." : text;
     }
 
     private int clamp(int value, int min, int max) {
