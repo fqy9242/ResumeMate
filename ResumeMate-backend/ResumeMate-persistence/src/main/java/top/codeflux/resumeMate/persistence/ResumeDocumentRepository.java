@@ -26,6 +26,7 @@ public class ResumeDocumentRepository {
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final MybatisPlusTemplate sql;
+    private final NotificationRepository notificationRepository;
     private final RowMapper<ResumeArchive> rowMapper = (rs, rowNum) -> new ResumeArchive(
             rs.getString("id"),
             rs.getString("name"),
@@ -48,8 +49,9 @@ public class ResumeDocumentRepository {
             rs.getInt("comment_count")
     );
 
-    public ResumeDocumentRepository(MybatisPlusTemplate sql) {
+    public ResumeDocumentRepository(MybatisPlusTemplate sql, NotificationRepository notificationRepository) {
         this.sql = sql;
+        this.notificationRepository = notificationRepository;
     }
 
     public List<ResumeArchive> findAll() {
@@ -258,9 +260,20 @@ public class ResumeDocumentRepository {
     }
 
     public void delete(String id) {
+        String userId = CurrentUserContext.requiredUserId();
+        Integer count = sql.queryForObject(
+                "SELECT COUNT(*) FROM resume_document WHERE id = ? AND user_id = ?",
+                Integer.class,
+                id,
+                userId
+        );
+        if (count == null || count == 0) {
+            return;
+        }
+        notificationRepository.deleteForResume(id);
         sql.update("DELETE FROM community_resume_comment WHERE resume_id = ?", id);
         sql.update("DELETE FROM community_resume_reaction WHERE resume_id = ?", id);
-        sql.update("DELETE FROM resume_document WHERE id = ? AND user_id = ?", id, CurrentUserContext.requiredUserId());
+        sql.update("DELETE FROM resume_document WHERE id = ? AND user_id = ?", id, userId);
     }
 
     private String format(LocalDateTime dateTime) {

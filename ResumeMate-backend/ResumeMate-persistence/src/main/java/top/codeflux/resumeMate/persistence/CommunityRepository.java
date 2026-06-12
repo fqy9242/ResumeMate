@@ -26,9 +26,11 @@ public class CommunityRepository {
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final MybatisPlusTemplate sql;
+    private final NotificationRepository notificationRepository;
 
-    public CommunityRepository(MybatisPlusTemplate sql) {
+    public CommunityRepository(MybatisPlusTemplate sql, NotificationRepository notificationRepository) {
         this.sql = sql;
+        this.notificationRepository = notificationRepository;
     }
 
     public List<CommunityResume> findPublicResumes() {
@@ -94,6 +96,7 @@ public class CommunityRepository {
                     userId,
                     type
             );
+            notificationRepository.createCommunityNotification(resumeId, userId, type);
         }
         return findPublicResumeById(resumeId);
     }
@@ -118,6 +121,7 @@ public class CommunityRepository {
                 userId,
                 text
         );
+        notificationRepository.createCommunityNotification(resumeId, userId, "COMMENT");
         return findPublicResumeById(resumeId);
     }
 
@@ -145,6 +149,7 @@ public class CommunityRepository {
     }
 
     public void deleteForResume(String resumeId) {
+        notificationRepository.deleteForResume(resumeId);
         sql.update("DELETE FROM community_resume_comment WHERE resume_id = ?", resumeId);
         sql.update("DELETE FROM community_resume_reaction WHERE resume_id = ?", resumeId);
     }

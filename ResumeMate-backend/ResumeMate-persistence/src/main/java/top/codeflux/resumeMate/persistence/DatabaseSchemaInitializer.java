@@ -228,6 +228,23 @@ public class DatabaseSchemaInitializer {
                     KEY idx_community_comment_user (user_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
+        sql.execute("""
+                CREATE TABLE IF NOT EXISTS app_notification (
+                    id VARCHAR(64) PRIMARY KEY,
+                    user_id VARCHAR(64) NOT NULL,
+                    actor_user_id VARCHAR(64) NOT NULL DEFAULT '',
+                    actor_name VARCHAR(80) NOT NULL DEFAULT '',
+                    resume_id VARCHAR(64) NOT NULL DEFAULT '',
+                    resume_name VARCHAR(180) NOT NULL DEFAULT '',
+                    notification_type VARCHAR(30) NOT NULL DEFAULT '',
+                    title VARCHAR(160) NOT NULL DEFAULT '',
+                    content VARCHAR(500) NOT NULL DEFAULT '',
+                    read_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    KEY idx_app_notification_user (user_id, read_flag, created_at),
+                    KEY idx_app_notification_resume (resume_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """);
         migrateLegacyRowsToOnlyUser();
     }
 

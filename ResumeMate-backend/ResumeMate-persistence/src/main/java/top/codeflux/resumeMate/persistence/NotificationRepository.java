@@ -1,0 +1,163 @@
+package top.codeflux.resumeMate.persistence;
+
+import org.springframework.context.annotation.DependsOn;
+import org.springframework.stereotype.Repository;
+import top.codeflux.resumeMate.domain.ResumeModels.NotificationItem;
+import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
+import top.codeflux.resumeMate.persistence.mybatis.Row;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.UUID;
+
+@Repository
+@DependsOn("databaseSchemaInitializer")
+public class NotificationRepository {
+
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    private final MybatisPlusTemplate sql;
+
+    public NotificationRepository(MybatisPlusTemplate sql) {
+        this.sql = sql;
+    }
+
+    public List<NotificationItem> findMine() {
+        return sql.query(
+                """
+                        SELECT id, notification_type, title, content, resume_id, resume_name,
+                               actor_name, read_flag, created_at
+                        FROM app_notification
+                        WHERE user_id = ?
+                        ORDER BY read_flag ASC, created_at DESC
+                        LIMIT 50
+                        """,
+                (rs, rowNum) -> mapNotification(rs),
+                CurrentUserContext.requiredUserId()
+        );
+    }
+
+    public int unreadCount() {
+        Integer count = sql.queryForObject(
+                """
+                        SELECT COUNT(*)
+                        FROM app_notification
+                        WHERE user_id = ? AND read_flag = 0
+                        """,
+                Integer.class,
+                CurrentUserContext.requiredUserId()
+        );
+        return count == null ? 0 : count;
+    }
+
+    public void markAllRead() {
+        sql.update(
+                """
+                        UPDATE app_notification
+                        SET read_flag = 1
+                        WHERE user_id = ? AND read_flag = 0
+                        """,
+                CurrentUserContext.requiredUserId()
+        );
+    }
+
+    public void createCommunityNotification(String resumeId, String actorUserId, String type) {
+        CommunityTarget target = findCommunityTarget(resumeId, actorUserId);
+        if (target == null || target.ownerId() == null || target.ownerId().equals(actorUserId)) {
+            return;
+        }
+
+        NotificationText text = notificationText(type, target.actorName(), target.resumeName());
+        sql.update(
+                """
+                        INSERT INTO app_notification
+                            (id, user_id, actor_user_id, actor_name, resume_id, resume_name,
+                             notification_type, title, content)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                "notice-" + UUID.randomUUID(),
+                target.ownerId(),
+                actorUserId,
+                target.actorName(),
+                resumeId,
+                target.resumeName(),
+                normalizeType(type),
+                text.title(),
+                text.content()
+        );
+    }
+
+    public void deleteForResume(String resumeId) {
+        sql.update("DELETE FROM app_notification WHERE resume_id = ?", resumeId);
+    }
+
+    private CommunityTarget findCommunityTarget(String resumeId, String actorUserId) {
+        return sql.query(
+                """
+                        SELECT rd.user_id AS owner_id, rd.name AS resume_name,
+                               COALESCE(actor.username, '用户') AS actor_name
+                        FROM resume_document rd
+                        LEFT JOIN app_user actor ON actor.id = ?
+                        WHERE rd.id = ? AND rd.public_visible = 1
+                        """,
+                (rs, rowNum) -> new CommunityTarget(
+                        rs.getString("owner_id"),
+                        fallback(rs.getString("resume_name"), "公开简历"),
+                        fallback(rs.getString("actor_name"), "用户")
+                ),
+                actorUserId,
+                resumeId
+        ).stream().findFirst().orElse(null);
+    }
+
+    private NotificationItem mapNotification(Row rs) {
+        return new NotificationItem(
+                rs.getString("id"),
+                rs.getString("notification_type"),
+                rs.getString("title"),
+                rs.getString("content"),
+                rs.getString("resume_id"),
+                rs.getString("resume_name"),
+                rs.getString("actor_name"),
+                rs.getBoolean("read_flag"),
+                format(rs.getDateTime("created_at"))
+        );
+    }
+
+    private NotificationText notificationText(String type, String actorName, String resumeName) {
+        String normalized = normalizeType(type);
+        if ("LIKE".equals(normalized)) {
+            return new NotificationText("新的点赞", actorName + " 点赞了你的简历《" + resumeName + "》");
+        }
+        if ("FAVORITE".equals(normalized)) {
+            return new NotificationText("新的收藏", actorName + " 收藏了你的简历《" + resumeName + "》");
+        }
+        if ("COMMENT".equals(normalized)) {
+            return new NotificationText("新的评论", actorName + " 评论了你的简历《" + resumeName + "》");
+        }
+        return new NotificationText("新的提醒", actorName + " 与你的简历《" + resumeName + "》发生了互动");
+    }
+
+    private String normalizeType(String value) {
+        String text = value == null ? "" : value.trim().toUpperCase();
+        return switch (text) {
+            case "LIKE", "FAVORITE", "COMMENT" -> text;
+            default -> "COMMUNITY";
+        };
+    }
+
+    private String fallback(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.trim();
+    }
+
+    private String format(LocalDateTime dateTime) {
+        return dateTime == null ? "" : dateTime.format(TIME_FORMATTER);
+    }
+
+    private record CommunityTarget(String ownerId, String resumeName, String actorName) {
+    }
+
+    private record NotificationText(String title, String content) {
+    }
+}

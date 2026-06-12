@@ -6,6 +6,32 @@
   <component name="ChangeListManager">
     <list default="true" id="02676348-7928-481a-a70c-03c304689416" name="更改" comment="fix: Fixed run fail with idea and add common module">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-domain/src/main/java/top/codeflux/resumeMate/domain/ResumeModels.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-domain/src/main/java/top/codeflux/resumeMate/domain/ResumeModels.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/DatabaseSchemaInitializer.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/DatabaseSchemaInitializer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/GeneratedResumeRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/GeneratedResumeRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/HistoryRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/HistoryRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/ProfileRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/ProfileRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/ProjectRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/ProjectRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/ResumeDocumentRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/ResumeDocumentRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/ResumeRagRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/ResumeRagRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/SkillRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/SkillRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/UserAccountRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-persistence/src/main/java/top/codeflux/resumeMate/persistence/UserAccountRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-service/src/main/java/top/codeflux/resumeMate/service/LapisMarkdownExportService.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-service/src/main/java/top/codeflux/resumeMate/service/LapisMarkdownExportService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-service/src/main/java/top/codeflux/resumeMate/service/ResumeDataService.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-service/src/main/java/top/codeflux/resumeMate/service/ResumeDataService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-service/src/main/resources/resume-templates/lapiscv-tech-template.md" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-service/src/main/resources/resume-templates/lapiscv-tech-template.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-web/src/main/resources/application.yml" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-web/src/main/resources/application.yml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ResumeMate-web/src/test/java/top/codeflux/resumeMate/ResumeMateApiIntegrationTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/ResumeMate-web/src/test/java/top/codeflux/resumeMate/ResumeMateApiIntegrationTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/api.js" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/api.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/components/Icon.vue" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/components/Icon.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/components/ResumeDocument.vue" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/components/ResumeDocument.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/data.js" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/data.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/router/index.js" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/router/index.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/styles/styles.css" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/styles/styles.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/views/Jd.vue" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/views/Jd.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/views/ResumeDocuments.vue" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/views/ResumeDocuments.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../ResumeMate-frontend/src/views/Settings.vue" beforeDir="false" afterPath="$PROJECT_DIR$/../ResumeMate-frontend/src/views/Settings.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../sql/resumemate.sql" beforeDir="false" afterPath="$PROJECT_DIR$/../sql/resumemate.sql" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -157,6 +183,8 @@
       <workItem from="1779078590604" duration="1022000" />
       <workItem from="1779079692494" duration="1381000" />
       <workItem from="1779348542092" duration="1081000" />
+      <workItem from="1780645250247" duration="1184000" />
+      <workItem from="1780965624223" duration="81000" />
     </task>
     <task id="LOCAL-00001" summary="fix: Fixed run fail with idea and add common module">
       <option name="closed" value="true" />

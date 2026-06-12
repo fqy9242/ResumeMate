@@ -561,6 +561,34 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(jsonPath("$.data.comments[0].username").value(viewerUsername))
                 .andExpect(jsonPath("$.data.comments[0].content").value("结构很清晰，项目亮点也比较明确。"));
 
+        mockMvc.perform(get("/api/notifications/unread-count")
+                        .with(bearer(ownerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(3));
+
+        mockMvc.perform(get("/api/notifications")
+                        .with(bearer(ownerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.type == 'LIKE')]").exists())
+                .andExpect(jsonPath("$.data[?(@.type == 'FAVORITE')]").exists())
+                .andExpect(jsonPath("$.data[?(@.type == 'COMMENT')]").exists())
+                .andExpect(jsonPath("$.data[0].resumeId").value(id));
+
+        mockMvc.perform(get("/api/notifications/unread-count")
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(0));
+
+        mockMvc.perform(post("/api/notifications/read-all")
+                        .with(bearer(ownerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(true));
+
+        mockMvc.perform(get("/api/notifications/unread-count")
+                        .with(bearer(ownerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(0));
+
         mockMvc.perform(get("/api/community/resumes/{id}", id)
                         .with(bearer(viewerToken)))
                 .andExpect(status().isOk())

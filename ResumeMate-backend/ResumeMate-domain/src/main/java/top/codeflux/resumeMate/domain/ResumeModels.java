@@ -149,6 +149,19 @@ public final class ResumeModels {
     public record CommunityCommentRequest(String content) {
     }
 
+    public record NotificationItem(
+            String id,
+            String type,
+            String title,
+            String content,
+            String resumeId,
+            String resumeName,
+            String actorName,
+            Boolean read,
+            String createdAt
+    ) {
+    }
+
     public record ResumeReview(
             String source,
             int score,
