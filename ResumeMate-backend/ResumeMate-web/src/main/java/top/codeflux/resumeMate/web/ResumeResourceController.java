@@ -3,6 +3,7 @@ package top.codeflux.resumeMate.web;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -144,6 +145,9 @@ public class ResumeResourceController {
 
     @GetMapping(value = "/public/resume-documents/{id}/thumbnail", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> getPublicResumeArchiveThumbnail(@PathVariable String id) {
+        if (resumeDataService.isPublicUploadedResumeArchive(id)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
                 .body(resumeDataService.readPublicResumeArchiveThumbnail(id));
@@ -177,6 +181,9 @@ public class ResumeResourceController {
             @PathVariable String id,
             @RequestParam(value = "inline", defaultValue = "false") boolean inline
     ) {
+        if (resumeDataService.isPublicUploadedResumeArchive(id)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         ResumeArchive archive = resumeDataService.getPublicResumeArchive(id);
         byte[] file = resumeDataService.readPublicResumeArchiveFile(id);
         return fileResponse(archive, file, inline);

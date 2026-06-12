@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx vue-tsc *)",
+      "Bash(cd D:\\\\\\\\Documents\\\\\\\\GradeDesig\\\\\\\\ResumeMate\\\\\\\\ResumeMate-frontend)",
+      "Bash(grep -rn \"login-card\\\\|login-brand\\\\|login-form-panel\" src --include=\"*.css\" --include=\"*.scss\" -l)",
+      "Bash(ls src/assets/*.css src/*.css)",
+      "Bash(grep -rln \"login-card\" src)"
+    ]
+  }
+}

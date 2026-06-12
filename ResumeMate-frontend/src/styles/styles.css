@@ -2482,10 +2482,10 @@ a.soft-button {
 }
 
 .login-card {
-  width: min(100%, 1120px);
-  min-height: 610px;
+  width: min(100%, 940px);
+  height: 600px;
   display: grid;
-  grid-template-columns: 470px 1fr;
+  grid-template-columns: 44% 56%;
   overflow: hidden;
   border-radius: 18px;
   box-shadow: 0 28px 70px rgba(15, 23, 42, 0.18);
@@ -2493,7 +2493,7 @@ a.soft-button {
 
 .login-brand {
   position: relative;
-  padding: 62px 58px;
+  padding: 52px 48px;
   color: #fff;
   background:
     radial-gradient(circle at 72% 46%, rgba(0, 204, 249, 0.3), transparent 30%),
@@ -2524,8 +2524,8 @@ a.soft-button {
 .login-kicker {
   position: relative;
   z-index: 1;
-  margin: -38px 0 56px 72px;
-  font-size: 15px;
+  margin: -30px 0 44px 64px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.16em;
 }
@@ -2533,28 +2533,28 @@ a.soft-button {
 .login-brand h1 {
   position: relative;
   z-index: 1;
-  margin: 0 0 24px;
-  font-size: 38px;
+  margin: 0 0 20px;
+  font-size: 30px;
   line-height: 1.35;
-  font-weight: 900;
-  letter-spacing: -0.04em;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 
 .login-desc {
   position: relative;
   z-index: 1;
   margin: 0;
-  font-size: 20px;
+  font-size: 15px;
   line-height: 1.7;
 }
 
 .login-meter {
   position: absolute;
   z-index: 1;
-  left: 58px;
-  right: 58px;
-  bottom: 58px;
-  padding: 24px;
+  left: 48px;
+  right: 48px;
+  bottom: 48px;
+  padding: 20px;
 }
 
 .glass-panel {
@@ -2572,7 +2572,7 @@ a.soft-button {
 }
 
 .login-meter-head strong {
-  font-size: 30px;
+  font-size: 26px;
 }
 
 .login-meter .meter-track {
@@ -2838,6 +2838,7 @@ a.soft-button {
   }
 
   .login-card {
+    height: auto;
     min-height: auto;
   }
 

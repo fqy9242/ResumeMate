@@ -32,9 +32,16 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class ResumeDataService {
+
+    private static final Pattern MOBILE_PHONE_PATTERN = Pattern.compile("(?<!\\d)(1[3-9]\\d)\\d{4}(\\d{4})(?!\\d)");
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("([A-Za-z0-9._%+-]{1,3})[A-Za-z0-9._%+-]*(@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
+    private static final Pattern ID_CARD_PATTERN = Pattern.compile("(?<![0-9Xx])(\\d{6})\\d{8}(\\d{3}[0-9Xx])(?![0-9Xx])");
+    private static final Pattern IM_ACCOUNT_PATTERN = Pattern.compile("(?i)(QQ|微信|Wechat|WeChat|wx|WX)[:：\\s]*([A-Za-z0-9_-]{4,})");
 
     private final ProfileRepository profileRepository;
     private final ProjectRepository projectRepository;
@@ -348,13 +355,23 @@ public class ResumeDataService {
         return requirePublicArchive(id);
     }
 
+    public boolean isPublicUploadedResumeArchive(String id) {
+        return isUploadedArchive(requirePublicArchive(id));
+    }
+
     public byte[] readPublicResumeArchiveFile(String id) {
         ResumeArchive archive = requirePublicArchive(id);
+        if (isUploadedArchive(archive)) {
+            throw new IllegalArgumentException("用户上传的原始简历不支持公开下载，请查看脱敏预览");
+        }
         return resumeStorageService.read(archive.storageKey());
     }
 
     public byte[] readPublicResumeArchiveThumbnail(String id) {
         ResumeArchive archive = requirePublicArchive(id);
+        if (isUploadedArchive(archive)) {
+            throw new IllegalArgumentException("用户上传的原始简历不提供公开缩略图");
+        }
         if (!isPdfArchive(archive)) {
             throw new IllegalArgumentException("只有 PDF 简历支持真实图片缩略图");
         }
@@ -370,8 +387,9 @@ public class ResumeDataService {
     }
 
     public String getPublicResumeArchiveRawText(String id) {
-        requirePublicArchive(id);
-        return resumeDocumentRepository.findPublicRawTextById(id).orElse("");
+        ResumeArchive archive = requirePublicArchive(id);
+        String rawText = resumeDocumentRepository.findPublicRawTextById(id).orElse("");
+        return isUploadedArchive(archive) ? maskPrivateResumeText(rawText) : rawText;
     }
 
     public ResumeShare shareResumeArchive(String id, String publicBaseUrl) {
@@ -801,6 +819,27 @@ public class ResumeDataService {
 
     private boolean isUploadedArchive(ResumeArchive archive) {
         return archive != null && "uploaded".equalsIgnoreCase(clean(archive.sourceType()));
+    }
+
+    private String maskPrivateResumeText(String value) {
+        String text = clean(value);
+        if (text.isBlank()) {
+            return "";
+        }
+        text = MOBILE_PHONE_PATTERN.matcher(text).replaceAll("$1****$2");
+        text = ID_CARD_PATTERN.matcher(text).replaceAll("$1********$2");
+        text = IM_ACCOUNT_PATTERN.matcher(text).replaceAll("$1：******");
+        return maskEmails(text);
+    }
+
+    private String maskEmails(String value) {
+        Matcher matcher = EMAIL_PATTERN.matcher(value);
+        StringBuffer masked = new StringBuffer();
+        while (matcher.find()) {
+            matcher.appendReplacement(masked, Matcher.quoteReplacement(matcher.group(1) + "***" + matcher.group(2)));
+        }
+        matcher.appendTail(masked);
+        return masked.toString();
     }
 
     private boolean isPdfArchive(ResumeArchive archive) {

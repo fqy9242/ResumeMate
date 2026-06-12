@@ -34,3 +34,26 @@ export function getAuthToken() {
 export function isAuthenticated() {
   return Boolean(getAuthToken())
 }
+
+const REMEMBERED_LOGIN_KEY = 'resumemate.rememberedLogin'
+
+export function getRememberedLogin() {
+  try {
+    const value = localStorage.getItem(REMEMBERED_LOGIN_KEY)
+    return value ? JSON.parse(value) : null
+  } catch {
+    return null
+  }
+}
+
+export function setRememberedLogin(username, password) {
+  try {
+    localStorage.setItem(REMEMBERED_LOGIN_KEY, JSON.stringify({ username, password }))
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
+export function clearRememberedLogin() {
+  localStorage.removeItem(REMEMBERED_LOGIN_KEY)
+}

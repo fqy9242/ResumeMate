@@ -36,6 +36,7 @@ import static org.hamcrest.Matchers.hasSize;
         "resumemate.upload.type=local",
         "resumemate.upload.local.root-path=target/test-uploads",
         "resumemate.jobs.boss.enabled=false",
+        "resumemate.auth.captcha-enabled=false",
         "spring.ai.openai.api-key="
 })
 @AutoConfigureMockMvc
@@ -439,6 +440,12 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(jsonPath("$.data.publicVisible").value(true))
                 .andExpect(jsonPath("$.data.viewCount").value(1));
 
+        MockHttpServletResponse publicDownload = mockMvc.perform(get("/api/public/resume-documents/{id}/download", id))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        assertThat(new String(publicDownload.getContentAsByteArray(), 0, 4)).isEqualTo("%PDF");
+
         MockHttpServletResponse thumbnail = mockMvc.perform(get("/api/public/resume-documents/{id}/thumbnail", id))
                 .andExpect(status().isOk())
                 .andReturn()
@@ -453,7 +460,7 @@ class ResumeMateApiIntegrationTest {
 
         perform(get("/api/resume-documents/{id}", id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.viewCount").value(1));
+                .andExpect(jsonPath("$.data.viewCount").value(2));
 
         perform(put("/api/resume-documents/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -733,16 +740,20 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.url").value("http://localhost:5173/share/resumes/" + id));
 
-        mockMvc.perform(get("/api/public/resume-documents/{id}/text", id))
+        String publicTextBody = mockMvc.perform(get("/api/public/resume-documents/{id}/text", id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("Spring Boot")));
-
-        MockHttpServletResponse publicDownload = mockMvc.perform(get("/api/public/resume-documents/{id}/download", id))
-                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("Spring Boot")))
                 .andReturn()
-                .getResponse();
-        assertThat(publicDownload.getContentType()).isEqualTo(MediaType.TEXT_PLAIN_VALUE);
-        assertThat(publicDownload.getContentAsString()).contains("Spring Boot");
+                .getResponse()
+                .getContentAsString();
+        String publicText = objectMapper.readTree(publicTextBody).path("data").asText();
+        assertThat(publicText).contains("138****0000");
+        assertThat(publicText).contains("zha***@example.com");
+        assertThat(publicText).doesNotContain("13800000000");
+        assertThat(publicText).doesNotContain("zhangsan@example.com");
+
+        mockMvc.perform(get("/api/public/resume-documents/{id}/download", id))
+                .andExpect(status().isForbidden());
 
         MockHttpServletResponse download = perform(get("/api/resume-documents/{id}/download", id))
                 .andExpect(status().isOk())

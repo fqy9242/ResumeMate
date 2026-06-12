@@ -8,7 +8,7 @@
         </div>
         <div class="public-resume-actions">
           <span class="status-pill">公开预览</span>
-          <button v-if="archive" class="primary-button compact" type="button" @click="downloadArchive">
+          <button v-if="archive && !isUploadedArchive" class="primary-button compact" type="button" @click="downloadArchive">
             <Icon name="download" :size="18" />下载简历
           </button>
         </div>
@@ -29,26 +29,22 @@
             <h2>{{ archive.fileName || archive.name || '上传简历' }}</h2>
             <p>{{ uploadTypeLabel }}</p>
           </div>
-          <button class="outline-button compact" type="button" @click="downloadArchive">
-            <Icon name="download" :size="18" />下载原文件
-          </button>
+          <span class="privacy-pill">隐私信息已打码</span>
         </div>
 
-        <iframe
-          v-if="isPdfArchive"
-          class="uploaded-pdf-frame"
-          :src="inlineFileUrl"
-          title="上传简历 PDF 预览"
-        ></iframe>
+        <div class="privacy-notice">
+          <Icon name="lock" :size="18" />
+          <span>这是用户上传的原始简历，公开分享时会自动隐藏手机号、邮箱、证件号等隐私信息；原文件仅作者本人可在“我的简历”中下载。</span>
+        </div>
 
-        <div v-else class="uploaded-text-preview">
+        <div class="uploaded-text-preview">
           <div v-if="textLoading" class="community-inline-loading" role="status" aria-live="polite">
             <span class="loading-spinner" aria-hidden="true"></span>
-            <span>正在生成文本预览</span>
+            <span>正在生成脱敏预览</span>
           </div>
           <pre v-else-if="previewText">{{ previewText }}</pre>
           <p v-else class="muted-text">
-            暂未提取到可预览文本，请下载原文件查看完整内容。
+            暂未提取到可预览文本。为保护隐私，公开分享页不提供用户上传原文件下载。
           </p>
         </div>
       </section>
@@ -85,9 +81,8 @@ const isUploadedArchive = computed(() => archive.value?.sourceType === 'uploaded
 const contentType = computed(() => (archive.value?.contentType || '').toLowerCase())
 const fileName = computed(() => (archive.value?.fileName || '').toLowerCase())
 const isPdfArchive = computed(() => contentType.value.includes('pdf') || fileName.value.endsWith('.pdf'))
-const inlineFileUrl = computed(() => (archive.value?.id ? api.publicResumeDocumentFileUrl(archive.value.id, true) : ''))
 const uploadTypeLabel = computed(() => {
-  if (isPdfArchive.value) return 'PDF 原文件预览'
+  if (isPdfArchive.value) return 'PDF 文本脱敏预览'
   if (fileName.value.endsWith('.docx') || contentType.value.includes('wordprocessingml')) return 'Word 文档文本预览'
   if (fileName.value.endsWith('.md') || contentType.value.includes('markdown')) return 'Markdown 文本预览'
   return '文本预览'
@@ -96,7 +91,7 @@ const uploadTypeLabel = computed(() => {
 onMounted(async () => {
   try {
     archive.value = await api.getPublicResumeDocument(archiveId.value)
-    if (isUploadedArchive.value && !isPdfArchive.value) {
+    if (isUploadedArchive.value) {
       await loadTextPreview()
     }
   } catch (error) {
@@ -161,19 +156,37 @@ const downloadArchive = async () => {
   color: #64748b;
 }
 
+.privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: #075985;
+  background: #e0f2fe;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
 .community-owner {
   color: #0758d8;
   font-size: 13px;
   font-weight: 900;
 }
 
-.uploaded-pdf-frame {
-  display: block;
-  width: 100%;
-  min-height: 78vh;
-  background: #fff;
-  border: 1px solid #d8dee9;
+.privacy-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #bae6fd;
   border-radius: 8px;
+  color: #075985;
+  background: #f0f9ff;
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 .uploaded-text-preview {
