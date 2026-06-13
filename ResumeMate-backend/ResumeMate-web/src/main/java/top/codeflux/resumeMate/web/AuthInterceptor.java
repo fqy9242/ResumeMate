@@ -45,6 +45,6 @@ public class AuthInterceptor implements HandlerInterceptor {
     private boolean isPublicEndpoint(HttpServletRequest request) {
         String path = request.getRequestURI();
         return "/api/auth/login".equals(path) || "/api/auth/register".equals(path)
-                || "/api/auth/captcha".equals(path) || path.startsWith("/api/public/");
+                || path.startsWith("/api/public/");
     }
 }

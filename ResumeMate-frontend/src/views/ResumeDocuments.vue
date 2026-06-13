@@ -179,7 +179,7 @@
       </div>
       <div v-else class="related-job-empty">
         <Icon name="info" :size="22" />
-        <span>未拿到可展示岗位列表，请先打开搜索入口查看。Boss 直聘如果返回验证码或登录页，系统不会绕过风控。</span>
+        <span>未拿到可展示岗位列表，请先打开搜索入口查看。Boss 直聘如果返回安全校验或登录页，系统不会绕过风控。</span>
       </div>
     </article>
 

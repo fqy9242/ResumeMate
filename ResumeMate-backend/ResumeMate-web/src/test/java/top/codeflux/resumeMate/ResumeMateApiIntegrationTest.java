@@ -36,7 +36,6 @@ import static org.hamcrest.Matchers.hasSize;
         "resumemate.upload.type=local",
         "resumemate.upload.local.root-path=target/test-uploads",
         "resumemate.jobs.boss.enabled=false",
-        "resumemate.auth.captcha-enabled=false",
         "spring.ai.openai.api-key="
 })
 @AutoConfigureMockMvc

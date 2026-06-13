@@ -1213,8 +1213,6 @@ public class BossJobCrawlerService {
     private boolean isSecurityPage(String html) {
         String text = clean(html).toLowerCase();
         return text.contains("security-check")
-                || text.contains("captcha")
-                || text.contains("验证码")
                 || text.contains("安全验证")
                 || text.contains("请登录");
     }

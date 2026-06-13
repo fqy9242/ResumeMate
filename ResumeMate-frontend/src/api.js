@@ -144,7 +144,6 @@ export function saveBlob(blob, filename) {
 }
 
 export const api = {
-  getCaptcha: () => request('/api/auth/captcha'),
   login: (payload) => post('/api/auth/login', payload),
   register: (payload) => post('/api/auth/register', payload),
   logout: () => post('/api/auth/logout', {}),
