@@ -219,7 +219,11 @@ public final class ResumeModels {
             String photoUrl,
             String photoStorageType,
             String photoStorageKey,
-            String photoContentType
+            String photoContentType,
+            String avatarUrl,
+            String avatarStorageType,
+            String avatarStorageKey,
+            String avatarContentType
     ) {
     }
 }

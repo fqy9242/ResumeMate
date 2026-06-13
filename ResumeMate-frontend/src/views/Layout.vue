@@ -128,22 +128,17 @@
                 <header class="help-head">
                   <div>
                     <strong>帮助中心</strong>
-                    <span>搜索功能、查看指引或反馈问题</span>
+                    <span>查看指引或直接咨询助手</span>
                   </div>
                   <button type="button" class="help-close-button" aria-label="关闭帮助中心" @click="helpOpen = false">
                     <Icon name="close" :size="18" />
                   </button>
                 </header>
 
-                <label class="help-search">
-                  <Icon name="search" :size="18" />
-                  <input v-model.trim="helpQuery" type="search" placeholder="搜索简历、JD、分享、社区..." />
-                </label>
-
                 <section class="help-section help-ai-section">
                   <div class="help-section-title">
                     <h3><Icon name="robot" :size="17" />AI 助手</h3>
-                    <span>RAG 知识库增强</span>
+                    <span>随时为你解答</span>
                   </div>
                   <div class="help-chat-log">
                     <article
@@ -152,14 +147,10 @@
                       class="help-chat-message"
                       :class="message.role"
                     >
-                      <p>{{ message.content }}</p>
-                      <small v-if="message.source">{{ message.source }}</small>
-                      <div v-if="message.references && message.references.length" class="help-chat-references">
-                        <span v-for="reference in message.references" :key="reference">{{ reference }}</span>
-                      </div>
+                      <div class="help-chat-content" v-html="renderMarkdown(message.content)"></div>
                     </article>
                     <article v-if="helpAssistantLoading" class="help-chat-message assistant loading">
-                      <p>正在结合知识库检索...</p>
+                      <div class="help-chat-content"><p>正在查找相关说明...</p></div>
                     </article>
                   </div>
                   <div class="help-ai-suggestions">
@@ -192,8 +183,16 @@
                 </section>
 
                 <section v-if="filteredHelpActions.length" class="help-section">
-                  <h3>常用入口</h3>
-                  <div class="help-action-grid">
+                  <button
+                    type="button"
+                    class="help-section-toggle"
+                    :aria-expanded="helpActionsExpanded"
+                    @click="helpActionsExpanded = !helpActionsExpanded"
+                  >
+                    <span>常用入口</span>
+                    <span>{{ helpActionsExpanded ? '收起' : '展开' }}</span>
+                  </button>
+                  <div v-if="helpActionsExpanded" class="help-action-grid">
                     <button
                       v-for="item in filteredHelpActions"
                       :key="item.route"
@@ -213,16 +212,22 @@
                 </section>
 
                 <section v-if="filteredHelpFaqs.length" class="help-section">
-                  <h3>常见问题</h3>
-                  <details v-for="item in filteredHelpFaqs" :key="item.question" class="help-faq">
-                    <summary>{{ item.question }}</summary>
-                    <p>{{ item.answer }}</p>
-                  </details>
+                  <button
+                    type="button"
+                    class="help-section-toggle"
+                    :aria-expanded="helpFaqsExpanded"
+                    @click="helpFaqsExpanded = !helpFaqsExpanded"
+                  >
+                    <span>常见问题</span>
+                    <span>{{ helpFaqsExpanded ? '收起' : '展开' }}</span>
+                  </button>
+                  <template v-if="helpFaqsExpanded">
+                    <details v-for="item in filteredHelpFaqs" :key="item.question" class="help-faq">
+                      <summary>{{ item.question }}</summary>
+                      <p>{{ item.answer }}</p>
+                    </details>
+                  </template>
                 </section>
-
-                <div v-if="!hasHelpResults" class="help-empty">
-                  没有找到相关帮助，换个关键词试试。
-                </div>
 
                 <footer class="help-footer">
                   <button type="button" @click="openHelpRoute('settings')">
@@ -236,7 +241,10 @@
                 </footer>
               </section>
             </div>
-            <div class="avatar clickable" @click="go('personal')"><Icon name="user" :size="20" /></div>
+            <div class="avatar clickable" @click="go('personal')">
+              <img v-if="profileAvatarUrl" :src="profileAvatarUrl" alt="用户头像" />
+              <Icon v-else name="user" :size="20" />
+            </div>
           </div>
         </template>
       </header>
@@ -265,16 +273,16 @@ const notificationLoading = ref(false)
 const notificationError = ref('')
 const notificationUnreadCount = ref(0)
 const notifications = ref([])
-const helpQuery = ref('')
+const currentProfile = ref(null)
 const helpAssistantQuestion = ref('')
 const helpAssistantLoading = ref(false)
 const helpAssistantError = ref('')
+const helpActionsExpanded = ref(true)
+const helpFaqsExpanded = ref(true)
 const helpMessages = ref([
   {
     role: 'assistant',
-    content: '可以问我简历生成、上传分享、社区互动、JD 分析、岗位匹配、RAG 知识库等问题。',
-    source: 'RAG 帮助助手',
-    references: [],
+    content: '可以问我简历生成、上传分享、社区互动、JD 分析、岗位匹配等问题。',
   },
 ])
 let notificationTimer = null
@@ -300,10 +308,9 @@ const saveVersion = () => {
 const isPreviewRoute = computed(() => currentRoute.path === '/preview')
 const showSearch = computed(() => ['/skills', '/generate'].includes(currentRoute.path))
 const notificationUnreadLabel = computed(() => (notificationUnreadCount.value > 99 ? '99+' : String(notificationUnreadCount.value)))
-const normalizedHelpQuery = computed(() => helpQuery.value.trim().toLowerCase())
-const filteredHelpActions = computed(() => filterHelpItems(helpActions))
-const filteredHelpFaqs = computed(() => filterHelpItems(helpFaqs))
-const hasHelpResults = computed(() => filteredHelpActions.value.length > 0 || filteredHelpFaqs.value.length > 0)
+const profileAvatarUrl = computed(() => currentProfile.value?.avatarUrl || '')
+const filteredHelpActions = computed(() => helpActions)
+const filteredHelpFaqs = computed(() => helpFaqs)
 
 const helpActions = [
   {
@@ -375,7 +382,7 @@ const helpFaqs = [
 
 const helpAssistantSuggestions = [
   '上传简历分享会泄露手机号吗？',
-  'RAG 知识库会学习哪些内容？',
+  '系统会参考哪些资料？',
   '怎么让简历公开到社区？',
 ]
 
@@ -391,6 +398,15 @@ const loadNotificationCount = async () => {
     notificationUnreadCount.value = Number(await api.getNotificationUnreadCount()) || 0
   } catch (error) {
     console.warn('Failed to load notification count', error)
+  }
+}
+
+const loadProfileSummary = async () => {
+  try {
+    currentProfile.value = await api.getProfile()
+  } catch (error) {
+    console.warn('Failed to load profile summary', error)
+    currentProfile.value = null
   }
 }
 
@@ -461,7 +477,6 @@ const toggleHelp = () => {
 
 const openHelpRoute = (route) => {
   helpOpen.value = false
-  helpQuery.value = ''
   go(route)
 }
 
@@ -473,7 +488,6 @@ const askHelpAssistant = async (preset = '') => {
   helpMessages.value.push({
     role: 'user',
     content: question,
-    references: [],
   })
   helpAssistantQuestion.value = ''
   helpAssistantError.value = ''
@@ -483,9 +497,6 @@ const askHelpAssistant = async (preset = '') => {
     helpMessages.value.push({
       role: 'assistant',
       content: result?.answer || '暂时没有可用回答。',
-      source: result?.source || '',
-      references: result?.references || [],
-      ragEnhanced: Boolean(result?.ragEnhanced),
     })
   } catch (error) {
     console.warn('Failed to ask help assistant', error)
@@ -493,21 +504,83 @@ const askHelpAssistant = async (preset = '') => {
     helpMessages.value.push({
       role: 'assistant',
       content: 'AI 助手暂时不可用，请稍后重试，或先查看常见问题和常用入口。',
-      source: '本地提示',
-      references: [],
     })
   } finally {
     helpAssistantLoading.value = false
   }
 }
 
-function filterHelpItems(items) {
-  const query = normalizedHelpQuery.value
-  if (!query) {
-    return items
+const renderMarkdown = (value) => {
+  const lines = escapeHtml(String(value || '')).split(/\r?\n/)
+  const blocks = []
+  let listItems = []
+  let codeLines = []
+  let inCodeBlock = false
+
+  const flushList = () => {
+    if (!listItems.length) return
+    blocks.push(`<ul>${listItems.map((item) => `<li>${formatInlineMarkdown(item)}</li>`).join('')}</ul>`)
+    listItems = []
   }
-  return items.filter((item) => `${item.title || item.question} ${item.desc || ''} ${item.answer || ''} ${item.keywords || ''}`.toLowerCase().includes(query))
+
+  const flushCodeBlock = () => {
+    if (!codeLines.length) return
+    blocks.push(`<pre><code>${codeLines.join('\n')}</code></pre>`)
+    codeLines = []
+  }
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (line.startsWith('```')) {
+      if (inCodeBlock) {
+        flushCodeBlock()
+        inCodeBlock = false
+      } else {
+        flushList()
+        inCodeBlock = true
+      }
+      continue
+    }
+
+    if (inCodeBlock) {
+      codeLines.push(rawLine)
+      continue
+    }
+
+    if (!line) {
+      flushList()
+      continue
+    }
+
+    const listMatch = line.match(/^[-*]\s+(.+)$/)
+    const orderedMatch = line.match(/^\d+[.)]\s+(.+)$/)
+    if (listMatch || orderedMatch) {
+      listItems.push((listMatch || orderedMatch)[1])
+      continue
+    }
+
+    flushList()
+    blocks.push(`<p>${formatInlineMarkdown(line)}</p>`)
+  }
+
+  flushList()
+  if (inCodeBlock) flushCodeBlock()
+
+  return blocks.join('')
 }
+
+const formatInlineMarkdown = (value) => String(value || '')
+  .replace(/\[([^\]]+)]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+  .replace(/`([^`]+)`/g, '<code>$1</code>')
+  .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+  .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+
+const escapeHtml = (value) => String(value || '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
 
 const closeFloatingMenusOnOutsideClick = (event) => {
   if (notificationOpen.value && !notificationMenu.value?.contains(event.target)) {
@@ -520,8 +593,10 @@ const closeFloatingMenusOnOutsideClick = (event) => {
 
 onMounted(() => {
   loadNotificationCount()
+  loadProfileSummary()
   notificationTimer = window.setInterval(loadNotificationCount, 30000)
   document.addEventListener('click', closeFloatingMenusOnOutsideClick)
+  window.addEventListener('resumemate:profile-updated', loadProfileSummary)
 })
 
 onBeforeUnmount(() => {
@@ -529,6 +604,7 @@ onBeforeUnmount(() => {
     window.clearInterval(notificationTimer)
   }
   document.removeEventListener('click', closeFloatingMenusOnOutsideClick)
+  window.removeEventListener('resumemate:profile-updated', loadProfileSummary)
 })
 
 watch(
@@ -548,6 +624,13 @@ watch(
 
 .help-menu {
   position: relative;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .notification-button {
@@ -793,33 +876,6 @@ watch(
   background: #e2e8f0;
 }
 
-.help-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  min-height: 46px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 999px;
-  color: #64748b;
-  background: #f8fafc;
-}
-
-.help-search:focus-within {
-  border-color: rgba(13, 110, 253, 0.42);
-  box-shadow: 0 0 0 4px rgba(13, 110, 253, 0.1);
-}
-
-.help-search input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  color: #111827;
-  background: transparent;
-  font-size: 14px;
-}
-
 .help-section {
   margin-top: 18px;
 }
@@ -829,6 +885,33 @@ watch(
   color: #334155;
   font-size: 13px;
   font-weight: 800;
+}
+
+.help-section-toggle {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 0 2px;
+  color: #334155;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 850;
+  text-align: left;
+}
+
+.help-section-toggle span:last-child {
+  flex: 0 0 auto;
+  color: #0d6efd;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.help-section-toggle:hover {
+  color: #0d6efd;
 }
 
 .help-section-title {
@@ -887,50 +970,78 @@ watch(
   justify-self: start;
 }
 
-.help-chat-message.loading p::after {
+.help-chat-message.loading .help-chat-content p::after {
   content: '';
   width: 18px;
   display: inline-block;
   animation: helpTyping 1.2s steps(3, end) infinite;
 }
 
-.help-chat-message p {
+.help-chat-content :deep(p) {
   margin: 0;
   overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.55;
 }
 
-.help-chat-message small {
-  display: block;
-  margin-top: 5px;
-  color: #64748b;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.help-chat-message.user small {
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.help-chat-references {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.help-chat-content :deep(p + p),
+.help-chat-content :deep(p + ul),
+.help-chat-content :deep(ul + p),
+.help-chat-content :deep(pre + p),
+.help-chat-content :deep(p + pre) {
   margin-top: 7px;
 }
 
-.help-chat-references span {
+.help-chat-content :deep(ul) {
+  margin: 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.help-chat-content :deep(li + li) {
+  margin-top: 4px;
+}
+
+.help-chat-content :deep(code) {
+  padding: 1px 5px;
+  border-radius: 6px;
+  color: #0758d8;
+  background: rgba(13, 110, 253, 0.1);
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 12px;
+}
+
+.help-chat-content :deep(pre) {
   max-width: 100%;
-  padding: 3px 7px;
-  overflow: hidden;
-  border-radius: 999px;
-  color: #1d4ed8;
-  background: #dbeafe;
-  font-size: 11px;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin: 0;
+  padding: 9px 10px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: #0f172a;
+}
+
+.help-chat-content :deep(pre code) {
+  padding: 0;
+  color: #e2e8f0;
+  background: transparent;
+}
+
+.help-chat-content :deep(strong) {
+  font-weight: 850;
+}
+
+.help-chat-content :deep(a) {
+  color: #0d6efd;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.help-chat-message.user .help-chat-content :deep(a),
+.help-chat-message.user .help-chat-content :deep(code) {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .help-ai-suggestions {
@@ -1110,16 +1221,6 @@ watch(
   color: #64748b;
   font-size: 13px;
   line-height: 1.6;
-}
-
-.help-empty {
-  margin-top: 18px;
-  padding: 28px 12px;
-  border-radius: 14px;
-  color: #64748b;
-  text-align: center;
-  background: #f8fafc;
-  font-size: 14px;
 }
 
 .help-footer {

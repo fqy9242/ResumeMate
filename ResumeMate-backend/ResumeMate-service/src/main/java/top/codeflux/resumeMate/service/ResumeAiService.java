@@ -104,10 +104,10 @@ public class ResumeAiService {
                 if (error instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
-                return localHelpAnswer(question, ragContext, references, "AI调用失败：" + safeErrorMessage(error) + "。已使用RAG知识库和本地帮助规则回答。");
+                return localHelpAnswer(question, ragContext, references, "AI暂时不可用，已根据系统资料回答。");
             }
         }
-        return localHelpAnswer(question, ragContext, references, "未配置OPENAI_API_KEY，已使用RAG知识库和本地帮助规则回答。");
+        return localHelpAnswer(question, ragContext, references, "AI暂时不可用，已根据系统资料回答。");
     }
 
     public JdAnalysis analyzeJd(JdAnalysisRequest request) {
@@ -202,7 +202,7 @@ public class ResumeAiService {
                 ),
                 missingSkills,
                 "已根据真实JD关键词与所选简历《" + choose(archive.name(), targetRole) + "》计算匹配度"
-                        + (hasText(ragContext) ? "，并参考RAG知识库给出优化方向。" : "。"),
+                        + (hasText(ragContext) ? "，并参考相近岗位资料给出优化方向。" : "。"),
                 List.copyOf(adviceSteps)
         );
     }
@@ -252,12 +252,12 @@ public class ResumeAiService {
                 if (error instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
-                review = localResumeReview(resumeText, "AI调用失败：" + safeErrorMessage(error) + "。已使用本地规则评分。");
+                review = localResumeReview(resumeText, "已根据当前简历内容完成评分。");
             }
         } else if (!hasText(resumeText)) {
             review = localResumeReview(resumeText, "未能提取到可分析文本，请上传可复制文本的 PDF、DOCX 或 TXT 简历。");
         } else {
-            review = localResumeReview(resumeText, "未配置OPENAI_API_KEY，当前为本地规则评分。");
+            review = localResumeReview(resumeText, "已根据当前简历内容完成评分。");
         }
         return resumeDataService.saveResumeReview(id, review).review();
     }
@@ -320,7 +320,7 @@ public class ResumeAiService {
             throw new IOException("OpenAI response content is empty");
         }
         return new HelpAssistantAnswer(
-                hasText(ragContext) ? "AI模型返回（RAG增强）" : "AI模型返回（未命中RAG）",
+                "AI模型返回",
                 answer,
                 references,
                 hasText(ragContext)
@@ -337,14 +337,14 @@ public class ResumeAiService {
             answer = "简历设为公开后会出现在其他用户的简历社区中，支持点赞、收藏和评论；自己的公开简历数据在“我的简历”查看。";
         } else if (containsAny(question, List.of("通知", "提醒", "铃铛"))) {
             answer = "右上角通知会展示他人对你公开简历的点赞、收藏和评论，打开通知后会自动标记为已读。";
-        } else if (containsAny(question, List.of("RAG", "rag", "知识库", "学习", "向量"))) {
-            answer = "RAG知识库会检索系统样例、用户简历、复制过的JD、相关岗位和导入文件，为AI评分、匹配和帮助问答提供参考。";
+        } else if (containsAny(question, List.of("RAG", "rag", "知识库", "学习", "向量", "资料", "参考"))) {
+            answer = "系统会参考简历样例、历史简历、复制过的JD、相关岗位和导入文件，用来提升评分、匹配和问答质量。";
         } else if (containsAny(question, List.of("AI", "ai", "失败", "超时", "key", "Key", "配置"))) {
             answer = "AI能力依赖 OPENAI_API_KEY、OPENAI_BASE_URL 和模型配置；调用失败时系统会返回原因并尽量使用本地规则兜底。";
         } else if (hasText(ragContext)) {
-            answer = "我从RAG知识库检索到了相关资料。建议先定位对应模块，或补充更具体的问题，例如“如何分享简历”或“RAG会学习哪些内容”。";
+            answer = "我查到了相关说明。建议先定位对应模块，或补充更具体的问题，例如“如何分享简历”或“系统会参考哪些资料”。";
         } else {
-            answer = "暂未从知识库命中明确说明。你可以描述具体页面或操作，我会根据系统已有功能继续排查。";
+            answer = "暂未找到明确说明。你可以描述具体页面或操作，我会根据系统已有功能继续排查。";
         }
         return new HelpAssistantAnswer(source, answer, references, hasText(ragContext));
     }
@@ -585,7 +585,7 @@ public class ResumeAiService {
         if (score == 0 && strengths.isEmpty() && suggestions.isEmpty()) {
             throw new IOException("OpenAI response has no usable resume review fields");
         }
-        return new ResumeReview(hasText(ragContext) ? "AI模型返回（RAG增强）" : "AI模型返回", score, headline, strengths, suggestions, risks);
+        return new ResumeReview("AI模型返回", score, headline, strengths, suggestions, risks);
     }
 
     private ResumeReview localResumeReview(String resumeText, String source) {

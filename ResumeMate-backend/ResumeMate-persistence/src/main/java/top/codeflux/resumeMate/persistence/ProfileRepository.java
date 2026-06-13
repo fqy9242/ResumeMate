@@ -31,7 +31,11 @@ public class ProfileRepository {
             rs.getString("photo_url"),
             rs.getString("photo_storage_type"),
             rs.getString("photo_storage_key"),
-            rs.getString("photo_content_type")
+            rs.getString("photo_content_type"),
+            rs.getString("avatar_url"),
+            rs.getString("avatar_storage_type"),
+            rs.getString("avatar_storage_key"),
+            rs.getString("avatar_content_type")
     );
 
     private final RowMapper<EducationExperience> educationRowMapper = (rs, rowNum) -> new EducationExperience(
@@ -53,7 +57,8 @@ public class ProfileRepository {
         List<PersonalProfile> profiles = sql.query(
                 """
                         SELECT name, gender, birth_date, phone, email, education, target_role, introduction,
-                               photo_url, photo_storage_type, photo_storage_key, photo_content_type
+                               photo_url, photo_storage_type, photo_storage_key, photo_content_type,
+                               avatar_url, avatar_storage_type, avatar_storage_key, avatar_content_type
                         FROM personal_profile
                         WHERE user_id = ?
                         """,
@@ -69,8 +74,9 @@ public class ProfileRepository {
                 """
                         UPDATE personal_profile
                         SET name = ?, gender = ?, birth_date = ?, phone = ?, email = ?, education = ?,
-                            target_role = ?, introduction = ?, photo_url = ?, photo_storage_type = ?,
-                            photo_storage_key = ?, photo_content_type = ?, updated_at = CURRENT_TIMESTAMP
+                             target_role = ?, introduction = ?, photo_url = ?, photo_storage_type = ?,
+                             photo_storage_key = ?, photo_content_type = ?, avatar_url = ?, avatar_storage_type = ?,
+                             avatar_storage_key = ?, avatar_content_type = ?, updated_at = CURRENT_TIMESTAMP
                         WHERE user_id = ?
                         """,
                 profile.name(),
@@ -85,6 +91,10 @@ public class ProfileRepository {
                 profile.photoStorageType(),
                 profile.photoStorageKey(),
                 profile.photoContentType(),
+                profile.avatarUrl(),
+                profile.avatarStorageType(),
+                profile.avatarStorageKey(),
+                profile.avatarContentType(),
                 userId
         );
         if (updated == 0) {
@@ -92,9 +102,10 @@ public class ProfileRepository {
                     """
                             INSERT INTO personal_profile
                                 (id, user_id, name, gender, birth_date, phone, email, education, target_role, introduction,
-                                 photo_url, photo_storage_type, photo_storage_key, photo_content_type)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
+                                 photo_url, photo_storage_type, photo_storage_key, photo_content_type,
+                                 avatar_url, avatar_storage_type, avatar_storage_key, avatar_content_type)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             """,
                     DEFAULT_PROFILE_ID + "-" + userId,
                     userId,
                     profile.name(),
@@ -108,7 +119,11 @@ public class ProfileRepository {
                     profile.photoUrl(),
                     profile.photoStorageType(),
                     profile.photoStorageKey(),
-                    profile.photoContentType()
+                    profile.photoContentType(),
+                    profile.avatarUrl(),
+                    profile.avatarStorageType(),
+                    profile.avatarStorageKey(),
+                    profile.avatarContentType()
             );
         }
         return profile;

@@ -1,6 +1,6 @@
 <template>
   <div class="resume-miniature" :class="{ large, wide }">
-    <div class="miniature-paper" :class="{ unavailable: imageFailed }">
+    <div class="miniature-paper" :class="{ unavailable: imageFailed || !thumbnailUrl }">
       <img
         v-if="thumbnailUrl && !imageFailed"
         :src="thumbnailUrl"
@@ -9,9 +9,14 @@
         @error="imageFailed = true"
       />
       <div v-else class="miniature-unavailable">
-        <Icon name="pdf" :size="32" />
-        <strong>暂无真实缩略图</strong>
-        <span>{{ unavailableText }}</span>
+        <Icon :name="placeholderIcon" :size="32" />
+        <strong>{{ placeholderTitle }}</strong>
+        <span>{{ placeholderText }}</span>
+        <div class="miniature-lines" aria-hidden="true">
+          <i></i>
+          <i></i>
+          <i></i>
+        </div>
       </div>
     </div>
   </div>
@@ -41,21 +46,24 @@ const imageFailed = ref(false)
 
 const displayName = computed(() => props.item?.resume?.name || props.item?.name || '未命名简历')
 const thumbnailVersion = computed(() => encodeURIComponent(props.item?.updatedAt || props.item?.createdAt || ''))
+const fileName = computed(() => String(props.item?.fileName || '').toLowerCase())
+const contentType = computed(() => String(props.item?.contentType || '').toLowerCase())
+const isPdfArchive = computed(() => fileName.value.endsWith('.pdf') || contentType.value.includes('pdf'))
 const thumbnailUrl = computed(() => {
-  if (!props.item?.id) return ''
+  if (!props.item?.id || !isPdfArchive.value) return ''
   const url = api.publicResumeDocumentThumbnailUrl(props.item.id)
   return thumbnailVersion.value ? `${url}?v=${thumbnailVersion.value}` : url
 })
-const unavailableText = computed(() => {
-  const filename = props.item?.fileName || ''
-  if (filename.toLowerCase().endsWith('.pdf') || String(props.item?.contentType || '').includes('pdf')) {
-    return '图片生成失败，请打开详情查看。'
-  }
-  return '非 PDF 原始文件无法生成真实页面图。'
-})
+const placeholderIcon = computed(() => (isPdfArchive.value ? 'pdf' : 'document'))
+const placeholderTitle = computed(() => (isPdfArchive.value ? '简历预览' : '文档简历'))
+const placeholderText = computed(() => (
+  isPdfArchive.value
+    ? '预览暂不可用，可进入详情查看完整内容。'
+    : '当前文件类型暂不支持图片预览。'
+))
 
 watch(
-  () => props.item?.id,
+  () => [props.item?.id, props.item?.updatedAt],
   () => {
     imageFailed.value = false
   }
@@ -118,5 +126,26 @@ watch(
   color: #64748b;
   font-size: 12px;
   line-height: 1.5;
+}
+
+.miniature-lines {
+  width: min(100%, 112px);
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.miniature-lines i {
+  height: 5px;
+  border-radius: 999px;
+  background: #dbeafe;
+}
+
+.miniature-lines i:nth-child(2) {
+  width: 78%;
+}
+
+.miniature-lines i:nth-child(3) {
+  width: 54%;
 }
 </style>

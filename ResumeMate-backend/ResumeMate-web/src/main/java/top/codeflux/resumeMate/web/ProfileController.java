@@ -57,6 +57,26 @@ public class ProfileController {
                 .body(resumeDataService.readProfilePhoto());
     }
 
+    @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<PersonalProfile> uploadAvatar(@RequestParam("file") MultipartFile file) throws java.io.IOException {
+        return ApiResponse.ok(resumeDataService.saveProfileAvatar(
+                file.getBytes(),
+                file.getOriginalFilename(),
+                file.getContentType()
+        ));
+    }
+
+    @GetMapping(value = "/avatar")
+    public ResponseEntity<byte[]> getAvatar() {
+        PersonalProfile profile = resumeDataService.getProfile();
+        String contentType = profile.avatarContentType() == null || profile.avatarContentType().isBlank()
+                ? MediaType.IMAGE_JPEG_VALUE
+                : profile.avatarContentType();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(resumeDataService.readProfileAvatar());
+    }
+
     @GetMapping("/education")
     public ApiResponse<List<EducationExperience>> getEducation() {
         return ApiResponse.ok(resumeDataService.getEducations());

@@ -212,8 +212,7 @@ public class BossJobCrawlerService {
         if (!jinaEnabled) {
             return List.of();
         }
-        String duckDuckGoUrl = "http://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
-        String url = "https://r.jina.ai/http://r.jina.ai/" + duckDuckGoUrl;
+        String url = jinaReaderDuckDuckGoUrl(query);
         HttpResponse<String> response = httpClient.send(
                 textRequest(url, "https://r.jina.ai/"),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
@@ -225,7 +224,7 @@ public class BossJobCrawlerService {
     }
 
     private List<RelatedJob> fetchJinaSearchJobs(String query, int limit) throws IOException, InterruptedException {
-        if (!jinaEnabled || !hasText(jinaApiKey)) {
+        if (!jinaEnabled) {
             return List.of();
         }
         String url = "https://s.jina.ai/" + URLEncoder.encode(query, StandardCharsets.UTF_8);
@@ -237,6 +236,11 @@ public class BossJobCrawlerService {
             return List.of();
         }
         return parseJinaResults(response.body(), limit);
+    }
+
+    String jinaReaderDuckDuckGoUrl(String query) {
+        return "https://r.jina.ai/http://html.duckduckgo.com/html/?q="
+                + URLEncoder.encode(query, StandardCharsets.UTF_8);
     }
 
     private List<RelatedJob> fetchBingJobs(String query, int limit) throws IOException, InterruptedException {

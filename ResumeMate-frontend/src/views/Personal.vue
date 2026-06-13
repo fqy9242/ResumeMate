@@ -21,13 +21,35 @@
     <!-- 个人信息 Tab -->
     <div v-if="activeTab === 'profile'" class="two-column-layout">
       <form class="glass-card form-card" @submit.prevent="saveAndContinue">
-        <section class="profile-photo-section">
+        <section class="profile-photo-section avatar-profile-section">
+          <div class="profile-photo-preview avatar-photo-preview">
+            <img v-if="profile.avatarUrl" :src="profile.avatarUrl" alt="账号头像" />
+            <span v-else>{{ profileInitial }}</span>
+          </div>
+          <div class="profile-photo-actions">
+            <strong>账号头像</strong>
+            <p>{{ avatarMessage || '用于右上角头像和个人中心展示，不参与简历排版。' }}</p>
+            <label
+              class="outline-button compact photo-upload-trigger"
+              :class="{ disabled: avatarUploading }"
+              :aria-disabled="avatarUploading"
+              role="button"
+              tabindex="0"
+              @keydown.enter.prevent="selectAvatar"
+              @keydown.space.prevent="selectAvatar"
+            >
+              <Icon name="user" :size="18" />{{ avatarUploading ? '正在上传...' : '上传头像' }}
+              <input ref="avatarInput" type="file" accept="image/*" class="hidden-file-input" :disabled="avatarUploading" tabindex="-1" aria-hidden="true" @change="uploadAvatar" />
+            </label>
+          </div>
+        </section>
+        <section class="profile-photo-section resume-photo-section">
           <div class="profile-photo-preview">
             <img v-if="profile.photoUrl" :src="profile.photoUrl" alt="个人照片" />
             <span v-else>{{ profileInitial }}</span>
           </div>
           <div class="profile-photo-actions">
-            <strong>个人照片</strong>
+            <strong>简历照片</strong>
             <p>{{ photoMessage || '上传后，生成简历时会自动适配头像版布局。' }}</p>
             <label
               class="outline-button compact photo-upload-trigger"
@@ -340,6 +362,9 @@ const saving = ref(false)
 const saveMessage = ref('')
 const diagnosing = ref(false)
 const diagnosisMessage = ref('')
+const avatarUploading = ref(false)
+const avatarMessage = ref('')
+const avatarInput = ref(null)
 const photoUploading = ref(false)
 const photoMessage = ref('')
 const photoInput = ref(null)
@@ -362,6 +387,10 @@ const profile = ref({
   photoStorageType: '',
   photoStorageKey: '',
   photoContentType: '',
+  avatarUrl: '',
+  avatarStorageType: '',
+  avatarStorageKey: '',
+  avatarContentType: '',
 })
 const educations = ref([emptyEducation()])
 
@@ -397,6 +426,10 @@ const completionText = computed(() => {
 })
 
 const profileInitial = computed(() => (profile.value.name || '照').trim().slice(0, 1))
+
+const notifyProfileUpdated = () => {
+  window.dispatchEvent(new CustomEvent('resumemate:profile-updated'))
+}
 
 function emptyEducation() {
   return {
@@ -435,6 +468,34 @@ const removeEducation = (index) => {
   educations.value.splice(index, 1)
 }
 
+const selectAvatar = () => {
+  if (avatarUploading.value) {
+    return
+  }
+  avatarInput.value?.click()
+}
+
+const uploadAvatar = async (event) => {
+  const file = event.target.files?.[0]
+  if (!file || avatarUploading.value) {
+    return
+  }
+
+  avatarUploading.value = true
+  avatarMessage.value = '正在上传头像...'
+  try {
+    profile.value = await api.uploadProfileAvatar(file)
+    avatarMessage.value = '头像已保存。'
+    notifyProfileUpdated()
+  } catch (error) {
+    console.warn('Failed to upload profile avatar', error)
+    avatarMessage.value = '头像上传失败，请确认后端服务已启动后重试。'
+  } finally {
+    avatarUploading.value = false
+    event.target.value = ''
+  }
+}
+
 const selectPhoto = () => {
   if (photoUploading.value) {
     return
@@ -453,6 +514,7 @@ const uploadPhoto = async (event) => {
   try {
     profile.value = await api.uploadProfilePhoto(file)
     photoMessage.value = '照片已保存。'
+    notifyProfileUpdated()
   } catch (error) {
     console.warn('Failed to upload profile photo', error)
     photoMessage.value = '照片上传失败，请确认后端服务已启动后重试。'
@@ -471,6 +533,7 @@ const diagnoseProfile = async () => {
   diagnosisMessage.value = '正在分析当前填写内容...'
   try {
     profile.value = await api.saveProfile(profile.value)
+    notifyProfileUpdated()
     const diagnosis = await api.diagnoseProfile({ profile: profile.value })
     primaryInsight.value = diagnosis.headline
     diagnosisTips.value = diagnosis.tips?.length ? diagnosis.tips : diagnosisTips.value
@@ -494,6 +557,7 @@ const saveAndContinue = async () => {
     profile.value = await api.saveProfile(profile.value)
     educations.value = normalizeEducationList(await api.saveEducation(educations.value))
     saveMessage.value = '保存成功！'
+    notifyProfileUpdated()
   } catch (error) {
     console.warn('Failed to save profile', error)
     saveMessage.value = '保存失败，请确认后端服务已启动后重试。'
@@ -724,6 +788,23 @@ onMounted(async () => {
 
 .photo-upload-trigger {
   cursor: pointer;
+}
+
+.avatar-profile-section {
+  grid-template-columns: 88px minmax(0, 1fr);
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+}
+
+.avatar-photo-preview {
+  width: 88px;
+  height: 88px;
+  border-radius: 999px;
+  font-size: 34px;
+}
+
+.resume-photo-section {
+  margin-top: 0;
 }
 
 @media (max-width: 760px) {

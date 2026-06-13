@@ -212,6 +212,11 @@ export const api = {
     formData.append('file', file)
     return requestMultipart('/api/profile/photo', formData)
   },
+  uploadProfileAvatar: (file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return requestMultipart('/api/profile/avatar', formData)
+  },
   getJdSample: () => request('/api/jd/sample'),
   getMatchReport: () => request('/api/match/report'),
   getOptimizeSuggestions: () => request('/api/optimize/suggestions'),

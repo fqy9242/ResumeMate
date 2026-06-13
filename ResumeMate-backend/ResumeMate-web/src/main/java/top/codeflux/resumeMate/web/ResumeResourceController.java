@@ -145,9 +145,6 @@ public class ResumeResourceController {
 
     @GetMapping(value = "/public/resume-documents/{id}/thumbnail", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> getPublicResumeArchiveThumbnail(@PathVariable String id) {
-        if (resumeDataService.isPublicUploadedResumeArchive(id)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
                 .body(resumeDataService.readPublicResumeArchiveThumbnail(id));

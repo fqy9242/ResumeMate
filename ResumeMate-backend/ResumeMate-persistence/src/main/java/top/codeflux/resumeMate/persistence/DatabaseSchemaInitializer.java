@@ -41,6 +41,10 @@ public class DatabaseSchemaInitializer {
                     photo_storage_type VARCHAR(30) NOT NULL DEFAULT '',
                     photo_storage_key VARCHAR(500) NOT NULL DEFAULT '',
                     photo_content_type VARCHAR(80) NOT NULL DEFAULT '',
+                    avatar_url MEDIUMTEXT,
+                    avatar_storage_type VARCHAR(30) NOT NULL DEFAULT '',
+                    avatar_storage_key VARCHAR(500) NOT NULL DEFAULT '',
+                    avatar_content_type VARCHAR(80) NOT NULL DEFAULT '',
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     KEY idx_personal_profile_user (user_id)
@@ -52,6 +56,11 @@ public class DatabaseSchemaInitializer {
         addColumnIfMissing("personal_profile", "photo_storage_type", "VARCHAR(30) NOT NULL DEFAULT ''");
         addColumnIfMissing("personal_profile", "photo_storage_key", "VARCHAR(500) NOT NULL DEFAULT ''");
         addColumnIfMissing("personal_profile", "photo_content_type", "VARCHAR(80) NOT NULL DEFAULT ''");
+        addColumnIfMissing("personal_profile", "avatar_url", "VARCHAR(1000) NOT NULL DEFAULT ''");
+        sql.execute("ALTER TABLE personal_profile MODIFY COLUMN avatar_url MEDIUMTEXT");
+        addColumnIfMissing("personal_profile", "avatar_storage_type", "VARCHAR(30) NOT NULL DEFAULT ''");
+        addColumnIfMissing("personal_profile", "avatar_storage_key", "VARCHAR(500) NOT NULL DEFAULT ''");
+        addColumnIfMissing("personal_profile", "avatar_content_type", "VARCHAR(80) NOT NULL DEFAULT ''");
         sql.execute("""
                 CREATE TABLE IF NOT EXISTS education_experience (
                     id VARCHAR(64) PRIMARY KEY,

@@ -161,9 +161,19 @@ const submitComment = async () => {
 }
 
 const summaryOf = (resume) => {
-  const summary = resume?.resume?.summary || resume?.review?.headline || ''
-  return summary || '这份简历暂未填写摘要。'
+  const summary = cleanSummary(resume?.resume?.summary) || cleanSummary(resume?.review?.headline)
+  return summary || (sourceOf(resume) === 'uploaded' ? '用户上传的原始简历，可在详情页查看摘要并互动。' : '这份简历暂未填写摘要。')
 }
+
+const cleanSummary = (value) => {
+  const text = String(value || '').trim()
+  if (!text || isInternalFailureText(text)) return ''
+  return text
+}
+
+const isInternalFailureText = (text) => /AI调用失败|ConnectException|Exception|HTTP|OPENAI|本地规则评分|本地规则诊断|调用失败/i.test(text)
+
+const sourceOf = (resume) => (resume?.sourceType === 'uploaded' || !resume?.resume ? 'uploaded' : 'generated')
 
 const skillPreview = (resume, limit = 8) => {
   const skills = Array.isArray(resume?.resume?.skills) ? resume.resume.skills : []

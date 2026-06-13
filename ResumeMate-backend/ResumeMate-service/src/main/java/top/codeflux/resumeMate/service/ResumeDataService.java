@@ -199,6 +199,7 @@ public class ResumeDataService {
         byte[] pdf = pdfExportService.exportResume(sanitizedResume, clean(templateTitle));
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
         storePdfThumbnail(id, pdf);
+        storePublicPdfThumbnail(id, pdf);
         ResumeArchive archive = new ResumeArchive(
                 id,
                 resolvedName,
@@ -245,6 +246,7 @@ public class ResumeDataService {
         String rawText = resumeTextExtractionService.extract(content, filename, resolvedContentType);
         if (isPdfFile(filename, resolvedContentType)) {
             storePdfThumbnail(id, content);
+            storePublicPdfThumbnail(id, content);
         }
         ResumeArchive archive = new ResumeArchive(
                 id,
@@ -321,6 +323,7 @@ public class ResumeDataService {
         String fileName = safeFilename(name + "_" + position) + ".pdf";
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
         storePdfThumbnail(id, pdf);
+        storePublicPdfThumbnail(id, pdf);
         if (!current.storageKey().equals(storage.storageKey())) {
             resumeStorageService.delete(current.storageKey());
         }
@@ -369,21 +372,10 @@ public class ResumeDataService {
 
     public byte[] readPublicResumeArchiveThumbnail(String id) {
         ResumeArchive archive = requirePublicArchive(id);
-        if (isUploadedArchive(archive)) {
-            throw new IllegalArgumentException("用户上传的原始简历不提供公开缩略图");
-        }
         if (!isPdfArchive(archive)) {
             throw new IllegalArgumentException("只有 PDF 简历支持真实图片缩略图");
         }
-        String thumbnailKey = thumbnailStorageKey(archive);
-        try {
-            return resumeStorageService.read(thumbnailKey);
-        } catch (RuntimeException missingThumbnail) {
-            byte[] pdf = resumeStorageService.read(archive.storageKey());
-            byte[] thumbnail = resumeThumbnailService.renderPdfFirstPage(archive.storageKey(), pdf);
-            resumeStorageService.upload(thumbnailObjectName(id), thumbnail, "image/png");
-            return thumbnail;
-        }
+        return readPublicPdfThumbnail(id, archive);
     }
 
     public String getPublicResumeArchiveRawText(String id) {
@@ -446,6 +438,7 @@ public class ResumeDataService {
         resumeDocumentRepository.delete(id);
         resumeStorageService.delete(archive.storageKey());
         resumeStorageService.delete(thumbnailStorageKey(archive));
+        resumeStorageService.delete(publicThumbnailStorageKey(archive));
     }
 
     public List<HistoryRecord> getHistoryRecords() {
@@ -494,7 +487,11 @@ public class ResumeDataService {
                 clean(current.photoUrl()),
                 clean(current.photoStorageType()),
                 clean(current.photoStorageKey()),
-                clean(current.photoContentType())
+                clean(current.photoContentType()),
+                clean(current.avatarUrl()),
+                clean(current.avatarStorageType()),
+                clean(current.avatarStorageKey()),
+                clean(current.avatarContentType())
         );
         return withRenderablePhoto(profileRepository.saveDefault(saved));
     }
@@ -525,6 +522,45 @@ public class ResumeDataService {
                 clean(storage.fileUrl()),
                 clean(storage.storageType()),
                 clean(storage.storageKey()),
+                safeContentType,
+                clean(current.avatarUrl()),
+                clean(current.avatarStorageType()),
+                clean(current.avatarStorageKey()),
+                clean(current.avatarContentType())
+        );
+        return withRenderablePhoto(profileRepository.saveDefault(saved));
+    }
+
+    public PersonalProfile saveProfileAvatar(byte[] content, String originalFilename, String contentType) {
+        if (content == null || content.length == 0) {
+            throw new IllegalArgumentException("上传头像不能为空");
+        }
+        String safeContentType = contentType == null || contentType.isBlank() ? "image/jpeg" : contentType;
+        if (!safeContentType.startsWith("image/")) {
+            throw new IllegalArgumentException("只允许上传图片文件");
+        }
+        PersonalProfile current = profileRepository.findDefault().orElseGet(this::emptyProfile);
+        String objectName = "profile/avatar/default/" + UUID.randomUUID() + extensionOf(originalFilename, safeContentType);
+        StorageResult storage = resumeStorageService.upload(objectName, content, safeContentType);
+        if (!clean(current.avatarStorageKey()).isBlank()) {
+            resumeStorageService.delete(current.avatarStorageKey());
+        }
+        PersonalProfile saved = new PersonalProfile(
+                clean(current.name()),
+                clean(current.gender()),
+                clean(current.birthDate()),
+                clean(current.phone()),
+                clean(current.email()),
+                clean(current.education()),
+                "",
+                clean(current.introduction()),
+                clean(current.photoUrl()),
+                clean(current.photoStorageType()),
+                clean(current.photoStorageKey()),
+                clean(current.photoContentType()),
+                clean(storage.fileUrl()),
+                clean(storage.storageType()),
+                clean(storage.storageKey()),
                 safeContentType
         );
         return withRenderablePhoto(profileRepository.saveDefault(saved));
@@ -536,6 +572,14 @@ public class ResumeDataService {
             throw new IllegalArgumentException("尚未上传照片");
         }
         return resumeStorageService.read(current.photoStorageKey());
+    }
+
+    public byte[] readProfileAvatar() {
+        PersonalProfile current = profileRepository.findDefault().orElseGet(this::emptyProfile);
+        if (clean(current.avatarStorageKey()).isBlank()) {
+            throw new IllegalArgumentException("尚未上传头像");
+        }
+        return resumeStorageService.read(current.avatarStorageKey());
     }
 
     public List<EducationExperience> getEducations() {
@@ -860,8 +904,29 @@ public class ResumeDataService {
         resumeStorageService.upload(thumbnailObjectName(resumeId), thumbnail, "image/png");
     }
 
+    private void storePublicPdfThumbnail(String resumeId, byte[] pdf) {
+        byte[] thumbnail = resumeThumbnailService.renderMaskedPdfFirstPage(resumeId, pdf);
+        resumeStorageService.upload(publicThumbnailObjectName(resumeId), thumbnail, "image/png");
+    }
+
+    private byte[] readPublicPdfThumbnail(String id, ResumeArchive archive) {
+        String thumbnailKey = publicThumbnailStorageKey(archive);
+        try {
+            return resumeStorageService.read(thumbnailKey);
+        } catch (RuntimeException missingThumbnail) {
+            byte[] pdf = resumeStorageService.read(archive.storageKey());
+            byte[] thumbnail = resumeThumbnailService.renderMaskedPdfFirstPage(archive.storageKey(), pdf);
+            resumeStorageService.upload(publicThumbnailObjectName(id), thumbnail, "image/png");
+            return thumbnail;
+        }
+    }
+
     private String thumbnailObjectName(String resumeId) {
         return clean(resumeId) + "/thumbnail.png";
+    }
+
+    private String publicThumbnailObjectName(String resumeId) {
+        return clean(resumeId) + "/public-thumbnail.png";
     }
 
     private String thumbnailStorageKey(ResumeArchive archive) {
@@ -871,6 +936,15 @@ public class ResumeDataService {
             return storageKey.substring(0, slash + 1) + "thumbnail.png";
         }
         return thumbnailObjectName(archive == null ? "" : archive.id());
+    }
+
+    private String publicThumbnailStorageKey(ResumeArchive archive) {
+        String storageKey = clean(archive == null ? "" : archive.storageKey()).replace("\\", "/");
+        int slash = storageKey.lastIndexOf('/');
+        if (slash >= 0) {
+            return storageKey.substring(0, slash + 1) + "public-thumbnail.png";
+        }
+        return publicThumbnailObjectName(archive == null ? "" : archive.id());
     }
 
     private String normalizeBaseUrl(String value) {
@@ -934,7 +1008,7 @@ public class ResumeDataService {
     }
 
     private PersonalProfile emptyProfile() {
-        return new PersonalProfile("", "", "", "", "", "", "", "", "", "", "", "");
+        return new PersonalProfile("", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
     }
 
     private EducationExperience emptyEducation() {
@@ -961,29 +1035,42 @@ public class ResumeDataService {
     }
 
     private PersonalProfile withRenderablePhoto(PersonalProfile profile) {
-        if (profile == null || clean(profile.photoStorageKey()).isBlank() || !clean(profile.photoUrl()).isBlank()) {
+        if (profile == null) {
             return profile;
         }
+        String photoUrl = renderImageUrl(profile.photoUrl(), profile.photoStorageKey(), profile.photoContentType());
+        String avatarUrl = renderImageUrl(profile.avatarUrl(), profile.avatarStorageKey(), profile.avatarContentType());
+        return new PersonalProfile(
+                profile.name(),
+                profile.gender(),
+                profile.birthDate(),
+                profile.phone(),
+                profile.email(),
+                profile.education(),
+                "",
+                profile.introduction(),
+                photoUrl,
+                profile.photoStorageType(),
+                profile.photoStorageKey(),
+                profile.photoContentType(),
+                avatarUrl,
+                profile.avatarStorageType(),
+                profile.avatarStorageKey(),
+                profile.avatarContentType()
+        );
+    }
+
+    private String renderImageUrl(String imageUrl, String storageKey, String contentType) {
+        String resolvedUrl = clean(imageUrl);
+        if (!resolvedUrl.isBlank() || clean(storageKey).isBlank()) {
+            return resolvedUrl;
+        }
         try {
-            byte[] content = resumeStorageService.read(profile.photoStorageKey());
-            String contentType = choose(profile.photoContentType(), "image/jpeg");
-            String dataUrl = "data:" + contentType + ";base64," + Base64.getEncoder().encodeToString(content);
-            return new PersonalProfile(
-                    profile.name(),
-                    profile.gender(),
-                    profile.birthDate(),
-                    profile.phone(),
-                    profile.email(),
-                    profile.education(),
-                    "",
-                    profile.introduction(),
-                    dataUrl,
-                    profile.photoStorageType(),
-                    profile.photoStorageKey(),
-                    profile.photoContentType()
-            );
+            byte[] content = resumeStorageService.read(storageKey);
+            String resolvedContentType = choose(contentType, "image/jpeg");
+            return "data:" + resolvedContentType + ";base64," + Base64.getEncoder().encodeToString(content);
         } catch (RuntimeException error) {
-            return profile;
+            return "";
         }
     }
 

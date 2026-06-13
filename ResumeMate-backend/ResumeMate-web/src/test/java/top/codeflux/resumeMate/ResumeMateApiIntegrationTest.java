@@ -225,6 +225,38 @@ class ResumeMateApiIntegrationTest {
     }
 
     @Test
+    void profileAvatarCanBeUploadedWithoutReplacingResumePhoto() throws Exception {
+        MockMultipartFile resumePhoto = new MockMultipartFile(
+                "file",
+                "resume-photo.png",
+                MediaType.IMAGE_PNG_VALUE,
+                new byte[]{1, 2, 3}
+        );
+        perform(multipart("/api/profile/photo").file(resumePhoto))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.photoStorageKey").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.emptyString())))
+                .andExpect(jsonPath("$.data.avatarStorageKey").value(""));
+
+        MockMultipartFile avatar = new MockMultipartFile(
+                "file",
+                "avatar.png",
+                MediaType.IMAGE_PNG_VALUE,
+                new byte[]{4, 5, 6}
+        );
+        perform(multipart("/api/profile/avatar").file(avatar))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatarStorageKey").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.emptyString())))
+                .andExpect(jsonPath("$.data.photoStorageKey").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.emptyString())));
+
+        MockHttpServletResponse response = perform(get("/api/profile/avatar"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        assertThat(response.getContentType()).isEqualTo(MediaType.IMAGE_PNG_VALUE);
+        assertThat(response.getContentAsByteArray()).containsExactly((byte) 4, (byte) 5, (byte) 6);
+    }
+
+    @Test
     void generatedResumeUsesSavedProfileProjectAndSkills() throws Exception {
         perform(put("/api/profile")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -763,6 +795,72 @@ class ResumeMateApiIntegrationTest {
 
         perform(delete("/api/resume-documents/{id}", id))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void uploadedPdfResumePublicThumbnailIsMaskedImage() throws Exception {
+        MockHttpServletResponse exported = perform(post("/api/resumes/export/pdf")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "templateTitle": "简洁模板",
+                                  "resume": {
+                                    "name": "张三",
+                                    "title": "Java 后端开发工程师",
+                                    "contacts": ["13800000000", "zhangsan@example.com"],
+                                    "summary": "具备 Spring Boot 项目经验。",
+                                    "skills": ["Java", "Spring Boot"],
+                                    "projects": [],
+                                    "work": [],
+                                    "education": {
+                                      "school": "测试大学",
+                                      "major": "软件工程",
+                                      "period": "2022.09 - 2026.06"
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "old-resume.pdf",
+                MediaType.APPLICATION_PDF_VALUE,
+                exported.getContentAsByteArray()
+        );
+
+        String responseBody = perform(multipart("/api/resume-documents/upload")
+                        .file(file)
+                        .param("name", "PDF历史简历")
+                        .param("position", "Java 后端开发工程师"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sourceType").value("uploaded"))
+                .andExpect(jsonPath("$.data.contentType").value(MediaType.APPLICATION_PDF_VALUE))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String id = objectMapper.readTree(responseBody).path("data").path("id").asText();
+        assertThat(Files.exists(Path.of("target/test-uploads", id, "thumbnail.png"))).isTrue();
+        assertThat(Files.exists(Path.of("target/test-uploads", id, "public-thumbnail.png"))).isTrue();
+
+        perform(post("/api/resume-documents/{id}/share", id)
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isOk());
+
+        MockHttpServletResponse thumbnail = mockMvc.perform(get("/api/public/resume-documents/{id}/thumbnail", id))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        byte[] thumbnailBytes = thumbnail.getContentAsByteArray();
+        assertThat(thumbnail.getContentType()).isEqualTo(MediaType.IMAGE_PNG_VALUE);
+        assertThat(thumbnailBytes).hasSizeGreaterThan(8);
+        assertThat(thumbnailBytes[0]).isEqualTo((byte) 0x89);
+        assertThat(thumbnailBytes[1]).isEqualTo((byte) 'P');
+        assertThat(thumbnailBytes[2]).isEqualTo((byte) 'N');
+        assertThat(thumbnailBytes[3]).isEqualTo((byte) 'G');
     }
 
     @Test

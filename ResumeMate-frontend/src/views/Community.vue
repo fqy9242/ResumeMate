@@ -242,9 +242,17 @@ const updateResumeInList = (updated) => {
 }
 
 const summaryOf = (resume) => {
-  const summary = resume?.resume?.summary || resume?.review?.headline || ''
+  const summary = cleanSummary(resume?.resume?.summary) || cleanSummary(resume?.review?.headline)
   return summary || (sourceOf(resume) === 'uploaded' ? '用户上传的原始简历，可进入详情查看互动。' : '这份简历暂未填写摘要。')
 }
+
+const cleanSummary = (value) => {
+  const text = String(value || '').trim()
+  if (!text || isInternalFailureText(text)) return ''
+  return text
+}
+
+const isInternalFailureText = (text) => /AI调用失败|ConnectException|Exception|HTTP|OPENAI|本地规则评分|本地规则诊断|调用失败/i.test(text)
 
 const skillPreview = (resume, limit = 5) => {
   const skills = Array.isArray(resume?.resume?.skills) ? resume.resume.skills : []
@@ -279,8 +287,8 @@ const filterTextOf = (resume) => {
     resume?.templateTitle,
     resume?.fileName,
     resume?.resume?.title,
-    resume?.resume?.summary,
-    resume?.review?.headline,
+    cleanSummary(resume?.resume?.summary),
+    cleanSummary(resume?.review?.headline),
     skills,
   ].filter(Boolean).join(' '))
 }

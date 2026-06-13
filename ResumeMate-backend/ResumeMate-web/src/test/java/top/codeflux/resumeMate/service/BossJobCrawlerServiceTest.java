@@ -150,6 +150,17 @@ class BossJobCrawlerServiceTest {
     }
 
     @Test
+    void jinaReaderDuckDuckGoUrlDoesNotNestReaderEndpoint() {
+        BossJobCrawlerService service = new BossJobCrawlerService(false, "100010000");
+
+        String url = service.jinaReaderDuckDuckGoUrl("Java后端开发工程师 招聘");
+
+        assertThat(url).startsWith("https://r.jina.ai/http://html.duckduckgo.com/html/?q=");
+        assertThat(url).doesNotContain("r.jina.ai/http://r.jina.ai");
+        assertThat(url).contains("Java%E5%90%8E%E7%AB%AF");
+    }
+
+    @Test
     void parseJinaResultsDecodesDuckDuckGoRedirectLinks() {
         BossJobCrawlerService service = new BossJobCrawlerService(false, "100010000");
 
