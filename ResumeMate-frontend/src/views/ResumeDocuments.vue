@@ -87,7 +87,10 @@
           <p>{{ document.updatedAt || document.createdAt }}</p>
         </div>
         <div class="row-actions">
-          <button type="button" title="预览简历" aria-label="预览简历" data-tooltip="预览简历" @click="preview(document)"><Icon name="eye" :size="20" /></button>
+          <button type="button" :disabled="previewingId === document.id" :title="previewingId === document.id ? '正在打开预览' : '预览简历'" :aria-label="previewingId === document.id ? '正在打开预览' : '预览简历'" :data-tooltip="previewingId === document.id ? '正在打开预览' : '预览简历'" @click="preview(document)">
+            <span v-if="previewingId === document.id" class="mini-spinner" aria-hidden="true"></span>
+            <Icon v-else name="eye" :size="20" />
+          </button>
           <button type="button" :disabled="sharingId === document.id" :title="sharingId === document.id ? '正在生成分享链接' : '分享简历'" :aria-label="sharingId === document.id ? '正在生成分享链接' : '分享简历'" :data-tooltip="sharingId === document.id ? '正在生成分享链接' : '分享简历'" @click="share(document)"><Icon name="link" :size="20" /></button>
           <button type="button" :disabled="reviewingId === document.id" :title="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :aria-label="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :data-tooltip="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" @click="review(document)"><Icon name="star" :size="20" /></button>
           <button type="button" :class="{ 'job-loading-button': loadingJobsId === document.id }" :disabled="loadingJobsId === document.id" :title="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" :aria-label="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" :data-tooltip="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" @click="loadRelatedJobs(document)">
@@ -165,7 +168,7 @@
       </div>
       <p class="save-feedback left">{{ relatedJobsResult.message }}</p>
       <div v-if="relatedJobsResult.jobs?.length" class="related-job-list">
-        <article v-for="job in relatedJobsResult.jobs" :key="job.url || job.title" class="related-job-item">
+        <article v-for="(job, index) in relatedJobsResult.jobs" :key="`${job.url || job.title || 'job'}-${index}`" class="related-job-item">
           <div class="related-job-main">
             <strong>{{ job.title || '未命名岗位' }}</strong>
             <p>{{ jobMeta(job) || '岗位信息待完善' }}</p>
@@ -174,13 +177,38 @@
               <span v-for="tag in job.tags || []" :key="tag">{{ tag }}</span>
             </div>
           </div>
-          <a class="primary-button compact" :href="job.url" target="_blank" rel="noreferrer">查看岗位详情</a>
+          <a class="primary-button compact" :href="job.url" target="_blank" rel="noreferrer">{{ jobActionText(job) }}</a>
         </article>
+      </div>
+      <div v-if="relatedJobsResult.jobs?.length || relatedJobsPage > 1" class="related-job-pagination">
+        <button type="button" class="outline-button compact" :disabled="Boolean(loadingJobsId) || relatedJobsPage <= 1" @click="loadRelatedJobs(relatedJobsDocument, relatedJobsPage - 1)">
+          上一页
+        </button>
+        <span>第 {{ relatedJobsPage }} 页 · 每页 {{ relatedJobPageSize }} 条</span>
+        <button type="button" class="outline-button compact" :disabled="Boolean(loadingJobsId) || !canLoadNextJobs" @click="loadRelatedJobs(relatedJobsDocument, relatedJobsPage + 1)">
+          下一页
+        </button>
       </div>
       <div v-else class="related-job-empty">
         <Icon name="info" :size="22" />
-        <span>未拿到可展示岗位列表，请先打开搜索入口查看。Boss 直聘如果返回安全校验或登录页，系统不会绕过风控。</span>
+        <span>未拿到可展示岗位列表，请稍后重试或打开搜索入口查看。招聘平台如果返回安全校验或登录页，系统不会绕过风控。</span>
       </div>
+    </article>
+
+    <article v-if="uploadedPreview" id="uploaded-preview-panel" class="glass-card form-card uploaded-preview-panel">
+      <div class="section-inline-title">
+        <div>
+          <h2>上传简历在线预览</h2>
+          <p>{{ uploadedPreview.fileName }}</p>
+        </div>
+        <div class="preview-panel-actions">
+          <button type="button" class="outline-button compact" @click="download(uploadedPreview.document)">
+            <Icon name="download" :size="18" />下载
+          </button>
+          <button type="button" class="ghost-button compact" @click="uploadedPreview = null">关闭</button>
+        </div>
+      </div>
+      <pre class="uploaded-preview-text">{{ uploadedPreview.text }}</pre>
     </article>
 
     <article v-if="shareResult" class="glass-card form-card share-panel">
@@ -246,21 +274,26 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
+const relatedJobPageSize = 20
 const documents = ref([])
 const keyword = ref('')
 const editingDocument = ref(null)
 const saving = ref(false)
 const sharingId = ref('')
 const reviewingId = ref('')
+const previewingId = ref('')
 const loadingJobsId = ref('')
 const shareResult = ref(null)
 const shareMessage = ref('')
 const reviewResult = ref(null)
 const relatedJobsResult = ref(null)
+const relatedJobsDocument = ref(null)
+const relatedJobsPage = ref(1)
 const uploadInput = ref(null)
 const uploadFile = ref(null)
 const uploading = ref(false)
 const uploadMessage = ref('')
+const uploadedPreview = ref(null)
 const uploadForm = ref({
   name: '',
   position: '',
@@ -280,6 +313,8 @@ const filteredDocuments = computed(() => {
   )
 })
 
+const canLoadNextJobs = computed(() => (relatedJobsResult.value?.jobs?.length || 0) >= relatedJobPageSize)
+
 const loadDocuments = async () => {
   documents.value = await api.getResumeDocuments()
 }
@@ -288,9 +323,9 @@ const goGenerate = () => {
   router.push('/generate')
 }
 
-const preview = (document) => {
+const preview = async (document) => {
   if (!document.resume) {
-    download(document)
+    await previewUploadedDocument(document)
     return
   }
   storeResume(document.resume)
@@ -299,6 +334,49 @@ const preview = (document) => {
 }
 
 const sourceLabel = (document) => (document.sourceType === 'uploaded' ? '用户上传' : '系统生成')
+
+const isPdfDocument = (document) => {
+  const contentType = (document.contentType || '').toLowerCase()
+  const fileName = (document.fileName || '').toLowerCase()
+  return contentType.includes('pdf') || fileName.endsWith('.pdf')
+}
+
+const previewUploadedDocument = async (document) => {
+  if (!document || previewingId.value) return
+  previewingId.value = document.id
+  uploadedPreview.value = null
+  try {
+    if (isPdfDocument(document)) {
+      const url = api.resumeDocumentFileUrl(document.id, true)
+      const opened = window.open(url, '_blank', 'noopener')
+      if (!opened) {
+        window.location.href = url
+      }
+      return
+    }
+    const text = await api.getResumeDocumentText(document.id)
+    uploadedPreview.value = {
+      document,
+      fileName: document.fileName || document.name || '上传简历',
+      text: text || '未能提取到可预览文本，请使用下载按钮查看原文件。',
+    }
+    setTimeout(() => {
+      globalThis.document?.getElementById('uploaded-preview-panel')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+    }, 0)
+  } catch (error) {
+    console.warn('Failed to preview uploaded resume document', error)
+    uploadedPreview.value = {
+      document,
+      fileName: document.fileName || document.name || '上传简历',
+      text: `在线预览失败：${error.message || '请稍后重试'}。你仍然可以点击下载查看原文件。`,
+    }
+  } finally {
+    previewingId.value = ''
+  }
+}
 
 const selectUploadFile = () => {
   uploadInput.value?.click()
@@ -403,12 +481,15 @@ const review = async (document) => {
   }
 }
 
-const loadRelatedJobs = async (document) => {
-  if (loadingJobsId.value) return
+const loadRelatedJobs = async (document, page = 1) => {
+  if (!document || loadingJobsId.value) return
+  const resolvedPage = Math.max(1, page)
   loadingJobsId.value = document.id
+  relatedJobsDocument.value = document
+  relatedJobsPage.value = resolvedPage
   relatedJobsResult.value = null
   try {
-    relatedJobsResult.value = await api.getRelatedJobs(document.id)
+    relatedJobsResult.value = await api.getRelatedJobs(document.id, resolvedPage, relatedJobPageSize)
   } catch (error) {
     console.warn('Failed to load related jobs', error)
     const fallbackKeyword = document.position || document.name || '相关岗位'
@@ -416,7 +497,7 @@ const loadRelatedJobs = async (document) => {
       source: 'Boss直聘',
       keyword: fallbackKeyword,
       searchUrl: bossSearchUrl(fallbackKeyword),
-      message: `相关岗位查询接口失败：${error.message || '请稍后重试'}。已提供 Boss 直聘搜索入口。`,
+      message: `相关岗位查询接口失败：${error.message || '请稍后重试'}。已提供 Boss 直聘搜索入口。当前显示第 ${resolvedPage} 页，每页 ${relatedJobPageSize} 条。`,
       jobs: [],
     }
   } finally {
@@ -426,6 +507,11 @@ const loadRelatedJobs = async (document) => {
 
 const jobMeta = (job) =>
   [job.company, job.location, job.experience, job.education].filter(Boolean).join(' · ')
+
+const isJobSearchEntry = (job) =>
+  job?.source === '岗位搜索入口' || (job?.tags || []).includes('搜索入口')
+
+const jobActionText = (job) => (isJobSearchEntry(job) ? '打开岗位搜索' : '查看岗位详情')
 
 const bossSearchUrl = (keyword) =>
   `https://www.zhipin.com/web/geek/job?query=${encodeURIComponent(keyword || '相关岗位')}&city=100010000`
@@ -453,6 +539,14 @@ const remove = async (document) => {
   documents.value = documents.value.filter((item) => item.id !== document.id)
   if (editingDocument.value?.id === document.id) {
     cancelEdit()
+  }
+  if (relatedJobsDocument.value?.id === document.id) {
+    relatedJobsDocument.value = null
+    relatedJobsResult.value = null
+    relatedJobsPage.value = 1
+  }
+  if (uploadedPreview.value?.document?.id === document.id) {
+    uploadedPreview.value = null
   }
 }
 

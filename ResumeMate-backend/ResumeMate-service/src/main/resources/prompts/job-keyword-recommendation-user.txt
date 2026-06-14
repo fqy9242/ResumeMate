@@ -1,0 +1,5 @@
+简历名称：{{resumeName}}
+简历目标岗位：{{position}}
+
+简历内容：
+{{resumeText}}

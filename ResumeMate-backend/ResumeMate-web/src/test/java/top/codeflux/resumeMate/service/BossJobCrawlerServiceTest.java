@@ -2,7 +2,10 @@ package top.codeflux.resumeMate.service;
 
 import org.junit.jupiter.api.Test;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJob;
+import top.codeflux.resumeMate.domain.ResumeModels.RelatedJobResult;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,6 +81,66 @@ class BossJobCrawlerServiceTest {
         assertThat(job.location()).isEqualTo("上海");
         assertThat(job.tags()).contains("Java", "Spring Boot", "MySQL", "Redis");
         assertThat(job.url()).isEqualTo("https://www.liepin.com/job/123.shtml");
+    }
+
+    @Test
+    void disabledCrawlerReturnsPlatformSearchEntriesInsteadOfEmptyList() {
+        BossJobCrawlerService service = new BossJobCrawlerService(false, "100010000");
+
+        RelatedJobResult result = service.findRelatedJobs("后端开发", 12);
+
+        assertThat(result.source()).isEqualTo("岗位搜索入口");
+        assertThat(result.jobs()).hasSizeGreaterThan(3);
+        assertThat(result.jobs()).anySatisfy(job -> {
+            assertThat(job.title()).contains("Boss直聘");
+            assertThat(job.url()).contains("zhipin.com");
+            assertThat(job.tags()).contains("搜索入口");
+        });
+    }
+
+    @Test
+    void parseBingResultsAcceptsCompanyCareerDetailLinks() {
+        BossJobCrawlerService service = new BossJobCrawlerService(false, "100010000");
+
+        List<RelatedJob> jobs = service.parseBingResults("""
+                <ol>
+                  <li class="b_algo">
+                    <h2><a href="https://jobs.bytedance.com/referral/pc/position/739000123456/detail">后端开发工程师 - 字节跳动招聘</a></h2>
+                    <p>北京 · 3-5年 · 本科 · 25-45K，负责高并发服务、MySQL、Redis 和微服务平台建设。</p>
+                  </li>
+                  <li class="b_algo">
+                    <h2><a href="https://careers.tencent.com/jobdesc.html?postId=180001">后台开发工程师 - 腾讯招聘</a></h2>
+                    <p>深圳 · 本科 · 岗位职责包括 Java 后台系统开发、性能优化和服务治理。</p>
+                  </li>
+                </ol>
+                """, 10);
+
+        assertThat(jobs).hasSize(2);
+        assertThat(jobs).extracting(RelatedJob::url)
+                .contains(
+                        "https://jobs.bytedance.com/referral/pc/position/739000123456/detail",
+                        "https://careers.tencent.com/jobdesc.html?postId=180001"
+                );
+    }
+
+    @Test
+    void parseBingResultsDecodesBingRedirectLinks() {
+        BossJobCrawlerService service = new BossJobCrawlerService(false, "100010000");
+        String targetUrl = "https://www.liepin.com/job/1940000001.shtml";
+        String encoded = "a1" + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(targetUrl.getBytes(StandardCharsets.UTF_8));
+
+        List<RelatedJob> jobs = service.parseBingResults("""
+                <ol>
+                  <li class="b_algo">
+                    <h2><a href="/ck/a?!&&p=abc&u=%s">Java后端开发工程师招聘 - 测试科技</a></h2>
+                    <p>上海 · 3-5年 · 本科 · 20-35K，负责 Spring Boot、MySQL、Redis 后端系统开发。</p>
+                  </li>
+                </ol>
+                """.formatted(encoded), 10);
+
+        assertThat(jobs).hasSize(1);
+        assertThat(jobs.get(0).url()).isEqualTo(targetUrl);
     }
 
     @Test

@@ -442,10 +442,18 @@ class ResumeMateApiIntegrationTest {
 
         perform(get("/api/resume-documents/{id}/related-jobs", id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.source").value("Boss直聘"))
-                .andExpect(jsonPath("$.data.keyword").value("后端开发工程师"))
+                .andExpect(jsonPath("$.data.source").value("本地岗位推荐搜索入口"))
+                .andExpect(jsonPath("$.data.keyword").value(org.hamcrest.Matchers.containsString("Java后端开发工程师")))
                 .andExpect(jsonPath("$.data.searchUrl").value(org.hamcrest.Matchers.containsString("zhipin.com")))
-                .andExpect(jsonPath("$.data.jobs.length()").value(0));
+                .andExpect(jsonPath("$.data.jobs.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(6)))
+                .andExpect(jsonPath("$.data.jobs[0].tags").value(org.hamcrest.Matchers.hasItem("搜索入口")));
+
+        perform(get("/api/resume-documents/{id}/related-jobs", id)
+                        .queryParam("page", "2")
+                        .queryParam("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.message").value(org.hamcrest.Matchers.containsString("第 2 页")))
+                .andExpect(jsonPath("$.data.jobs.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
 
         perform(post("/api/match/analyze")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -766,6 +774,11 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.review.score").value(org.hamcrest.Matchers.greaterThan(50)));
 
+        perform(get("/api/resume-documents/{id}/text", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("13800000000")))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("zhangsan@example.com")));
+
         perform(post("/api/resume-documents/{id}/share", id)
                         .header("Origin", "http://localhost:5173"))
                 .andExpect(status().isOk())
@@ -792,6 +805,13 @@ class ResumeMateApiIntegrationTest {
                 .getResponse();
         assertThat(download.getContentType()).isEqualTo(MediaType.TEXT_PLAIN_VALUE);
         assertThat(download.getContentAsString()).contains("Spring Boot");
+
+        MockHttpServletResponse inlinePreview = perform(get("/api/resume-documents/{id}/download", id)
+                        .queryParam("inline", "true"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        assertThat(inlinePreview.getHeader("Content-Disposition")).contains("inline");
 
         perform(delete("/api/resume-documents/{id}", id))
                 .andExpect(status().isOk());

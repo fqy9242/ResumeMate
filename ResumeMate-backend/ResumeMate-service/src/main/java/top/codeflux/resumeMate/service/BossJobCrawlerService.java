@@ -22,6 +22,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,8 +37,15 @@ public class BossJobCrawlerService {
 
     private static final String SOURCE = "Boss直聘";
     private static final String WEB_SOURCE = "网页搜索";
+    private static final String SEARCH_ENTRY_SOURCE = "岗位搜索入口";
     private static final String BASE_URL = "https://www.zhipin.com";
     private static final String MOBILE_BASE_URL = "https://m.zhipin.com";
+    private static final List<String> KNOWN_JOB_SITE_MARKERS = List.of(
+            "zhipin.com", "liepin.com", "51job.com", "zhaopin.com", "lagou.com",
+            "jobui.com", "kanzhun.com", "yingjiesheng.com", "nowcoder.com", "maimai.cn",
+            "jobs.bytedance.com", "job.toutiao.com", "careers.tencent.com", "jobs.alibaba.com",
+            "mokahr.com", "moseeker.com", "jobs.", "career.", "careers.", "campus."
+    );
     private static final Pattern JOB_LINK_PATTERN = Pattern.compile(
             "href=[\"'](?<href>(?:https?:)?//www\\.zhipin\\.com/job_detail/[^\"']+|/job_detail/[^\"']+)[\"']",
             Pattern.CASE_INSENSITIVE
@@ -618,10 +626,18 @@ public class BossJobCrawlerService {
         String value = choose(keyword, "软件开发工程师");
         String quoted = "\"" + value + "\"";
         return List.of(
+                value + " 招聘 岗位 site:zhipin.com/job_detail",
                 quoted + " 招聘 岗位 site:zhipin.com/job_detail",
+                value + " 招聘 岗位 site:liepin.com/job",
                 quoted + " 招聘 岗位 site:liepin.com/job",
+                value + " 招聘 职位 site:jobs.51job.com",
                 quoted + " 招聘 职位 site:jobs.51job.com",
+                value + " 招聘 职位 site:zhaopin.com",
                 quoted + " 招聘 职位 site:zhaopin.com",
+                quoted + " 社招 site:jobs.bytedance.com/referral/pc/position",
+                quoted + " 社招 site:careers.tencent.com/jobdesc.html",
+                quoted + " 招聘 site:jobs.alibaba.com",
+                quoted + " 招聘 site:nowcoder.com/jobs",
                 value + " 招聘 岗位 职位",
                 value + " 企业招聘 社招"
         );
@@ -757,11 +773,7 @@ public class BossJobCrawlerService {
         if (isSpecificJobUrl(title, snippet, url)) {
             return false;
         }
-        boolean knownJobSite = containsAny(host, List.of(
-                "zhipin.com", "liepin.com", "51job.com", "zhaopin.com", "lagou.com",
-                "jobui.com", "kanzhun.com", "yingjiesheng.com", "moseeker.com",
-                "jobs.", "career.", "careers.", "campus."
-        ));
+        boolean knownJobSite = isKnownJobSite(host);
         boolean listPath = containsAny(lowerUrl, List.of(
                 "/web/geek/job", "/search", "/sou", "/s?", "/jobs?", "/joblist", "/job-list",
                 "/job/search", "/recruit", "/career", "/careers", "query=", "keyword=", "keywords=", "searchkey=", "q="
@@ -780,11 +792,7 @@ public class BossJobCrawlerService {
         if (!isSpecificJobUrl(title, snippet, url)) {
             return false;
         }
-        boolean knownJobSite = containsAny(host, List.of(
-                "zhipin.com", "liepin.com", "51job.com", "zhaopin.com", "lagou.com",
-                "jobui.com", "kanzhun.com", "yingjiesheng.com", "moseeker.com",
-                "jobs.", "career.", "careers.", "campus."
-        ));
+        boolean knownJobSite = isKnownJobSite(host);
         boolean jobText = containsAny(text, List.of("招聘", "职位", "岗位", "社招", "校招", "job", "career", "工程师"));
         boolean exclude = containsAny(text, List.of("培训", "课程", "百科", "文库", "简历模板", "面试题"));
         return jobText && !exclude && (knownJobSite || containsAny(text, List.of("薪资", "经验", "本科", "投递", "立即沟通")));
@@ -799,7 +807,7 @@ public class BossJobCrawlerService {
         }
         if (containsAny(lowerUrl, List.of(
                 "/search", "/sou", "/s?", "/jobs?", "/joblist", "/job-list", "/job/search",
-                "/web/geek/job", "query=", "keyword=", "keywords=", "searchkey=", "q="
+                "/web/geek/job", "query=", "keyword=", "keywords=", "searchkey="
         ))) {
             return false;
         }
@@ -821,10 +829,32 @@ public class BossJobCrawlerService {
         if (host.contains("jobui.com")) {
             return lowerUrl.contains("/job/") || lowerUrl.contains("/company/");
         }
+        if (host.contains("nowcoder.com")) {
+            return lowerUrl.contains("/jobs/") || lowerUrl.contains("/job/");
+        }
+        if (host.contains("maimai.cn")) {
+            return lowerUrl.contains("/job");
+        }
+        if (host.contains("jobs.bytedance.com") || host.contains("job.toutiao.com")) {
+            return lowerUrl.contains("/position/") || lowerUrl.contains("position");
+        }
+        if (host.contains("careers.tencent.com")) {
+            return lowerUrl.contains("jobdesc") || lowerUrl.contains("jobdetail") || lowerUrl.contains("/job/");
+        }
+        if (host.contains("jobs.alibaba.com")) {
+            return lowerUrl.contains("position-detail") || lowerUrl.contains("/position/");
+        }
+        if (host.contains("mokahr.com")) {
+            return lowerUrl.contains("/job/") || lowerUrl.contains("/jobs/");
+        }
         boolean companyCareerHost = containsAny(host, List.of("jobs.", "career.", "careers.", "campus.", "moseeker.com"));
-        boolean directPath = containsAny(lowerUrl, List.of("/job/", "/jobs/", "/career/", "/careers/", "/position/", "/positions/", "/recruit/", "/hire/"));
+        boolean directPath = containsAny(lowerUrl, List.of("/job/", "/jobs/", "/jobdesc", "/jobdetail", "/career/", "/careers/", "/position/", "/positions/", "/position-detail/", "/positiondetail/", "/recruit/", "/hire/"));
         boolean detailText = containsAny(text, List.of("薪资", "经验", "本科", "大专", "硕士", "投递", "岗位职责", "职位描述", "任职要求"));
         return (companyCareerHost || directPath) && detailText;
+    }
+
+    private boolean isKnownJobSite(String host) {
+        return containsAny(host, KNOWN_JOB_SITE_MARKERS);
     }
 
     private String landingJobTitle(String anchorText, String fallbackTitle, String block) {
@@ -915,7 +945,30 @@ public class BossJobCrawlerService {
         if (hasText(bingTarget) && bingTarget.startsWith("http")) {
             return bingTarget;
         }
+        String decodedBingTarget = decodeBingTarget(bingTarget);
+        if (hasText(decodedBingTarget)) {
+            return decodedBingTarget;
+        }
+        if (value.startsWith("/ck/") || value.contains("bing.com/ck/")) {
+            return "";
+        }
         return normalizeUrl(value);
+    }
+
+    private String decodeBingTarget(String value) {
+        String target = clean(value);
+        if (!target.startsWith("a1") || target.length() <= 2) {
+            return "";
+        }
+        try {
+            String encoded = target.substring(2);
+            int padding = (4 - encoded.length() % 4) % 4;
+            encoded = encoded + "=".repeat(padding);
+            String decoded = new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
+            return decoded.startsWith("http") ? decoded : "";
+        } catch (IllegalArgumentException error) {
+            return "";
+        }
     }
 
     private String normalizeUrlAgainst(String pageUrl, String href) {
@@ -1203,7 +1256,39 @@ public class BossJobCrawlerService {
     }
 
     private RelatedJobResult fallback(String keyword, String searchUrl, String message) {
-        return new RelatedJobResult(SOURCE, keyword, searchUrl, message, List.of());
+        List<RelatedJob> entries = fallbackSearchEntries(keyword, searchUrl);
+        String resolvedMessage = message + " 已改为展示多平台岗位搜索入口，真实岗位详情以招聘平台打开后的页面为准。";
+        return new RelatedJobResult(SEARCH_ENTRY_SOURCE, keyword, searchUrl, resolvedMessage, entries);
+    }
+
+    private List<RelatedJob> fallbackSearchEntries(String keyword, String bossSearchUrl) {
+        String value = choose(keyword, "软件开发工程师");
+        List<RelatedJob> entries = new ArrayList<>();
+        addSearchEntry(entries, "Boss直聘", value, bossSearchUrl);
+        addSearchEntry(entries, "猎聘", value, "https://www.liepin.com/zhaopin/?key=" + url(value));
+        addSearchEntry(entries, "前程无忧", value, "https://we.51job.com/pc/search?keyword=" + url(value));
+        addSearchEntry(entries, "智联招聘", value, "https://sou.zhaopin.com/?kw=" + url(value));
+        addSearchEntry(entries, "拉勾", value, "https://www.lagou.com/wn/jobs?kd=" + url(value));
+        addSearchEntry(entries, "牛客招聘", value, "https://www.nowcoder.com/jobs/recommend/campus?jobName=" + url(value));
+        return List.copyOf(entries);
+    }
+
+    private void addSearchEntry(List<RelatedJob> entries, String platform, String keyword, String url) {
+        entries.add(new RelatedJob(
+                platform + "：" + keyword,
+                "招聘平台搜索入口",
+                "",
+                "",
+                "",
+                "",
+                List.of("搜索入口", platform),
+                SEARCH_ENTRY_SOURCE,
+                url
+        ));
+    }
+
+    private String url(String value) {
+        return URLEncoder.encode(clean(value), StandardCharsets.UTF_8);
     }
 
     private String searchUrl(String keyword) {

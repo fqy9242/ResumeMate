@@ -20,6 +20,7 @@ import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosis;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosisRequest;
 import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
+import top.codeflux.resumeMate.domain.ResumeModels.RelatedJob;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJobResult;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
@@ -51,6 +52,9 @@ public class ResumeAiService {
             "Webpack", "性能优化", "工程化", "微前端", "前端架构", "后端开发", "接口设计",
             "系统设计", "高并发", "分布式", "数据分析", "Python", "机器学习", "大模型", "AI"
     );
+    private static final int DEFAULT_JOB_PAGE_SIZE = 20;
+    private static final int MAX_JOB_PAGE_SIZE = 20;
+    private static final int MAX_JOB_SEARCH_LIMIT = 100;
 
     private final ResumeDataService resumeDataService;
     private final PromptTemplateService promptTemplateService;
@@ -61,6 +65,18 @@ public class ResumeAiService {
     private final String openAiBaseUrl;
     private final String openAiApiKey;
     private final String openAiModel;
+
+    private record JobSearchAggregation(
+            List<RelatedJob> jobs,
+            String source,
+            String keywordLabel,
+            String searchUrl,
+            String message
+    ) {
+    }
+
+    private record JobKeywordPlan(List<String> keywords, String source) {
+    }
 
     public ResumeAiService(
             ResumeDataService resumeDataService,
@@ -263,24 +279,206 @@ public class ResumeAiService {
     }
 
     public RelatedJobResult findRelatedJobs(String resumeDocumentId) {
+        return findRelatedJobs(resumeDocumentId, 1, DEFAULT_JOB_PAGE_SIZE);
+    }
+
+    public RelatedJobResult findRelatedJobs(String resumeDocumentId, int page, int size) {
+        int resolvedPage = Math.max(1, page);
+        int resolvedSize = Math.max(1, Math.min(size, MAX_JOB_PAGE_SIZE));
+        int searchLimit = Math.min(resolvedPage * resolvedSize, MAX_JOB_SEARCH_LIMIT);
         String id = clean(resumeDocumentId);
         if (id.isBlank()) {
-            RelatedJobResult result = bossJobCrawlerService.findRelatedJobs("", 12);
+            RelatedJobResult result = paginateRelatedJobs(
+                    bossJobCrawlerService.findRelatedJobs("", searchLimit),
+                    resolvedPage,
+                    resolvedSize
+            );
             resumeRagService.rememberRelatedJobs(result);
             return result;
         }
         ResumeArchive archive = resumeDataService.getResumeArchive(id);
-        ResumeDocumentData resume = archive.resume();
-        String keyword = choose(
-                archive.position(),
-                choose(
-                        resume == null ? "" : resume.title(),
-                        choose(archive.name(), "软件开发工程师")
-                )
+        String resumeText = reviewTextOf(archive);
+        JobKeywordPlan keywordPlan = recommendJobKeywords(archive, resumeText);
+        JobSearchAggregation aggregation = searchJobsByKeywords(keywordPlan, searchLimit);
+        List<RelatedJob> pageJobs = pageItems(aggregation.jobs(), resolvedPage, resolvedSize);
+        RelatedJobResult result = new RelatedJobResult(
+                aggregation.source(),
+                aggregation.keywordLabel(),
+                aggregation.searchUrl(),
+                pagedJobMessage(aggregation.message(), resolvedPage, resolvedSize, pageJobs),
+                pageJobs
         );
-        RelatedJobResult result = bossJobCrawlerService.findRelatedJobs(keyword, 12);
         resumeRagService.rememberRelatedJobs(result);
         return result;
+    }
+
+    private RelatedJobResult paginateRelatedJobs(RelatedJobResult result, int page, int size) {
+        List<RelatedJob> pageJobs = pageItems(result.jobs(), page, size);
+        return new RelatedJobResult(
+                result.source(),
+                result.keyword(),
+                result.searchUrl(),
+                pagedJobMessage(result.message(), page, size, pageJobs),
+                pageJobs
+        );
+    }
+
+    private List<RelatedJob> pageItems(List<RelatedJob> jobs, int page, int size) {
+        List<RelatedJob> values = safeList(jobs);
+        int from = (page - 1) * size;
+        if (from >= values.size()) {
+            return List.of();
+        }
+        int to = Math.min(values.size(), from + size);
+        return List.copyOf(values.subList(from, to));
+    }
+
+    private String pagedJobMessage(String message, int page, int size, List<RelatedJob> jobs) {
+        String suffix = " 当前显示第 " + page + " 页，每页 " + size + " 条。";
+        if (safeList(jobs).isEmpty() && page > 1) {
+            suffix += " 当前页暂无更多结果，可返回上一页或调整简历对应岗位。";
+        }
+        return safe(message) + suffix;
+    }
+
+    private JobKeywordPlan recommendJobKeywords(ResumeArchive archive, String resumeText) {
+        List<String> localKeywords = localJobKeywords(archive, resumeText);
+        if (!hasText(openAiApiKey) || !hasText(resumeText)) {
+            return new JobKeywordPlan(localKeywords, "本地岗位推荐");
+        }
+        try {
+            List<String> aiKeywords = recommendJobKeywordsWithAi(archive, resumeText);
+            return new JobKeywordPlan(mergeKeywords(aiKeywords, localKeywords, 5), "AI岗位推荐");
+        } catch (RuntimeException | IOException | InterruptedException error) {
+            if (error instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return new JobKeywordPlan(localKeywords, "本地岗位推荐");
+        }
+    }
+
+    private List<String> recommendJobKeywordsWithAi(ResumeArchive archive, String resumeText) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("job-keyword-recommendation-system.txt");
+        String userPrompt = promptTemplateService.render("job-keyword-recommendation-user.txt", Map.of(
+                "resumeName", safe(archive.name()),
+                "position", safe(archive.position()),
+                "resumeText", compactForPrompt(resumeText, 7000)
+        ));
+        String content = callChatCompletion(systemPrompt, userPrompt, 45);
+        JsonNode root = objectMapper.readTree(stripJsonFence(content));
+        List<String> keywords = new ArrayList<>();
+        root.path("keywords").forEach(item -> {
+            String keyword = item.isTextual() ? item.asText() : item.path("keyword").asText();
+            addKeyword(keywords, keyword);
+        });
+        if (keywords.isEmpty()) {
+            throw new IOException("OpenAI response has no usable job keywords");
+        }
+        return List.copyOf(keywords);
+    }
+
+    private List<String> localJobKeywords(ResumeArchive archive, String resumeText) {
+        ResumeDocumentData resume = archive.resume();
+        String explicitPosition = choose(
+                archive.position(),
+                resume == null ? "" : resume.title()
+        );
+        String text = clean(explicitPosition + " " + archive.name() + " " + resumeText);
+        List<String> keywords = new ArrayList<>();
+
+        addKeyword(keywords, normalizeJobKeyword(explicitPosition, text));
+        if (containsAny(text, List.of("Java", "Spring Boot", "Spring Cloud", "MyBatis", "MySQL", "Redis", "微服务", "高并发"))) {
+            addKeyword(keywords, "Java后端开发工程师");
+            addKeyword(keywords, "后端开发工程师");
+            addKeyword(keywords, "Java开发工程师");
+        }
+        if (containsAny(text, List.of("Vue", "Vue 3", "React", "TypeScript", "JavaScript", "Vite", "Webpack", "前端"))) {
+            addKeyword(keywords, "前端开发工程师");
+            if (containsAny(text, List.of("Vue", "Vue 3"))) {
+                addKeyword(keywords, "Vue前端开发工程师");
+            }
+            if (containsAny(text, List.of("React"))) {
+                addKeyword(keywords, "React前端开发工程师");
+            }
+        }
+        if (containsAny(text, List.of("Node.js", "Node", "Express", "NestJS"))) {
+            addKeyword(keywords, "Node.js后端开发工程师");
+        }
+        if (containsAny(text, List.of("Python", "Django", "Flask", "FastAPI"))) {
+            addKeyword(keywords, "Python开发工程师");
+        }
+        if (containsAny(text, List.of("机器学习", "深度学习", "算法", "大模型", "NLP", "自然语言处理"))) {
+            addKeyword(keywords, "算法工程师");
+            addKeyword(keywords, "AI应用开发工程师");
+        }
+        if (containsAny(text, List.of("测试", "自动化测试", "接口测试", "性能测试"))) {
+            addKeyword(keywords, "测试开发工程师");
+        }
+        if (containsAny(text, List.of("数据分析", "BI", "数据仓库", "数仓", "SQL"))) {
+            addKeyword(keywords, "数据分析师");
+        }
+        addKeyword(keywords, normalizeJobKeyword(archive.name(), text));
+        addKeyword(keywords, "软件开发工程师");
+        return List.copyOf(keywords.stream().limit(5).toList());
+    }
+
+    private JobSearchAggregation searchJobsByKeywords(JobKeywordPlan keywordPlan, int limit) {
+        int resolvedLimit = Math.max(1, Math.min(limit, MAX_JOB_SEARCH_LIMIT));
+        List<String> plannedKeywords = keywordPlan == null ? List.of() : keywordPlan.keywords();
+        String sourcePrefix = keywordPlan == null ? "本地岗位推荐" : keywordPlan.source();
+        List<String> searchKeywords = plannedKeywords.isEmpty()
+                ? List.of("软件开发工程师")
+                : plannedKeywords.stream().filter(this::hasText).distinct().limit(5).toList();
+        List<RelatedJob> detailJobs = new ArrayList<>();
+        List<RelatedJob> searchEntries = new ArrayList<>();
+        Set<String> seenDetailUrls = new LinkedHashSet<>();
+        Set<String> seenSearchUrls = new LinkedHashSet<>();
+        String firstSearchUrl = "";
+
+        for (String keyword : searchKeywords) {
+            RelatedJobResult partial = bossJobCrawlerService.findRelatedJobs(keyword, resolvedLimit);
+            if (!hasText(firstSearchUrl)) {
+                firstSearchUrl = partial.searchUrl();
+            }
+            for (RelatedJob job : safeList(partial.jobs())) {
+                if (isSearchEntry(job)) {
+                    addRelatedJob(searchEntries, seenSearchUrls, job, resolvedLimit);
+                } else {
+                    addRelatedJob(detailJobs, seenDetailUrls, job, resolvedLimit);
+                }
+            }
+            if (detailJobs.size() >= resolvedLimit) {
+                break;
+            }
+        }
+
+        String label = String.join(" / ", searchKeywords);
+        if (!detailJobs.isEmpty()) {
+            List<RelatedJob> mixedJobs = new ArrayList<>(detailJobs);
+            for (RelatedJob entry : searchEntries) {
+                if (mixedJobs.size() >= resolvedLimit) {
+                    break;
+                }
+                mixedJobs.add(entry);
+            }
+            String extraMessage = searchEntries.isEmpty() || detailJobs.size() >= resolvedLimit
+                    ? ""
+                    : " 真实岗位详情不足时，已补充相关平台搜索入口。";
+            return new JobSearchAggregation(
+                    List.copyOf(mixedJobs.stream().limit(resolvedLimit).toList()),
+                    sourcePrefix,
+                    label,
+                    firstSearchUrl,
+                    "已根据简历推荐岗位方向：" + label + "，并按这些关键词搜索到可打开的岗位详情。" + extraMessage
+            );
+        }
+        return new JobSearchAggregation(
+                List.copyOf(searchEntries.stream().limit(resolvedLimit).toList()),
+                sourcePrefix + "搜索入口",
+                label,
+                firstSearchUrl,
+                "已根据简历推荐岗位方向：" + label + "。招聘平台未返回可解析详情时，已提供多平台搜索入口。"
+        );
     }
 
     public ProfileDiagnosis diagnoseProfile(ProfileDiagnosisRequest request) {
@@ -652,6 +850,69 @@ public class ResumeAiService {
                 List.copyOf(suggestions.stream().distinct().limit(6).toList()),
                 List.copyOf(risks.stream().distinct().limit(4).toList())
         );
+    }
+
+    private List<String> mergeKeywords(List<String> first, List<String> second, int limit) {
+        List<String> merged = new ArrayList<>();
+        safeList(first).forEach(keyword -> addKeyword(merged, keyword));
+        safeList(second).forEach(keyword -> addKeyword(merged, keyword));
+        return List.copyOf(merged.stream().limit(Math.max(1, limit)).toList());
+    }
+
+    private void addKeyword(List<String> values, String value) {
+        String keyword = clean(value)
+                .replaceAll("[,，。；;\\s]+$", "")
+                .replaceAll("^(岗位|职位|方向)[:：\\s]*", "");
+        if (!hasText(keyword)) {
+            return;
+        }
+        if (keyword.length() > 28) {
+            keyword = keyword.substring(0, 28);
+        }
+        String finalKeyword = keyword;
+        if (values.stream().noneMatch(existing -> existing.equalsIgnoreCase(finalKeyword))) {
+            values.add(finalKeyword);
+        }
+    }
+
+    private String normalizeJobKeyword(String value, String resumeText) {
+        String keyword = clean(value)
+                .replaceAll("简历$", "")
+                .replaceAll("[_\\-—|丨].*$", "")
+                .trim();
+        if (!hasText(keyword)) {
+            return "";
+        }
+        if (containsAny(keyword, List.of("后端开发", "后端工程师")) && containsAny(resumeText, List.of("Java", "Spring", "MyBatis"))) {
+            return "Java后端开发工程师";
+        }
+        if ("后端开发".equals(keyword) || "后端".equals(keyword)) {
+            return "后端开发工程师";
+        }
+        if ("前端开发".equals(keyword) || "前端".equals(keyword)) {
+            return containsAny(resumeText, List.of("Vue", "Vue 3")) ? "Vue前端开发工程师" : "前端开发工程师";
+        }
+        if (keyword.length() <= 4 && containsAny(keyword, List.of("开发", "工程"))) {
+            return "";
+        }
+        return keyword.contains("工程师") || keyword.contains("开发") || keyword.contains("算法") || keyword.contains("测试")
+                ? keyword
+                : keyword + "工程师";
+    }
+
+    private boolean isSearchEntry(RelatedJob job) {
+        return job != null
+                && ("岗位搜索入口".equals(job.source()) || safeList(job.tags()).contains("搜索入口"));
+    }
+
+    private void addRelatedJob(List<RelatedJob> jobs, Set<String> seenKeys, RelatedJob job, int limit) {
+        if (job == null || jobs.size() >= limit) {
+            return;
+        }
+        String key = hasText(job.url()) ? job.url() : job.title() + "|" + job.company();
+        if (hasText(key) && seenKeys.add(key)) {
+            jobs.add(job);
+        }
     }
 
     private ProfileDiagnosis diagnoseProfileWithAi(PersonalProfile profile) throws IOException, InterruptedException {

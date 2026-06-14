@@ -143,6 +143,11 @@ public class ResumeResourceController {
         return ApiResponse.ok(resumeDataService.getPublicResumeArchiveRawText(id));
     }
 
+    @GetMapping("/resume-documents/{id}/text")
+    public ApiResponse<String> getResumeArchiveText(@PathVariable String id) {
+        return ApiResponse.ok(resumeDataService.getResumeArchiveRawText(id));
+    }
+
     @GetMapping(value = "/public/resume-documents/{id}/thumbnail", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> getPublicResumeArchiveThumbnail(@PathVariable String id) {
         return ResponseEntity.ok()
@@ -167,10 +172,13 @@ public class ResumeResourceController {
     }
 
     @GetMapping("/resume-documents/{id}/download")
-    public ResponseEntity<byte[]> downloadResumeArchive(@PathVariable String id) {
+    public ResponseEntity<byte[]> downloadResumeArchive(
+            @PathVariable String id,
+            @RequestParam(value = "inline", defaultValue = "false") boolean inline
+    ) {
         ResumeArchive archive = resumeDataService.getResumeArchive(id);
         byte[] pdf = resumeDataService.readResumeArchivePdf(id);
-        return fileResponse(archive, pdf, false);
+        return fileResponse(archive, pdf, inline);
     }
 
     @GetMapping("/public/resume-documents/{id}/download")

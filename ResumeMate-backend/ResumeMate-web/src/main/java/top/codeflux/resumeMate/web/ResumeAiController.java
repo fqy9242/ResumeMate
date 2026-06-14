@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import top.codeflux.resumeMate.common.ApiResponse;
 import top.codeflux.resumeMate.domain.AiModels.GenerateResumeRequest;
@@ -86,7 +87,11 @@ public class ResumeAiController {
     }
 
     @GetMapping("/resume-documents/{id}/related-jobs")
-    public ApiResponse<RelatedJobResult> findRelatedJobs(@PathVariable String id) {
-        return ApiResponse.ok(resumeAiService.findRelatedJobs(id));
+    public ApiResponse<RelatedJobResult> findRelatedJobs(
+            @PathVariable String id,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size
+    ) {
+        return ApiResponse.ok(resumeAiService.findRelatedJobs(id, page, size));
     }
 }

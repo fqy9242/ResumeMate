@@ -2026,7 +2026,13 @@ a.soft-button {
 
 .resume-doc-table-head,
 .resume-doc-row {
-  grid-template-columns: 1.25fr 0.9fr 0.78fr 0.4fr 0.68fr 0.88fr;
+  grid-template-columns:
+    minmax(230px, 1.35fr)
+    minmax(150px, 0.8fr)
+    minmax(190px, 0.78fr)
+    minmax(70px, 0.35fr)
+    minmax(120px, 0.56fr)
+    292px;
 }
 
 .resume-doc-table-head {
@@ -2041,22 +2047,27 @@ a.soft-button {
   margin: 8px 0 0;
   color: #667085;
   font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .resume-social-metrics {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
   margin-top: 8px;
   color: #475569;
   font-size: 12px;
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .resume-social-metrics span {
   position: relative;
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 4px;
 }
 
@@ -2258,6 +2269,47 @@ a.soft-button {
   border-radius: 10px;
 }
 
+.related-job-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.related-job-pagination span {
+  color: #475569;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.uploaded-preview-panel {
+  margin-top: 28px;
+}
+
+.preview-panel-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.uploaded-preview-text {
+  min-height: 320px;
+  max-height: 620px;
+  margin: 18px 0 0;
+  padding: 22px;
+  overflow: auto;
+  color: #111827;
+  background: #fff;
+  border: 1px solid #d8dee9;
+  border-radius: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
 .score-ring {
   width: 68px;
   height: 68px;
@@ -2356,7 +2408,22 @@ a.soft-button {
 }
 
 .history-row.resume-doc-row {
-  grid-template-columns: 1.25fr 0.9fr 0.78fr 0.4fr 0.68fr 0.88fr;
+  grid-template-columns:
+    minmax(230px, 1.35fr)
+    minmax(150px, 0.8fr)
+    minmax(190px, 0.78fr)
+    minmax(70px, 0.35fr)
+    minmax(120px, 0.56fr)
+    292px;
+  align-items: center;
+}
+
+.resume-doc-row > div {
+  min-width: 0;
+}
+
+.resume-doc-row .history-name > div {
+  min-width: 0;
 }
 
 .history-row.tone-blue {
@@ -2384,14 +2451,19 @@ a.soft-button {
 }
 
 .history-name strong {
+  display: block;
   color: #111418;
   font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .history-name p,
 .history-status p {
   margin: 6px 0 0;
   color: #667085;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .history-target {
@@ -2399,9 +2471,14 @@ a.soft-button {
   align-items: center;
   gap: 12px;
   color: #111827;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .history-target span {
+  flex: 0 0 auto;
   width: 30px;
   height: 30px;
   display: grid;
@@ -2441,6 +2518,27 @@ a.soft-button {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.resume-doc-row .status-pill {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.resume-doc-row .row-actions {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.resume-doc-row .row-actions button {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
 }
 
 .pagination {
@@ -2719,11 +2817,11 @@ a.soft-button {
 
   .resume-doc-table-head,
   .resume-doc-row {
-    grid-template-columns: 1.4fr 1fr 0.8fr auto;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(160px, 0.8fr) 280px;
   }
 
   .history-row.resume-doc-row {
-    grid-template-columns: 1.4fr 1fr 0.8fr auto;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(160px, 0.8fr) 280px;
   }
 
   .history-table-head span:nth-child(4),

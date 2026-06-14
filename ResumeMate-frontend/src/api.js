@@ -171,10 +171,13 @@ export const api = {
     return requestMultipart('/api/resume-documents/upload', formData)
   },
   getResumeDocument: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}`),
+  getResumeDocumentText: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}/text`),
   getPublicResumeDocument: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}`),
   getPublicResumeDocumentText: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}/text`),
   publicResumeDocumentThumbnailUrl: (id) =>
     apiUrl(`/api/public/resume-documents/${encodeURIComponent(id)}/thumbnail`),
+  resumeDocumentFileUrl: (id, inline = false) =>
+    apiUrl(`/api/resume-documents/${encodeURIComponent(id)}/download${inline ? '?inline=true' : ''}`),
   publicResumeDocumentFileUrl: (id, inline = false) =>
     apiUrl(`/api/public/resume-documents/${encodeURIComponent(id)}/download${inline ? '?inline=true' : ''}`),
   shareResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/share`, {}),
@@ -187,7 +190,8 @@ export const api = {
   getNotificationUnreadCount: () => request('/api/notifications/unread-count'),
   markNotificationsRead: () => post('/api/notifications/read-all', {}),
   reviewResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/review`, {}),
-  getRelatedJobs: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}/related-jobs`),
+  getRelatedJobs: (id, page = 1, size = 20) =>
+    request(`/api/resume-documents/${encodeURIComponent(id)}/related-jobs?page=${encodeURIComponent(page)}&size=${encodeURIComponent(size)}`),
   updateResumeDocument: (id, payload) =>
     request(`/api/resume-documents/${encodeURIComponent(id)}`, {
       method: 'PUT',
