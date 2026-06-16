@@ -62,10 +62,10 @@ public class NotificationRepository {
         );
     }
 
-    public void createCommunityNotification(String resumeId, String actorUserId, String type) {
+    public String createCommunityNotification(String resumeId, String actorUserId, String type) {
         CommunityTarget target = findCommunityTarget(resumeId, actorUserId);
         if (target == null || target.ownerId() == null || target.ownerId().equals(actorUserId)) {
-            return;
+            return "";
         }
 
         NotificationText text = notificationText(type, target.actorName(), target.resumeName());
@@ -86,6 +86,7 @@ public class NotificationRepository {
                 text.title(),
                 text.content()
         );
+        return target.ownerId();
     }
 
     public void deleteForResume(String resumeId) {

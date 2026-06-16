@@ -4,6 +4,13 @@ spring:
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:123456}
     driver-class-name: ${DB_DRIVER:com.mysql.cj.jdbc.Driver}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: ${REDIS_TIMEOUT:500ms}
   ai:
     model:
       chat: ${SPRING_AI_CHAT_MODEL:none}
@@ -24,6 +31,17 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 resumemate:
+  share:
+    public-base-url: ${RESUMEMATE_SHARE_PUBLIC_BASE_URL:}
+  redis:
+    enabled: ${RESUMEMATE_REDIS_ENABLED:true}
+    key-prefix: ${RESUMEMATE_REDIS_KEY_PREFIX:resumemate}
+    cache-ttl-seconds: ${RESUMEMATE_REDIS_CACHE_TTL_SECONDS:60}
+    related-jobs-ttl-seconds: ${RESUMEMATE_REDIS_RELATED_JOBS_TTL_SECONDS:600}
+    mq:
+      enabled: ${RESUMEMATE_REDIS_MQ_ENABLED:true}
+      community-notification-key: ${RESUMEMATE_REDIS_MQ_COMMUNITY_NOTIFICATION_KEY:mq:community-notifications}
+      poll-delay-ms: ${RESUMEMATE_REDIS_MQ_POLL_DELAY_MS:2000}
   rag:
     enabled: ${RESUMEMATE_RAG_ENABLED:true}
     auto-seed: ${RESUMEMATE_RAG_AUTO_SEED:true}

@@ -47,8 +47,8 @@
             </label>
             <div class="login-options">
               <label class="checkbox-row">
-                <input v-model="rememberPassword" type="checkbox" />
-                <span>记住密码</span>
+                <input v-model="rememberAccount" type="checkbox" />
+                <span>记住账号</span>
               </label>
             </div>
             <p class="login-hint">没有账号请先注册；登录只校验数据库中的真实用户。</p>
@@ -111,15 +111,14 @@ const registerForm = reactive({
 const submitting = ref(false)
 const message = ref('')
 const messageIsError = ref(true)
-const rememberPassword = ref(false)
+const rememberAccount = ref(false)
 const router = useRouter()
 
 onMounted(() => {
   const remembered = getRememberedLogin()
   if (remembered) {
     loginForm.username = remembered.username || ''
-    loginForm.password = remembered.password || ''
-    rememberPassword.value = true
+    rememberAccount.value = true
   }
 })
 
@@ -141,8 +140,8 @@ const submitLogin = async () => {
       username: loginForm.username,
       password: loginForm.password,
     })
-    if (rememberPassword.value) {
-      setRememberedLogin(loginForm.username, loginForm.password)
+    if (rememberAccount.value) {
+      setRememberedLogin(loginForm.username)
     } else {
       clearRememberedLogin()
     }

@@ -36,6 +36,8 @@ import static org.hamcrest.Matchers.hasSize;
         "resumemate.upload.type=local",
         "resumemate.upload.local.root-path=target/test-uploads",
         "resumemate.jobs.boss.enabled=false",
+        "resumemate.redis.enabled=false",
+        "resumemate.redis.mq.enabled=false",
         "spring.ai.openai.api-key="
 })
 @AutoConfigureMockMvc
@@ -474,6 +476,11 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(jsonPath("$.data.url").value("http://localhost:5173/share/resumes/" + id))
                 .andExpect(jsonPath("$.data.qrCodeImage").value(org.hamcrest.Matchers.startsWith("data:image/png;base64,")));
 
+        perform(post("/api/resume-documents/{id}/share", id)
+                        .header("Origin", "https://evil.example"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.startsWith("https://evil.example"))));
+
         perform(get("/api/public/resume-documents/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.publicVisible").value(true))
@@ -764,6 +771,8 @@ class ResumeMateApiIntegrationTest {
                 .getContentAsString();
 
         String id = objectMapper.readTree(responseBody).path("data").path("id").asText();
+        Path uploadedFile = Path.of("target/test-uploads", id, "old-resume.txt");
+        assertThat(Files.exists(uploadedFile)).isTrue();
 
         perform(post("/api/resume-documents/{id}/review", id))
                 .andExpect(status().isOk())
@@ -815,6 +824,8 @@ class ResumeMateApiIntegrationTest {
 
         perform(delete("/api/resume-documents/{id}", id))
                 .andExpect(status().isOk());
+        assertThat(Files.exists(uploadedFile)).isFalse();
+        assertThat(Files.exists(uploadedFile.getParent())).isFalse();
     }
 
     @Test

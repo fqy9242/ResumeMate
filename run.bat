@@ -5,6 +5,7 @@ set "ROOT=%~dp0"
 set "BACKEND_DIR=%ROOT%ResumeMate-backend"
 set "FRONTEND_DIR=%ROOT%ResumeMate-frontend"
 set "BACKEND_PORT=8080"
+set "REDIS_PORT=6379"
 
 if not exist "%BACKEND_DIR%\pom.xml" (
     echo Backend project not found: %BACKEND_DIR%
@@ -25,6 +26,20 @@ if "%OPENAI_API_KEY%"=="" (
     echo OPENAI_API_KEY is not set in this command window. AI calls will fall back to local rules.
 ) else (
     echo OPENAI_API_KEY detected. Backend will try to call the configured AI model.
+)
+echo.
+
+netstat -ano | findstr /R /C:":%REDIS_PORT% .*LISTENING" >nul
+if not errorlevel 1 (
+    echo Redis is already running on port %REDIS_PORT%.
+) else (
+    where redis-server >nul 2>nul
+    if errorlevel 1 (
+        echo redis-server was not found in PATH. Redis cache and MQ will be unavailable until Redis is installed or started manually.
+    ) else (
+        start "ResumeMate Redis" cmd /k "redis-server"
+        echo Redis server has been launched on port %REDIS_PORT%.
+    )
 )
 echo.
 

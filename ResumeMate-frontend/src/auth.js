@@ -46,9 +46,9 @@ export function getRememberedLogin() {
   }
 }
 
-export function setRememberedLogin(username, password) {
+export function setRememberedLogin(username) {
   try {
-    localStorage.setItem(REMEMBERED_LOGIN_KEY, JSON.stringify({ username, password }))
+    localStorage.setItem(REMEMBERED_LOGIN_KEY, JSON.stringify({ username }))
   } catch {
     /* ignore storage failures */
   }

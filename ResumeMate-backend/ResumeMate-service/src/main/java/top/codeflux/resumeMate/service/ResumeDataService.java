@@ -55,6 +55,7 @@ public class ResumeDataService {
     private final ResumeTextExtractionService resumeTextExtractionService;
     private final ResumeRagService resumeRagService;
     private final ResumeThumbnailService resumeThumbnailService;
+    private final RedisSupportService redisSupportService;
 
     public ResumeDataService(
             ProfileRepository profileRepository,
@@ -68,7 +69,8 @@ public class ResumeDataService {
             QrCodeService qrCodeService,
             ResumeTextExtractionService resumeTextExtractionService,
             ResumeRagService resumeRagService,
-            ResumeThumbnailService resumeThumbnailService
+            ResumeThumbnailService resumeThumbnailService,
+            RedisSupportService redisSupportService
     ) {
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
@@ -82,6 +84,7 @@ public class ResumeDataService {
         this.resumeTextExtractionService = resumeTextExtractionService;
         this.resumeRagService = resumeRagService;
         this.resumeThumbnailService = resumeThumbnailService;
+        this.redisSupportService = redisSupportService;
     }
 
     public DashboardData getDashboard() {
@@ -317,6 +320,7 @@ public class ResumeDataService {
                     current.commentCount()
             ));
             resumeRagService.rememberResumeArchive(updated, getResumeArchiveRawText(id));
+            invalidateCommunityCacheIfPublicChanged(current, publicVisible);
             return updated;
         }
         byte[] pdf = pdfExportService.exportResume(resume, templateTitle);
@@ -350,6 +354,7 @@ public class ResumeDataService {
         );
         ResumeArchive saved = resumeDocumentRepository.save(updated);
         resumeRagService.rememberResumeArchive(saved, resumeKnowledgeText(resume));
+        invalidateCommunityCacheIfPublicChanged(current, publicVisible);
         return saved;
     }
 
@@ -409,6 +414,9 @@ public class ResumeDataService {
                         current.favoriteCount(),
                         current.commentCount()
                 ));
+        if (!Boolean.TRUE.equals(current.publicVisible())) {
+            invalidateCommunityCache();
+        }
         String url = normalizeBaseUrl(publicBaseUrl) + "/share/resumes/" + publicArchive.id();
         String qrCodeImage = "data:image/png;base64," + Base64.getEncoder().encodeToString(qrCodeService.generatePng(url));
         return new ResumeShare(publicArchive.id(), url, qrCodeImage);
@@ -429,7 +437,12 @@ public class ResumeDataService {
     }
 
     public ResumeArchive saveResumeReview(String id, ResumeReview review) {
-        return resumeDocumentRepository.updateReview(id, review);
+        ResumeArchive current = getResumeArchive(id);
+        ResumeArchive updated = resumeDocumentRepository.updateReview(id, review);
+        if (Boolean.TRUE.equals(current.publicVisible())) {
+            invalidateCommunityCache();
+        }
+        return updated;
     }
 
     public void deleteResumeArchive(String id) {
@@ -439,6 +452,9 @@ public class ResumeDataService {
         resumeStorageService.delete(archive.storageKey());
         resumeStorageService.delete(thumbnailStorageKey(archive));
         resumeStorageService.delete(publicThumbnailStorageKey(archive));
+        if (Boolean.TRUE.equals(archive.publicVisible())) {
+            invalidateCommunityCache();
+        }
     }
 
     public List<HistoryRecord> getHistoryRecords() {
@@ -950,6 +966,16 @@ public class ResumeDataService {
     private String normalizeBaseUrl(String value) {
         String text = clean(value).replaceAll("/+$", "");
         return text.isBlank() ? "http://localhost:5173" : text;
+    }
+
+    private void invalidateCommunityCacheIfPublicChanged(ResumeArchive current, boolean nextPublicVisible) {
+        if (Boolean.TRUE.equals(current.publicVisible()) || nextPublicVisible) {
+            invalidateCommunityCache();
+        }
+    }
+
+    private void invalidateCommunityCache() {
+        redisSupportService.deleteByPrefix("community:public-resumes:");
     }
 
     private String formatSkill(SkillItem skill) {

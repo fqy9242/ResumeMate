@@ -26,11 +26,9 @@ public class CommunityRepository {
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final MybatisPlusTemplate sql;
-    private final NotificationRepository notificationRepository;
 
-    public CommunityRepository(MybatisPlusTemplate sql, NotificationRepository notificationRepository) {
+    public CommunityRepository(MybatisPlusTemplate sql) {
         this.sql = sql;
-        this.notificationRepository = notificationRepository;
     }
 
     public List<CommunityResume> findPublicResumes() {
@@ -61,7 +59,7 @@ public class CommunityRepository {
         return withComments(resume);
     }
 
-    public CommunityResume toggleReaction(String resumeId, String reactionType) {
+    public CommunityReactionChange toggleReaction(String resumeId, String reactionType) {
         String type = normalizeReactionType(reactionType);
         String userId = CurrentUserContext.requiredUserId();
         ensurePublicResume(resumeId);
@@ -76,6 +74,7 @@ public class CommunityRepository {
                 userId,
                 type
         );
+        boolean created = false;
         if (count != null && count > 0) {
             sql.update(
                     """
@@ -96,9 +95,9 @@ public class CommunityRepository {
                     userId,
                     type
             );
-            notificationRepository.createCommunityNotification(resumeId, userId, type);
+            created = true;
         }
-        return findPublicResumeById(resumeId);
+        return new CommunityReactionChange(findPublicResumeById(resumeId), created);
     }
 
     public CommunityResume addComment(String resumeId, String content) {
@@ -121,7 +120,6 @@ public class CommunityRepository {
                 userId,
                 text
         );
-        notificationRepository.createCommunityNotification(resumeId, userId, "COMMENT");
         return findPublicResumeById(resumeId);
     }
 
@@ -149,9 +147,11 @@ public class CommunityRepository {
     }
 
     public void deleteForResume(String resumeId) {
-        notificationRepository.deleteForResume(resumeId);
         sql.update("DELETE FROM community_resume_comment WHERE resume_id = ?", resumeId);
         sql.update("DELETE FROM community_resume_reaction WHERE resume_id = ?", resumeId);
+    }
+
+    public record CommunityReactionChange(CommunityResume resume, boolean created) {
     }
 
     private CommunityResume withComments(CommunityResume resume) {

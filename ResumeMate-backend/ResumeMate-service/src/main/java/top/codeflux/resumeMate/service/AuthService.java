@@ -1,5 +1,6 @@
 package top.codeflux.resumeMate.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.domain.AuthModels.UserAccount;
@@ -11,6 +12,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.KeySpec;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
@@ -28,17 +30,22 @@ public class AuthService {
     private static final int PBKDF2_ITERATIONS = 120_000;
     private static final int PBKDF2_KEY_LENGTH = 256;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final TypeReference<AuthSession> AUTH_SESSION_TYPE = new TypeReference<>() {
+    };
 
     private final UserAccountRepository userAccountRepository;
+    private final RedisSupportService redisSupportService;
     private final long tokenTtlMinutes;
     private final Map<String, AuthSession> sessions = new ConcurrentHashMap<>();
 
     public AuthService(
             UserAccountRepository userAccountRepository,
+            RedisSupportService redisSupportService,
             @Value("${resumemate.auth.token-ttl-minutes:${RESUMEMATE_AUTH_TOKEN_TTL_MINUTES:720}}") long tokenTtlMinutes
     ) {
         this.userAccountRepository = userAccountRepository;
-        this.tokenTtlMinutes = tokenTtlMinutes;
+        this.redisSupportService = redisSupportService;
+        this.tokenTtlMinutes = Math.max(1, tokenTtlMinutes);
     }
 
     public AuthSession login(String candidateUsername, String candidatePassword) {
@@ -78,10 +85,17 @@ public class AuthService {
         }
         AuthSession session = sessions.get(token);
         if (session == null) {
+            session = redisSupportService.getJson(sessionKey(token), AUTH_SESSION_TYPE).orElse(null);
+            if (session != null) {
+                sessions.put(token, session);
+            }
+        }
+        if (session == null) {
             return Optional.empty();
         }
         if (Instant.parse(session.expiresAt()).isBefore(Instant.now())) {
             sessions.remove(token);
+            redisSupportService.delete(sessionKey(token));
             return Optional.empty();
         }
         return Optional.of(session);
@@ -91,6 +105,7 @@ public class AuthService {
         String token = extractToken(authorizationHeader);
         if (token != null) {
             sessions.remove(token);
+            redisSupportService.delete(sessionKey(token));
         }
     }
 
@@ -103,7 +118,12 @@ public class AuthService {
                 expiresAt.toString()
         );
         sessions.put(session.token(), session);
+        redisSupportService.setJson(sessionKey(session.token()), session, Duration.ofMinutes(tokenTtlMinutes));
         return session;
+    }
+
+    private String sessionKey(String token) {
+        return "auth:session:" + token;
     }
 
     private void validateUsername(String value) {

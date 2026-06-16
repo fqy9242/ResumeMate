@@ -1,5 +1,6 @@
 package top.codeflux.resumeMate.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,6 +28,7 @@ import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillItem;
+import top.codeflux.resumeMate.persistence.CurrentUserContext;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -55,11 +57,15 @@ public class ResumeAiService {
     private static final int DEFAULT_JOB_PAGE_SIZE = 20;
     private static final int MAX_JOB_PAGE_SIZE = 20;
     private static final int MAX_JOB_SEARCH_LIMIT = 100;
+    private static final TypeReference<RelatedJobResult> RELATED_JOB_RESULT_TYPE = new TypeReference<>() {
+    };
 
     private final ResumeDataService resumeDataService;
     private final PromptTemplateService promptTemplateService;
     private final BossJobCrawlerService bossJobCrawlerService;
     private final ResumeRagService resumeRagService;
+    private final RedisSupportService redisSupportService;
+    private final Duration relatedJobsCacheTtl;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final String openAiBaseUrl;
@@ -83,14 +89,18 @@ public class ResumeAiService {
             PromptTemplateService promptTemplateService,
             BossJobCrawlerService bossJobCrawlerService,
             ResumeRagService resumeRagService,
+            RedisSupportService redisSupportService,
             @Value("${spring.ai.openai.base-url:https://api.openai.com}") String openAiBaseUrl,
             @Value("${spring.ai.openai.api-key:}") String openAiApiKey,
-            @Value("${spring.ai.openai.chat.model:gpt-5-mini}") String openAiModel
+            @Value("${spring.ai.openai.chat.model:gpt-5-mini}") String openAiModel,
+            @Value("${resumemate.redis.related-jobs-ttl-seconds:600}") long relatedJobsTtlSeconds
     ) {
         this.resumeDataService = resumeDataService;
         this.promptTemplateService = promptTemplateService;
         this.bossJobCrawlerService = bossJobCrawlerService;
         this.resumeRagService = resumeRagService;
+        this.redisSupportService = redisSupportService;
+        this.relatedJobsCacheTtl = Duration.ofSeconds(Math.max(1, relatedJobsTtlSeconds));
         this.objectMapper = new ObjectMapper();
         this.openAiBaseUrl = openAiBaseUrl;
         this.openAiApiKey = openAiApiKey;
@@ -297,6 +307,11 @@ public class ResumeAiService {
             return result;
         }
         ResumeArchive archive = resumeDataService.getResumeArchive(id);
+        String cacheKey = relatedJobsCacheKey(archive, resolvedPage, resolvedSize);
+        var cached = redisSupportService.getJson(cacheKey, RELATED_JOB_RESULT_TYPE);
+        if (cached.isPresent()) {
+            return cached.get();
+        }
         String resumeText = reviewTextOf(archive);
         JobKeywordPlan keywordPlan = recommendJobKeywords(archive, resumeText);
         JobSearchAggregation aggregation = searchJobsByKeywords(keywordPlan, searchLimit);
@@ -308,8 +323,15 @@ public class ResumeAiService {
                 pagedJobMessage(aggregation.message(), resolvedPage, resolvedSize, pageJobs),
                 pageJobs
         );
+        redisSupportService.setJson(cacheKey, result, relatedJobsCacheTtl);
         resumeRagService.rememberRelatedJobs(result);
         return result;
+    }
+
+    private String relatedJobsCacheKey(ResumeArchive archive, int page, int size) {
+        String userId = CurrentUserContext.currentUserId().orElse("anonymous");
+        String updatedHash = Integer.toHexString(safe(archive.updatedAt()).hashCode());
+        return "related-jobs:" + userId + ":" + archive.id() + ":" + updatedHash + ":" + page + ":" + size;
     }
 
     private RelatedJobResult paginateRelatedJobs(RelatedJobResult result, int page, int size) {

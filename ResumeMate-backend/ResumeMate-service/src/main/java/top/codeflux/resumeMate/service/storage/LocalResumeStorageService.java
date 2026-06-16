@@ -60,7 +60,10 @@ public class LocalResumeStorageService implements ResumeStorageService {
             return;
         }
         try {
-            Files.deleteIfExists(target);
+            if (!Files.deleteIfExists(target)) {
+                return;
+            }
+            cleanupEmptyParents(target.getParent());
         } catch (IOException error) {
             throw new IllegalStateException("删除本地简历文件失败", error);
         }
@@ -82,5 +85,21 @@ public class LocalResumeStorageService implements ResumeStorageService {
         String value = objectName == null ? "" : objectName.trim().replace("\\", "/");
         value = value.replaceAll("^/+", "");
         return value.isBlank() ? "resume.pdf" : value;
+    }
+
+    private void cleanupEmptyParents(Path start) throws IOException {
+        Path current = start;
+        while (current != null && !current.equals(rootPath) && current.startsWith(rootPath)) {
+            if (!Files.exists(current)) {
+                return;
+            }
+            try (var children = Files.list(current)) {
+                if (children.findAny().isPresent()) {
+                    return;
+                }
+            }
+            Files.deleteIfExists(current);
+            current = current.getParent();
+        }
     }
 }

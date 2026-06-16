@@ -1,6 +1,7 @@
 package top.codeflux.resumeMate.web;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,7 @@ import top.codeflux.resumeMate.service.PdfExportService;
 import top.codeflux.resumeMate.service.ResumeDataService;
 
 import java.nio.charset.StandardCharsets;
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -41,10 +43,16 @@ public class ResumeResourceController {
 
     private final ResumeDataService resumeDataService;
     private final PdfExportService pdfExportService;
+    private final String configuredPublicBaseUrl;
 
-    public ResumeResourceController(ResumeDataService resumeDataService, PdfExportService pdfExportService) {
+    public ResumeResourceController(
+            ResumeDataService resumeDataService,
+            PdfExportService pdfExportService,
+            @Value("${resumemate.share.public-base-url:}") String configuredPublicBaseUrl
+    ) {
         this.resumeDataService = resumeDataService;
         this.pdfExportService = pdfExportService;
+        this.configuredPublicBaseUrl = configuredPublicBaseUrl == null ? "" : configuredPublicBaseUrl.trim();
     }
 
     @GetMapping("/projects")
@@ -249,8 +257,11 @@ public class ResumeResourceController {
     }
 
     private String publicBaseUrl(HttpServletRequest request) {
+        if (!configuredPublicBaseUrl.isBlank()) {
+            return configuredPublicBaseUrl;
+        }
         String origin = request.getHeader("Origin");
-        if (origin != null && !origin.isBlank()) {
+        if (isAllowedOrigin(origin, request)) {
             return origin;
         }
         String forwardedProto = request.getHeader("X-Forwarded-Proto");
@@ -259,6 +270,30 @@ public class ResumeResourceController {
             return forwardedProto + "://" + forwardedHost;
         }
         return request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort();
+    }
+
+    private boolean isAllowedOrigin(String origin, HttpServletRequest request) {
+        if (origin == null || origin.isBlank()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(origin.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+                return false;
+            }
+            if (host == null || host.isBlank()) {
+                return false;
+            }
+            String serverName = request.getServerName();
+            return host.equalsIgnoreCase(serverName)
+                    || "localhost".equalsIgnoreCase(host)
+                    || "127.0.0.1".equals(host)
+                    || "::1".equals(host);
+        } catch (IllegalArgumentException error) {
+            return false;
+        }
     }
 
     private String downloadContentType(ResumeArchive archive) {
