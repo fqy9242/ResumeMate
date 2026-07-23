@@ -169,7 +169,24 @@ class ResumeMateApiIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.keywords[?(@ == 'React')]").exists());
+                .andExpect(jsonPath("$.data.keywords[?(@ == 'React')]").exists())
+                .andExpect(jsonPath("$.data.hardRequirements.length()").value(org.hamcrest.Matchers.greaterThan(0)))
+                .andExpect(jsonPath("$.data.technologyClusters.length()").value(org.hamcrest.Matchers.greaterThan(0)))
+                .andExpect(jsonPath("$.data.hiddenRequirements.length()").value(org.hamcrest.Matchers.greaterThan(0)))
+                .andExpect(jsonPath("$.data.verificationQuestions.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+
+        perform(post("/api/jd/analyze")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Java 后端开发工程师",
+                                  "rawDescription": "熟悉 Java、Python、Go 等语言的后端开发，负责接口设计和系统交付。"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hardRequirements[?(@.type == '岗位推断')]").exists())
+                .andExpect(jsonPath("$.data.technologyClusters[?(@.core == 'Java 后端')].relatedStack[?(@ == 'Spring Boot')]").exists())
+                .andExpect(jsonPath("$.data.technologyClusters[?(@.core == 'Java 后端')].relatedStack[?(@ == 'Elasticsearch（场景扩展）')]").exists());
 
         perform(get("/api/match/report"))
                 .andExpect(status().isOk())

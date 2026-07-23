@@ -18,12 +18,34 @@
     }
   ],
   "experienceRequirements": ["经验、学历、年限、职责或业务要求"],
-  "bonus": ["加分项或优先项"]
+  "bonus": ["加分项或优先项"],
+  "hardRequirements": [
+    {
+      "requirement": "可被候选人验证的硬性或关键能力",
+      "type": "JD明确/岗位推断/生态推断/场景推断",
+      "evidence": "原文依据；如果是推断，说明由哪些岗位词或业务场景推导",
+      "confidence": "高/中/低"
+    }
+  ],
+  "technologyClusters": [
+    {
+      "category": "语言与框架/数据与搜索/基础设施与治理/业务能力",
+      "core": "核心能力或场景",
+      "relatedStack": ["由核心能力映射出的相关技术栈"],
+      "reasoning": "说明为什么映射，以及候选人需要核验什么"
+    }
+  ],
+  "hiddenRequirements": ["JD没有直写、但从职责和业务场景可以合理推断的默认考察点"],
+  "verificationQuestions": ["用于检查候选人是否真的具备相关能力的问题"]
 }
 
 要求：
 1. keywords 最多 12 个，优先保留技术栈、业务方向、工具、框架和能力关键词。
 2. skills 最多 8 个，percent 必须是 0 到 100 的整数，表示该技能在本岗位中的重要程度。
 3. experienceRequirements 最多 6 条，bonus 最多 6 条。
-4. 如果某类信息 JD 中没有明确出现，请返回空数组。
-5. 全部内容使用中文，保留必要的英文技术名词。
+4. hardRequirements 最多 8 条。只有直接出现的内容才能标记为“JD明确”；根据岗位常识或技术生态推导的内容必须标记为“岗位推断”“生态推断”或“场景推断”，并写出证据和置信度。
+5. technologyClusters 最多 6 组。relatedStack 是候选核验清单，不是招聘方明确要求；例如 Java 后端可以先映射 Spring Boot、Spring MVC、MyBatis/JPA 等基础生态，再根据高并发、缓存、异步、搜索等语境补充 Redis、RocketMQ/Kafka、Elasticsearch 等扩展生态，并说明推导理由。
+6. hiddenRequirements 最多 6 条，关注接口契约、鉴权、幂等、测试、可观测性、故障处理、容量评估、方案取舍等默认考察点，但必须能从 JD 职责或场景合理推导。
+7. verificationQuestions 最多 6 条，问题要能验证真实项目经验，避免泛泛而谈。
+8. 如果某类信息无法合理判断，请返回空数组，不要编造公司或岗位事实。
+9. 全部内容使用中文，保留必要的英文技术名词。

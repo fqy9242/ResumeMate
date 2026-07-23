@@ -70,12 +70,83 @@
       </article>
       <article v-else-if="!hasAnalysis" class="glass-card empty-state">
         <h2>暂无分析结果</h2>
-        <p>粘贴岗位 JD 后点击“开始 AI 分析”，系统会提取关键词、技能优先级、经验要求和加分项。</p>
+        <p>粘贴岗位 JD 后点击“开始 AI 分析”，系统会拆解明确条件、岗位默认能力和相关技术生态。</p>
       </article>
       <article v-else class="summary-card">
         <h3>岗位总结卡片 <Icon name="sparkle" :size="18" /></h3>
         <p>{{ analysis.summary }}</p>
       </article>
+      <div
+        v-if="hasAnalysis && !analyzing && (analysis.hardRequirements.length || analysis.technologyClusters.length)"
+        class="jd-deep-analysis-grid"
+      >
+        <article class="glass-card jd-deep-card jd-hard-requirements-card">
+          <div class="jd-deep-card-heading">
+            <div>
+              <span class="jd-card-eyebrow">REQUIREMENT LOGIC</span>
+              <h3><Icon name="lock" :size="20" />硬性条件与岗位推断</h3>
+            </div>
+            <span class="soft-chip">可验证</span>
+          </div>
+          <p class="jd-deep-card-note">明确要求、岗位默认能力和技术生态推断分开标注，避免把“通常需要”误认为招聘方明示要求。</p>
+          <div class="jd-requirement-list">
+            <div v-for="item in analysis.hardRequirements" :key="`${item.requirement}-${item.type}`" class="jd-requirement-item">
+              <div class="jd-requirement-head">
+                <strong>{{ item.requirement }}</strong>
+                <span class="jd-requirement-type">{{ item.type }}</span>
+              </div>
+              <p>{{ item.evidence }}</p>
+              <span class="jd-confidence">置信度 {{ item.confidence }}</span>
+            </div>
+            <p v-if="!analysis.hardRequirements.length" class="muted-text">暂未形成可验证的条件。</p>
+          </div>
+        </article>
+        <article class="glass-card jd-deep-card jd-technology-cluster-card">
+          <div class="jd-deep-card-heading">
+            <div>
+              <span class="jd-card-eyebrow">STACK MAPPING</span>
+              <h3><Icon name="code" :size="20" />技术栈关系映射</h3>
+            </div>
+            <span class="soft-chip">场景化</span>
+          </div>
+          <p class="jd-deep-card-note">从语言、职责和业务场景映射出需要进一步核验的生态技术，而不是机械追加技术名词。</p>
+          <div class="jd-cluster-list">
+            <div v-for="cluster in analysis.technologyClusters" :key="`${cluster.category}-${cluster.core}`" class="jd-cluster-item">
+              <div class="jd-cluster-heading">
+                <span>{{ cluster.category }}</span>
+                <strong>{{ cluster.core }}</strong>
+              </div>
+              <div class="chip-row">
+                <span v-for="stack in cluster.relatedStack" :key="stack" class="gray-chip">{{ stack }}</span>
+              </div>
+              <p>{{ cluster.reasoning }}</p>
+            </div>
+            <p v-if="!analysis.technologyClusters.length" class="muted-text">暂未形成技术栈映射。</p>
+          </div>
+        </article>
+        <article v-if="analysis.hiddenRequirements.length" class="glass-card jd-deep-card">
+          <div class="jd-deep-card-heading">
+            <div>
+              <span class="jd-card-eyebrow">HIDDEN SIGNALS</span>
+              <h3><Icon name="radar" :size="20" />容易被忽略的默认考察点</h3>
+            </div>
+          </div>
+          <ul class="jd-insight-list">
+            <li v-for="item in analysis.hiddenRequirements" :key="item"><Icon name="check" :size="17" />{{ item }}</li>
+          </ul>
+        </article>
+        <article v-if="analysis.verificationQuestions.length" class="glass-card jd-deep-card">
+          <div class="jd-deep-card-heading">
+            <div>
+              <span class="jd-card-eyebrow">EVIDENCE CHECK</span>
+              <h3><Icon name="comment" :size="20" />建议核验的问题</h3>
+            </div>
+          </div>
+          <ol class="jd-question-list">
+            <li v-for="item in analysis.verificationQuestions" :key="item">{{ item }}</li>
+          </ol>
+        </article>
+      </div>
       <div v-if="hasAnalysis && !analyzing" class="jd-result-grid">
         <article class="glass-card">
           <h3><Icon name="key" :size="20" />岗位关键词</h3>
@@ -130,6 +201,10 @@ const analysis = ref({
   skills: [],
   experienceRequirements: [],
   bonus: [],
+  hardRequirements: [],
+  technologyClusters: [],
+  hiddenRequirements: [],
+  verificationQuestions: [],
 })
 
 const analysisStages = Object.freeze([
@@ -159,7 +234,11 @@ const hasAnalysis = computed(() => {
       current.keywords.length ||
       current.skills.length ||
       current.experienceRequirements.length ||
-      current.bonus.length,
+      current.bonus.length ||
+      current.hardRequirements.length ||
+      current.technologyClusters.length ||
+      current.hiddenRequirements.length ||
+      current.verificationQuestions.length,
   )
 })
 
@@ -211,6 +290,10 @@ const analyze = async () => {
       skills: Array.isArray(result?.skills) ? result.skills : [],
       experienceRequirements: Array.isArray(result?.experienceRequirements) ? result.experienceRequirements : [],
       bonus: Array.isArray(result?.bonus) ? result.bonus : [],
+      hardRequirements: Array.isArray(result?.hardRequirements) ? result.hardRequirements : [],
+      technologyClusters: Array.isArray(result?.technologyClusters) ? result.technologyClusters : [],
+      hiddenRequirements: Array.isArray(result?.hiddenRequirements) ? result.hiddenRequirements : [],
+      verificationQuestions: Array.isArray(result?.verificationQuestions) ? result.verificationQuestions : [],
     }
     noticeMessage.value = isFallbackResult.value ? analysis.value.source : '已调用 AI 完成 JD 分析。'
     storeJdText(rawDescription.value)
@@ -484,6 +567,159 @@ onBeforeUnmount(stopAnalysisProgress)
   white-space: nowrap;
 }
 
+.jd-deep-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.jd-deep-card {
+  min-width: 0;
+  padding: 24px;
+}
+
+.jd-deep-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.jd-deep-card-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 5px 0 0;
+  color: #1f2e43;
+}
+
+.jd-card-eyebrow {
+  color: #2770d8;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.jd-deep-card-note {
+  margin: 14px 0 0;
+  color: #667891;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.jd-requirement-list,
+.jd-cluster-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.jd-requirement-item,
+.jd-cluster-item {
+  padding: 14px 15px;
+  border: 1px solid rgba(55, 111, 180, 0.14);
+  border-radius: 12px;
+  background: rgba(247, 251, 255, 0.76);
+}
+
+.jd-requirement-head,
+.jd-cluster-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jd-requirement-head strong,
+.jd-cluster-heading strong {
+  color: #273a54;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.jd-requirement-type {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid rgba(11, 97, 216, 0.22);
+  border-radius: 999px;
+  color: #0b61d8;
+  background: rgba(222, 238, 255, 0.72);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.jd-requirement-item p,
+.jd-cluster-item p {
+  margin: 8px 0 0;
+  color: #718198;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.jd-confidence {
+  display: inline-block;
+  margin-top: 9px;
+  color: #4d8a76;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.jd-cluster-heading {
+  align-items: center;
+}
+
+.jd-cluster-heading span {
+  color: #6f829d;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.jd-cluster-heading strong {
+  color: #0b61d8;
+}
+
+.jd-cluster-item .chip-row {
+  margin-top: 11px;
+}
+
+.jd-insight-list,
+.jd-question-list {
+  display: grid;
+  gap: 11px;
+  margin: 18px 0 0;
+  padding: 0;
+  color: #40546f;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.jd-insight-list {
+  list-style: none;
+}
+
+.jd-insight-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.jd-insight-list .svg-icon {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: #14a3a0;
+}
+
+.jd-question-list {
+  padding-left: 21px;
+}
+
+.jd-question-list li::marker {
+  color: #0b61d8;
+  font-weight: 800;
+}
+
 @keyframes jdProgressGlint {
   from {
     translate: -16px 0;
@@ -534,6 +770,10 @@ onBeforeUnmount(stopAnalysisProgress)
 }
 
 @media (max-width: 840px) {
+  .jd-deep-analysis-grid {
+    grid-template-columns: 1fr;
+  }
+
   .jd-analysis-stages {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

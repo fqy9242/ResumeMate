@@ -56,11 +56,31 @@ public final class AiModels {
             List<String> keywords,
             List<JdSkill> skills,
             List<String> experienceRequirements,
-            List<String> bonus
+            List<String> bonus,
+            List<JdHardRequirement> hardRequirements,
+            List<JdTechnologyCluster> technologyClusters,
+            List<String> hiddenRequirements,
+            List<String> verificationQuestions
     ) {
     }
 
     public record JdSkill(String label, String priority, int percent) {
+    }
+
+    public record JdHardRequirement(
+            String requirement,
+            String type,
+            String evidence,
+            String confidence
+    ) {
+    }
+
+    public record JdTechnologyCluster(
+            String category,
+            String core,
+            List<String> relatedStack,
+            String reasoning
+    ) {
     }
 
     public record MatchReport(

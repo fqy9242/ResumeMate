@@ -9,9 +9,11 @@ import top.codeflux.resumeMate.domain.AiModels.AdviceStep;
 import top.codeflux.resumeMate.domain.AiModels.GenerateResumeRequest;
 import top.codeflux.resumeMate.domain.AiModels.HelpAssistantAnswer;
 import top.codeflux.resumeMate.domain.AiModels.HelpAssistantRequest;
+import top.codeflux.resumeMate.domain.AiModels.JdHardRequirement;
 import top.codeflux.resumeMate.domain.AiModels.JdAnalysis;
 import top.codeflux.resumeMate.domain.AiModels.JdAnalysisRequest;
 import top.codeflux.resumeMate.domain.AiModels.JdSkill;
+import top.codeflux.resumeMate.domain.AiModels.JdTechnologyCluster;
 import top.codeflux.resumeMate.domain.AiModels.MatchAnalysisRequest;
 import top.codeflux.resumeMate.domain.AiModels.MatchReport;
 import top.codeflux.resumeMate.domain.AiModels.MatchMetric;
@@ -52,15 +54,16 @@ import java.util.Set;
 public class ResumeAiService {
 
     private static final List<String> KEYWORD_CANDIDATES = List.of(
-            "Java", "Spring Boot", "Spring Cloud", "MyBatis", "MyBatis-Plus", "Redis", "MySQL",
-            "PostgreSQL", "MongoDB", "RabbitMQ", "Kafka", "Docker", "Kubernetes", "Linux",
-            "Vue", "Vue 3", "React", "TypeScript", "JavaScript", "Node.js", "Next.js", "Vite",
-            "Webpack", "性能优化", "工程化", "微前端", "前端架构", "后端开发", "接口设计",
-            "系统设计", "高并发", "分布式", "数据分析", "Python", "机器学习", "大模型", "AI"
+            "Java", "Spring Boot", "Spring Cloud", "Spring MVC", "Spring Security", "MyBatis", "MyBatis-Plus",
+            "Redis", "MySQL", "PostgreSQL", "MongoDB", "RabbitMQ", "Kafka", "RocketMQ", "Elasticsearch",
+            "Docker", "Kubernetes", "Linux", "Vue", "Vue 3", "React", "TypeScript", "JavaScript", "Node.js",
+            "Next.js", "Vite", "Webpack", "性能优化", "工程化", "微前端", "前端架构", "后端开发", "接口设计",
+            "系统设计", "高并发", "分布式", "消息队列", "缓存", "服务治理", "数据分析", "Python", "机器学习",
+            "大模型", "AI"
     );
     private static final List<String> SKILL_CANDIDATES = List.of(
-            "Java", "Spring Boot", "Spring Cloud", "MyBatis", "MyBatis-Plus", "Redis", "MySQL",
-            "PostgreSQL", "MongoDB", "RabbitMQ", "Kafka", "Docker", "Kubernetes", "Linux",
+            "Java", "Spring Boot", "Spring Cloud", "Spring MVC", "Spring Security", "MyBatis", "MyBatis-Plus", "Redis", "MySQL",
+            "PostgreSQL", "MongoDB", "RabbitMQ", "Kafka", "RocketMQ", "Elasticsearch", "Docker", "Kubernetes", "Linux",
             "Vue.js", "Vue 3", "React", "TypeScript", "JavaScript", "Node.js", "Next.js", "Vite",
             "Webpack", "Python", "Django", "Flask", "FastAPI", "C++", "Go", "机器学习", "深度学习",
             "大模型", "NLP", "数据分析", "SQL", "微服务", "高并发", "系统设计", "性能优化"
@@ -871,23 +874,31 @@ public class ResumeAiService {
         String summary = clean(analysis.path("summary").asText());
         List<String> experienceRequirements = textList(analysis.path("experienceRequirements"), 6);
         List<String> bonus = textList(analysis.path("bonus"), 6);
+        List<JdHardRequirement> hardRequirements = parseJdHardRequirements(analysis.path("hardRequirements"));
+        List<JdTechnologyCluster> technologyClusters = parseJdTechnologyClusters(analysis.path("technologyClusters"));
+        List<String> hiddenRequirements = textList(analysis.path("hiddenRequirements"), 6);
+        List<String> verificationQuestions = textList(analysis.path("verificationQuestions"), 6);
         if (!hasText(summary) && keywords.isEmpty() && skills.isEmpty()) {
             throw new IOException("OpenAI response has no usable JD analysis fields");
         }
-        return new JdAnalysis(
+        return enrichJdAnalysis(request, new JdAnalysis(
                 "AI模型返回",
                 choose(summary, summarizeJd(request, keywords)),
                 keywords,
                 skills,
                 experienceRequirements,
-                bonus
-        );
+                bonus,
+                hardRequirements,
+                technologyClusters,
+                hiddenRequirements,
+                verificationQuestions
+        ));
     }
 
     private JdAnalysis localJdAnalysis(JdAnalysisRequest request, String source) {
         String rawText = clean(request.rawDescription());
         List<String> keywords = extractKeywords(rawText);
-        return new JdAnalysis(
+        return enrichJdAnalysis(request, new JdAnalysis(
                 source,
                 summarizeJd(request, keywords),
                 keywords,
@@ -896,12 +907,227 @@ public class ResumeAiService {
                         .map(keyword -> new JdSkill(keyword, priorityOf(rawText, keyword), percentOf(rawText, keyword)))
                         .toList(),
                 extractSentences(rawText, List.of("经验", "年", "学历", "本科", "硕士", "职责", "要求")),
-                extractSentences(rawText, List.of("加分", "优先", "熟悉", "了解", "最佳"))
-        );
+                extractSentences(rawText, List.of("加分", "优先", "熟悉", "了解", "最佳")),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of()
+        ));
     }
 
     private JdAnalysis emptyJdAnalysis() {
-        return new JdAnalysis("", "", List.of(), List.of(), List.of(), List.of());
+        return new JdAnalysis("", "", List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
+    private JdAnalysis enrichJdAnalysis(JdAnalysisRequest request, JdAnalysis analysis) {
+        String rawText = clean(request == null ? "" : request.rawDescription());
+        List<String> keywords = safeList(analysis.keywords());
+        List<JdHardRequirement> hardRequirements = safeList(analysis.hardRequirements());
+        List<JdTechnologyCluster> technologyClusters = safeList(analysis.technologyClusters());
+        List<String> hiddenRequirements = safeList(analysis.hiddenRequirements());
+        List<String> verificationQuestions = safeList(analysis.verificationQuestions());
+        if (hardRequirements.isEmpty()) {
+            hardRequirements = inferHardRequirements(request, rawText, keywords);
+        }
+        if (technologyClusters.isEmpty()) {
+            technologyClusters = inferTechnologyClusters(request, rawText, keywords);
+        }
+        if (hiddenRequirements.isEmpty()) {
+            hiddenRequirements = inferHiddenRequirements(rawText);
+        }
+        if (verificationQuestions.isEmpty()) {
+            verificationQuestions = inferVerificationQuestions(rawText, technologyClusters);
+        }
+        return new JdAnalysis(
+                analysis.source(),
+                analysis.summary(),
+                keywords,
+                safeList(analysis.skills()),
+                safeList(analysis.experienceRequirements()),
+                safeList(analysis.bonus()),
+                hardRequirements,
+                technologyClusters,
+                hiddenRequirements,
+                verificationQuestions
+        );
+    }
+
+    private List<JdHardRequirement> parseJdHardRequirements(JsonNode node) {
+        if (!node.isArray()) {
+            return List.of();
+        }
+        List<JdHardRequirement> values = new ArrayList<>();
+        node.forEach(item -> {
+            String requirement = clean(item.path("requirement").asText());
+            if (!hasText(requirement)) {
+                requirement = clean(item.asText());
+            }
+            if (!hasText(requirement)) {
+                return;
+            }
+            addHardRequirement(
+                    values,
+                    requirement,
+                    choose(clean(item.path("type").asText()), "JD明确"),
+                    clean(item.path("evidence").asText()),
+                    choose(clean(item.path("confidence").asText()), "中")
+            );
+        });
+        return values.stream().limit(8).toList();
+    }
+
+    private List<JdTechnologyCluster> parseJdTechnologyClusters(JsonNode node) {
+        if (!node.isArray()) {
+            return List.of();
+        }
+        List<JdTechnologyCluster> values = new ArrayList<>();
+        node.forEach(item -> {
+            String category = clean(item.path("category").asText());
+            String core = clean(item.path("core").asText());
+            List<String> relatedStack = textList(item.path("relatedStack"), 8);
+            String reasoning = clean(item.path("reasoning").asText());
+            if (!hasText(core) && relatedStack.isEmpty()) {
+                return;
+            }
+            addTechnologyCluster(values, choose(category, "技术栈"), choose(core, "待核验技术栈"), relatedStack, reasoning);
+        });
+        return values.stream().limit(6).toList();
+    }
+
+    private List<JdHardRequirement> inferHardRequirements(JdAnalysisRequest request, String rawText, List<String> keywords) {
+        List<JdHardRequirement> values = new ArrayList<>();
+        for (String sentence : extractSentences(rawText, List.of("必须", "要求", "熟练", "精通", "至少", "本科", "硕士", "博士", "年以上", "优先"))) {
+            addHardRequirement(values, compact(sentence), "JD明确", "原文提到：" + compact(sentence), "高");
+        }
+
+        String context = clean((request == null ? "" : request.title()) + " " + rawText);
+        boolean backend = containsAny(context, List.of("后端", "服务端", "Java开发", "后端开发", "服务开发"));
+        boolean frontend = containsAny(context, List.of("前端", "Web开发", "页面开发"));
+        if (backend) {
+            addHardRequirement(values, "具备服务端接口开发与线上交付能力", "岗位推断", "岗位名称或职责出现后端/服务端开发，需核验是否能独立完成接口设计、开发和交付。", "高");
+        }
+        if (frontend) {
+            addHardRequirement(values, "具备前端应用开发与工程化交付能力", "岗位推断", "岗位名称或职责出现前端/Web开发，需核验组件、构建和发布能力。", "高");
+        }
+        if (backend && containsIgnoreCase(context, "Java")) {
+            addHardRequirement(values, "具备 Java Web 生态的工程化开发能力", "岗位推断", "JD 提到 Java 后端开发；通常需要核验 Spring Boot、数据库访问和常用中间件的真实项目经验，但这些不代表招聘方已经明示。", "中");
+        }
+        if (backend && containsIgnoreCase(context, "Python")) {
+            addHardRequirement(values, "具备 Django、FastAPI 等 Python 服务框架的实际开发能力", "生态推断", "JD 提到 Python 后端开发；具体框架需要以招聘方技术栈或面试要求为准。", "中");
+        }
+        if (backend && containsAny(context, List.of("高并发", "性能", "分布式", "微服务", "稳定性"))) {
+            addHardRequirement(values, "具备缓存、消息队列、数据库和服务治理等分布式基础能力", "场景推断", "JD 出现高并发、性能、分布式或稳定性场景，通常需要解释流量、异步和故障治理方案。", "中");
+        }
+        if (containsAny(context, List.of("搜索", "检索", "全文", "日志", "推荐"))) {
+            addHardRequirement(values, "具备搜索或检索链路设计能力", "场景推断", "JD 出现搜索、检索、全文、日志或推荐场景，建议核验倒排索引、分词和数据同步方案。", "中");
+        }
+        if (values.isEmpty() && !keywords.isEmpty()) {
+            addHardRequirement(values, "能够将 JD 中的核心技术用于真实项目交付", "岗位推断", "当前 JD 只提供了技术线索，尚未给出足够明确的硬性条件。", "低");
+        }
+        return values.stream().limit(8).toList();
+    }
+
+    private List<JdTechnologyCluster> inferTechnologyClusters(JdAnalysisRequest request, String rawText, List<String> keywords) {
+        List<JdTechnologyCluster> values = new ArrayList<>();
+        String context = clean((request == null ? "" : request.title()) + " " + rawText);
+        boolean backend = containsAny(context, List.of("后端", "服务端", "Java开发", "后端开发", "服务开发"));
+        if (backend && containsIgnoreCase(context, "Java")) {
+            List<String> related = new ArrayList<>();
+            addIfMissing(related, "Spring Boot", true);
+            addIfMissing(related, "Spring MVC", true);
+            addIfMissing(related, "MyBatis / JPA", true);
+            addIfMissing(related, "Redis", containsAny(context, List.of("缓存", "高并发", "性能", "会话")));
+            addIfMissing(related, "RocketMQ / Kafka / RabbitMQ", containsAny(context, List.of("消息", "异步", "削峰", "解耦", "订单", "支付")));
+            addIfMissing(related, "Elasticsearch", containsAny(context, List.of("搜索", "检索", "全文", "日志", "推荐")));
+            addIfMissing(related, "Spring Cloud / 服务治理", containsAny(context, List.of("微服务", "分布式", "服务治理")));
+            addIfMissing(related, "Redis（常见扩展）", !containsAny(context, List.of("缓存", "高并发", "性能", "会话")));
+            addIfMissing(related, "RocketMQ / Kafka / RabbitMQ（场景扩展）", !containsAny(context, List.of("消息", "异步", "削峰", "解耦", "订单", "支付")));
+            addIfMissing(related, "Elasticsearch（场景扩展）", !containsAny(context, List.of("搜索", "检索", "全文", "日志", "推荐")));
+            addTechnologyCluster(values, "语言与框架", "Java 后端", related,
+                    "Java 是能力入口。Spring Boot、Spring MVC、MyBatis/JPA 属于常见基础生态；Redis、消息队列和 Elasticsearch 属于常见扩展生态，是否需要取决于业务场景。列表中的技术需要结合原文和项目经历逐项核验，不默认视为硬性要求。");
+        }
+        if (backend && containsIgnoreCase(context, "Python")) {
+            addTechnologyCluster(values, "语言与框架", "Python 后端", List.of("Django", "FastAPI", "Flask"),
+                    "Python 后端通常需要明确 Web 框架和接口服务形态，建议从项目经历中补充实际使用证据。");
+        }
+        if (containsAny(context, List.of("高并发", "性能", "分布式", "微服务", "稳定性"))) {
+            addTechnologyCluster(values, "基础设施与治理", "高并发 / 分布式场景", List.of("Redis", "消息队列", "限流与降级", "链路追踪"),
+                    "场景词比单个框架更能决定面试深度，重点核验容量估算、一致性、故障恢复和可观测性。");
+        }
+        if (containsAny(context, List.of("搜索", "检索", "全文", "日志", "推荐"))) {
+            addTechnologyCluster(values, "数据与搜索", "搜索 / 检索链路", List.of("Elasticsearch", "倒排索引", "分词", "数据同步"),
+                    "搜索类场景通常要求解释索引设计、查询性能和数据一致性，不能只停留在会调用 SDK。");
+        }
+        if (values.isEmpty() && !keywords.isEmpty()) {
+            addTechnologyCluster(values, "JD技术线索", "已识别技术方向", keywords.stream().limit(8).toList(),
+                    "当前 JD 信息不足以完成生态映射，建议补充岗位职责、业务场景和上线环境。");
+        }
+        return values.stream().limit(6).toList();
+    }
+
+    private List<String> inferHiddenRequirements(String rawText) {
+        List<String> values = new ArrayList<>();
+        if (containsAny(rawText, List.of("接口", "API", "服务"))) {
+            values.add("接口契约、鉴权、幂等、异常处理和兼容性通常是默认考察点。");
+        }
+        if (containsAny(rawText, List.of("高并发", "性能", "分布式", "微服务", "稳定性"))) {
+            values.add("招聘方可能默认候选人能解释容量评估、缓存一致性、限流降级和故障定位。");
+        }
+        if (containsAny(rawText, List.of("负责", "设计", "架构", "主导"))) {
+            values.add("职责动词包含设计或主导，说明面试可能关注方案取舍、技术决策和落地结果，而不只是编码。");
+        }
+        if (containsAny(rawText, List.of("团队", "协作", "沟通", "跨部门"))) {
+            values.add("团队协作要求通常需要用具体协作对象、冲突处理和推进结果来证明。");
+        }
+        if (values.isEmpty()) {
+            values.add("JD 没有写全默认条件，建议从业务场景、交付责任和线上问题反推面试关注点。");
+        }
+        return values.stream().limit(6).toList();
+    }
+
+    private List<String> inferVerificationQuestions(String rawText, List<JdTechnologyCluster> clusters) {
+        List<String> values = new ArrayList<>();
+        if (containsAny(rawText, List.of("Java", "后端", "服务端"))) {
+            values.add("能否说明一次 Java 服务从接口设计、数据访问到上线监控的完整链路？");
+        }
+        if (containsAny(rawText, List.of("高并发", "性能", "分布式"))) {
+            values.add("如果流量突然放大，缓存、消息队列、数据库和降级策略会如何组合？");
+        }
+        if (containsAny(rawText, List.of("搜索", "检索", "全文", "日志", "推荐"))) {
+            values.add("如果使用 Elasticsearch，如何处理索引设计、分词、数据同步和查询性能？");
+        }
+        if (containsAny(rawText, List.of("接口", "API", "服务"))) {
+            values.add("如何保证接口的鉴权、幂等、异常处理和版本兼容？");
+        }
+        if (clusters.size() > 1) {
+            values.add("这些技术栈之间的边界和选型依据是什么，是否有真实项目证据？");
+        }
+        return values.stream().distinct().limit(6).toList();
+    }
+
+    private void addHardRequirement(List<JdHardRequirement> values, String requirement, String type, String evidence, String confidence) {
+        if (!hasText(requirement) || values.stream().anyMatch(item -> item.requirement().equalsIgnoreCase(requirement))) {
+            return;
+        }
+        values.add(new JdHardRequirement(compact(requirement), choose(type, "岗位推断"), compact(evidence), choose(confidence, "中")));
+    }
+
+    private void addTechnologyCluster(List<JdTechnologyCluster> values, String category, String core, List<String> relatedStack, String reasoning) {
+        if (!hasText(core) || values.stream().anyMatch(item -> item.core().equalsIgnoreCase(core))) {
+            return;
+        }
+        values.add(new JdTechnologyCluster(
+                choose(category, "技术栈"),
+                core,
+                safeList(relatedStack).stream().filter(this::hasText).distinct().limit(8).toList(),
+                compact(reasoning)
+        ));
+    }
+
+    private void addIfMissing(List<String> values, String value, boolean condition) {
+        if (condition && values.stream().noneMatch(item -> item.equalsIgnoreCase(value))) {
+            values.add(value);
+        }
     }
 
     private List<String> extractKeywords(String text) {
