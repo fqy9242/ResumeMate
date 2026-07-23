@@ -30,7 +30,7 @@
         </button>
       </nav>
 
-      <button class="generate-button" :class="{ active: currentRoute.path === '/generate' }" @click="go('generate')">
+      <button type="button" class="generate-button" :class="{ active: currentRoute.path === '/generate' }" @click="go('generate')">
         <Icon name="sparkle" :size="22" />
         <span>简历生成</span>
       </button>
@@ -44,11 +44,11 @@
             返回修改
           </button>
           <div class="topbar-actions export-actions">
-            <button class="soft-button" @click="go('generate')"><Icon name="style" :size="20" />切换模板</button>
-            <button class="soft-button" @click="saveVersion"><Icon name="save" :size="20" />保存当前版本</button>
+            <button type="button" class="soft-button" @click="go('generate')"><Icon name="style" :size="20" />切换模板</button>
+            <button type="button" class="soft-button" @click="saveVersion"><Icon name="save" :size="20" />保存当前版本</button>
             <span class="toolbar-divider"></span>
-            <button class="outline-button" @click="exportWord"><Icon name="word" :size="20" />导出 Word</button>
-            <button class="primary-button compact" @click="exportPdf"><Icon name="pdf" :size="20" />导出 PDF</button>
+            <button type="button" class="outline-button" @click="exportWord"><Icon name="word" :size="20" />导出 Word</button>
+            <button type="button" class="primary-button compact" @click="exportPdf"><Icon name="pdf" :size="20" />导出 PDF</button>
           </div>
         </template>
         <template v-else>
@@ -108,7 +108,7 @@
                 </div>
               </section>
             </div>
-            <button class="icon-button" @click="go('settings')"><Icon name="settings" :size="24" /></button>
+            <button type="button" class="icon-button" title="系统设置" aria-label="系统设置" @click="go('settings')"><Icon name="settings" :size="24" /></button>
             <div ref="helpMenu" class="help-menu">
               <button
                 type="button"

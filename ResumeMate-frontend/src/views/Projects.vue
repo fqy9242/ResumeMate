@@ -11,8 +11,8 @@
           <p><Icon name="calendar" :size="18" />{{ project.period }}</p>
         </div>
         <div class="project-actions">
-          <button @click="startEdit(project)"><Icon name="edit" :size="24" /></button>
-          <button @click="removeProject(project)"><Icon name="trash" :size="24" /></button>
+          <button type="button" title="编辑项目" aria-label="编辑项目" data-tooltip="编辑项目" @click="startEdit(project)"><Icon name="edit" :size="24" /></button>
+          <button type="button" title="删除项目" aria-label="删除项目" data-tooltip="删除项目" @click="removeProject(project)"><Icon name="trash" :size="24" /></button>
         </div>
       </div>
       <div class="chip-row">
@@ -37,7 +37,7 @@
         </div>
       </div>
       <div class="project-footer">
-        <button class="primary-button" :disabled="optimizingProjectId === project.id" @click="optimizeProject(project)">
+        <button type="button" class="primary-button" :disabled="optimizingProjectId === project.id" @click="optimizeProject(project)">
           <span v-if="optimizingProjectId === project.id" class="mini-spinner" aria-hidden="true"></span>
           <Icon v-else name="sparkle" :size="22" />{{ optimizingProjectId === project.id ? '正在优化...' : 'AI 优化项目描述' }}
         </button>
@@ -75,7 +75,7 @@
         <button type="button" class="primary-button" @click="saveProject">保存项目</button>
       </div>
     </article>
-    <button class="add-dashed-card" @click="startCreate">
+    <button type="button" class="add-dashed-card" @click="startCreate">
       <span><Icon name="plus" :size="30" /></span>
       <strong>添加项目经历</strong>
       <p>丰富项目经验，提升匹配成功率</p>
@@ -131,6 +131,10 @@ const cancelEdit = () => {
 }
 
 const saveProject = async () => {
+  if (!projectForm.value.name.trim()) {
+    projectMessage.value = '请先填写项目名称。'
+    return
+  }
   const payload = {
     ...projectForm.value,
     id: projectForm.value.id || `project-${Date.now()}`,
@@ -138,9 +142,16 @@ const saveProject = async () => {
     responsibilities: projectForm.value.responsibilities || [],
     highlights: projectForm.value.highlights || [],
   }
-  await api.saveProject(payload)
-  await loadProjects()
-  cancelEdit()
+  projectMessage.value = '正在保存项目...'
+  try {
+    await api.saveProject(payload)
+    await loadProjects()
+    cancelEdit()
+    projectMessage.value = '项目已保存。'
+  } catch (error) {
+    console.warn('Failed to save project', error)
+    projectMessage.value = '项目保存失败，请确认后端服务已启动后重试。'
+  }
 }
 
 const optimizeProject = async (project) => {
@@ -161,8 +172,17 @@ const optimizeProject = async (project) => {
 }
 
 const removeProject = async (project) => {
-  await api.deleteProject(project.id)
-  projects.value = projects.value.filter((item) => item.id !== project.id)
+  if (!project?.id || !window.confirm(`确认删除“${project.name || '未命名项目'}”？`)) {
+    return
+  }
+  try {
+    await api.deleteProject(project.id)
+    projects.value = projects.value.filter((item) => item.id !== project.id)
+    projectMessage.value = '项目已删除。'
+  } catch (error) {
+    console.warn('Failed to delete project', error)
+    projectMessage.value = '项目删除失败，请稍后重试。'
+  }
 }
 
 onMounted(async () => {

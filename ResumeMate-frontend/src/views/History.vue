@@ -10,6 +10,7 @@
         <input v-model="keyword" placeholder="搜索简历名称或目标岗位..." />
       </div>
     </div>
+    <p v-if="notice" class="save-feedback left" aria-live="polite">{{ notice }}</p>
     <div class="history-table-head">
       <span>简历名称</span>
       <span>目标岗位</span>
@@ -74,6 +75,7 @@ import { useRouter } from 'vue-router'
 const router = useRouter()
 const historyRecords = ref([])
 const keyword = ref('')
+const notice = ref('')
 const currentPage = ref(1)
 const pageSize = 8
 
@@ -113,27 +115,48 @@ const loadHistory = async () => {
 const resolveResume = async (record) => record.resume || api.getPreviewResume()
 
 const preview = async (record) => {
-  const resume = await resolveResume(record)
-  storeResume(resume)
-  router.push('/preview')
+  try {
+    const resume = await resolveResume(record)
+    storeResume(resume)
+    router.push('/preview')
+  } catch (error) {
+    console.warn('Failed to preview history record', error)
+    notice.value = error.message || '预览失败，请稍后重试。'
+  }
 }
 
 const reoptimize = async (record) => {
-  const resume = await resolveResume(record)
-  storeResume(resume)
-  router.push('/optimize')
+  try {
+    const resume = await resolveResume(record)
+    storeResume(resume)
+    router.push('/optimize')
+  } catch (error) {
+    console.warn('Failed to reopen history record', error)
+    notice.value = error.message || '打开优化页面失败，请稍后重试。'
+  }
 }
 
 const download = async (record) => {
-  const resume = await resolveResume(record)
-  const { blob, filename } = await api.exportResumePdf(resume)
-  saveBlob(blob, filename)
+  try {
+    const resume = await resolveResume(record)
+    const { blob, filename } = await api.exportResumePdf(resume)
+    saveBlob(blob, filename)
+  } catch (error) {
+    console.warn('Failed to download history record', error)
+    notice.value = error.message || '下载失败，请稍后重试。'
+  }
 }
 
 const remove = async (record) => {
-  if (!record.id) return
-  await api.deleteHistory(record.id)
-  historyRecords.value = historyRecords.value.filter((item) => item.id !== record.id)
+  if (!record.id || !window.confirm(`确认删除“${record.name || '历史记录'}”？`)) return
+  try {
+    await api.deleteHistory(record.id)
+    historyRecords.value = historyRecords.value.filter((item) => item.id !== record.id)
+    notice.value = '历史记录已删除。'
+  } catch (error) {
+    console.warn('Failed to delete history record', error)
+    notice.value = error.message || '删除失败，请稍后重试。'
+  }
 }
 
 onMounted(async () => {
@@ -141,6 +164,7 @@ onMounted(async () => {
     await loadHistory()
   } catch (error) {
     console.warn('Failed to load history records', error)
+    notice.value = error.message || '历史记录加载失败，请确认后端服务已启动。'
   }
 })
 </script>

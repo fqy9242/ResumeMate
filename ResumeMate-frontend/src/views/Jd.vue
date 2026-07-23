@@ -19,7 +19,7 @@
           <label class="field"><span>公司</span><input v-model="company" placeholder="例如：某互联网大厂" /></label>
           <p class="jd-panel-note">职责、要求、技能和加分项会由 AI 根据左侧 JD 自动提取。</p>
         </section>
-        <button class="primary-button block analyze-button" :disabled="!rawDescription.trim() || analyzing" @click="analyze">
+        <button type="button" class="primary-button block analyze-button" :disabled="!rawDescription.trim() || analyzing" @click="analyze">
           <span v-if="analyzing" class="mini-spinner analyze-spinner" aria-hidden="true"></span>
           <Icon v-else name="sync" :size="22" />{{ analyzing ? 'AI 分析中...' : '开始 AI 分析' }}
         </button>

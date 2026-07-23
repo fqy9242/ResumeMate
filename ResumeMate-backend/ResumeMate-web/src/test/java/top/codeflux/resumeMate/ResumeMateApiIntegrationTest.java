@@ -101,6 +101,14 @@ class ResumeMateApiIntegrationTest {
     }
 
     @Test
+    void apiReturnsStructuredErrorForMissingResume() throws Exception {
+        perform(get("/api/resume-documents/resume-does-not-exist"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("简历不存在: resume-does-not-exist"));
+    }
+
+    @Test
     void userOwnedDataIsIsolatedBetweenAccounts() throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String tokenA = registerToken("owner_a_" + suffix);

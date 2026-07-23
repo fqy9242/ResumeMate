@@ -16,7 +16,7 @@
         <section class="glass-card progress-card">
           <div class="card-line"><span>当前可生成内容</span><b>{{ resumeCompleteness }}%</b></div>
           <div class="meter-track"><span :style="{ width: `${resumeCompleteness}%` }"></span></div>
-          <button class="primary-button block" :disabled="exporting || !targetRole.trim()" @click="generate">
+          <button type="button" class="primary-button block" :disabled="exporting || !targetRole.trim()" @click="generate">
             <Icon name="pdf" :size="20" />{{ generateButtonText }}
           </button>
         </section>

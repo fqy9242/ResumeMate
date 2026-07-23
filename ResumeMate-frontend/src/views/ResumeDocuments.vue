@@ -46,6 +46,8 @@
       <p v-if="uploadMessage" class="save-feedback left">{{ uploadMessage }}</p>
     </article>
 
+    <p v-if="documentMessage" class="save-feedback left" aria-live="polite">{{ documentMessage }}</p>
+
     <div class="resume-doc-table-head">
       <span>简历名称</span>
       <span>对应职位</span>
@@ -277,6 +279,7 @@ const router = useRouter()
 const relatedJobPageSize = 20
 const documents = ref([])
 const keyword = ref('')
+const documentMessage = ref('')
 const editingDocument = ref(null)
 const saving = ref(false)
 const sharingId = ref('')
@@ -437,6 +440,7 @@ const cancelEdit = () => {
 const saveEdit = async () => {
   if (!editingDocument.value || saving.value) return
   saving.value = true
+  documentMessage.value = '正在保存简历设置...'
   try {
     await api.updateResumeDocument(editingDocument.value.id, {
       ...editingDocument.value,
@@ -444,8 +448,10 @@ const saveEdit = async () => {
     })
     await loadDocuments()
     cancelEdit()
+    documentMessage.value = '简历设置已保存。'
   } catch (error) {
     console.warn('Failed to update resume document', error)
+    documentMessage.value = error.message || '保存失败，请稍后重试。'
   } finally {
     saving.value = false
   }
@@ -458,9 +464,10 @@ const share = async (document) => {
   try {
     shareResult.value = await api.shareResumeDocument(document.id)
     await loadDocuments()
+    shareMessage.value = '分享链接已生成。'
   } catch (error) {
     console.warn('Failed to share resume document', error)
-    shareMessage.value = '分享失败，请稍后重试。'
+    shareMessage.value = error.message || '分享失败，请稍后重试。'
   } finally {
     sharingId.value = ''
   }
@@ -474,8 +481,10 @@ const review = async (document) => {
     documents.value = documents.value.map((item) =>
       item.id === document.id ? { ...item, review: reviewResult.value } : item
     )
+    documentMessage.value = '简历评分已更新。'
   } catch (error) {
     console.warn('Failed to review resume document', error)
+    documentMessage.value = error.message || '评分失败，请稍后重试。'
   } finally {
     reviewingId.value = ''
   }
@@ -527,16 +536,28 @@ const copyShareLink = async () => {
 }
 
 const download = async (document) => {
-  const { blob, filename } = await api.downloadResumeDocument(document.id)
-  saveBlob(blob, filename)
+  try {
+    const { blob, filename } = await api.downloadResumeDocument(document.id)
+    saveBlob(blob, filename)
+  } catch (error) {
+    console.warn('Failed to download resume document', error)
+    documentMessage.value = error.message || '下载失败，请稍后重试。'
+  }
 }
 
 const remove = async (document) => {
   if (!window.confirm(`确认删除“${document.name || document.fileName}”？`)) {
     return
   }
-  await api.deleteResumeDocument(document.id)
-  documents.value = documents.value.filter((item) => item.id !== document.id)
+  try {
+    await api.deleteResumeDocument(document.id)
+    documents.value = documents.value.filter((item) => item.id !== document.id)
+    documentMessage.value = '简历已删除。'
+  } catch (error) {
+    console.warn('Failed to delete resume document', error)
+    documentMessage.value = error.message || '删除失败，请稍后重试。'
+    return
+  }
   if (editingDocument.value?.id === document.id) {
     cancelEdit()
   }
@@ -555,6 +576,7 @@ onMounted(async () => {
     await loadDocuments()
   } catch (error) {
     console.warn('Failed to load resume documents', error)
+    documentMessage.value = error.message || '简历列表加载失败，请确认后端服务已启动。'
   }
 })
 </script>

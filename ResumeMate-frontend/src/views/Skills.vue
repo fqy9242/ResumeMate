@@ -5,7 +5,7 @@
         <h1>技能与特长</h1>
         <p>管理并评估您的专业技能，AI将据此为您匹配最合适的岗位机会。</p>
       </div>
-      <button class="outline-button" :disabled="extractingSkills" @click="extractSkills">
+      <button type="button" class="outline-button" :disabled="extractingSkills" @click="extractSkills">
         <span v-if="extractingSkills" class="mini-spinner" aria-hidden="true"></span>
         <Icon v-else name="sparkle" :size="18" />{{ extractingSkills ? '正在提取...' : 'AI 技能提取' }}
       </button>
@@ -36,13 +36,13 @@
             <input v-model.number="skillForm.percent" type="range" min="0" max="100" />
             <div class="slider-labels"><span>了解</span><span>熟悉</span><span>掌握</span><span>精通</span></div>
           </div>
-          <button class="primary-button block" @click="saveSkill"><Icon name="save" :size="22" />保存技能</button>
+          <button type="button" class="primary-button block" @click="saveSkill"><Icon name="save" :size="22" />保存技能</button>
         </section>
         <section class="ai-suggestion">
           <h3><Icon name="lightbulb" :size="22" />AI 建议</h3>
           <p>根据您的目标岗位，建议补充以下热门技能：</p>
           <div class="chip-row">
-            <button v-for="skill in extractedSkills" :key="skill.name" class="pill-button" @click="applyExtractedSkill(skill)">
+            <button v-for="skill in extractedSkills" :key="skill.name" type="button" class="pill-button" @click="applyExtractedSkill(skill)">
               <Icon name="plus" :size="16" />{{ skill.name }}
             </button>
           </div>
@@ -96,18 +96,36 @@ const skillLevel = computed(() => {
   return '熟悉'
 })
 
+const skillCategoryOf = (name) => {
+  const value = String(name || '').toLowerCase()
+  if (['vue', 'react', 'javascript', 'typescript', 'html', 'css', '前端'].some((item) => value.includes(item))) return '前端开发'
+  if (['mysql', 'postgresql', 'mongodb', 'redis', 'sql', '数据库'].some((item) => value.includes(item))) return '数据库'
+  if (['docker', 'kubernetes', 'linux', 'devops', '部署', '运维'].some((item) => value.includes(item))) return 'DevOps / 部署'
+  if (['python', 'java', 'spring', 'go', 'c++', 'node', '后端', '微服务'].some((item) => value.includes(item))) return '后端开发'
+  return '其他'
+}
+
 const loadSkills = async () => {
   skillGroups.value = await api.getSkills()
 }
 
 const saveSkill = async () => {
-  if (!skillForm.value.name.trim()) return
-  skillGroups.value = await api.saveSkill({
-    ...skillForm.value,
-    category: skillForm.value.category === '选择分类' ? '其他' : skillForm.value.category,
-    level: skillLevel.value,
-  })
-  skillForm.value.name = ''
+  if (!skillForm.value.name.trim()) {
+    skillMessage.value = '请先填写技能名称。'
+    return
+  }
+  try {
+    skillGroups.value = await api.saveSkill({
+      ...skillForm.value,
+      category: skillForm.value.category === '选择分类' ? skillCategoryOf(skillForm.value.name) : skillForm.value.category,
+      level: skillLevel.value,
+    })
+    skillForm.value.name = ''
+    skillMessage.value = '技能已保存。'
+  } catch (error) {
+    console.warn('Failed to save skill', error)
+    skillMessage.value = '技能保存失败，请稍后重试。'
+  }
 }
 
 const extractSkills = async () => {
@@ -126,12 +144,18 @@ const extractSkills = async () => {
 }
 
 const applyExtractedSkill = async (skill) => {
-  skillGroups.value = await api.saveSkill({
-    category: '后端开发',
-    name: skill.name,
-    level: skill.level,
-    percent: skill.percent,
-  })
+  try {
+    skillGroups.value = await api.saveSkill({
+      category: skillCategoryOf(skill.name),
+      name: skill.name,
+      level: skill.level,
+      percent: skill.percent,
+    })
+    skillMessage.value = `${skill.name} 已添加到技能列表。`
+  } catch (error) {
+    console.warn('Failed to apply extracted skill', error)
+    skillMessage.value = '技能添加失败，请稍后重试。'
+  }
 }
 
 onMounted(async () => {

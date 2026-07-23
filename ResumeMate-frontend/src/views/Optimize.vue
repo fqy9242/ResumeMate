@@ -27,7 +27,7 @@
           </div>
         </div>
         <div class="suggestion-action">
-          <button class="primary-button" :disabled="isApplied(item)" @click="applySuggestion(item)">
+          <button type="button" class="primary-button" :disabled="isApplied(item)" @click="applySuggestion(item)">
             <Icon name="check" :size="24" />{{ isApplied(item) ? '已应用' : '一键应用' }}
           </button>
         </div>
@@ -39,7 +39,7 @@
     </div>
     <p v-if="notice" class="save-feedback left">{{ notice }}</p>
     <div v-if="optimizeSuggestions.length > 0" class="floating-footer">
-      <button class="outline-button" @click="applyAllAndPreview"><Icon name="check" :size="20" />全部应用并预览</button>
+      <button type="button" class="outline-button" @click="applyAllAndPreview"><Icon name="check" :size="20" />全部应用并预览</button>
     </div>
   </section>
 </template>

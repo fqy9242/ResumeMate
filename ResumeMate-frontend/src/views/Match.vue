@@ -126,7 +126,7 @@
               <p>{{ step.detail }}</p>
             </div>
           </div>
-          <button class="primary-button pale" :disabled="applying || !selectedResume" @click="applyAdvice">
+          <button type="button" class="primary-button pale" :disabled="applying || !selectedResume" @click="applyAdvice">
             <Icon name="sparkle" :size="20" />{{ applying ? '正在应用...' : '一键应用建议到简历' }}
           </button>
         </article>
@@ -207,15 +207,25 @@ const analyze = async () => {
 
 const applyAdvice = async () => {
   if (!selectedResume.value?.resume) {
+    setFeedback('当前选择的是上传文件，暂不支持直接写回结构化简历。', true)
     return
   }
   try {
     applying.value = true
-    const suggestions = await api.getOptimizeSuggestions()
-    storeResume(applyOptimizationSuggestions(selectedResume.value.resume, suggestions))
+    setFeedback('正在根据当前 JD 生成并保存定向优化建议...', false)
+    const suggestions = await api.optimizeResume({ targetRole: targetRole.value || selectedResume.value.position })
+    const updatedResume = applyOptimizationSuggestions(selectedResume.value.resume, suggestions)
+    await api.updateResumeDocument(selectedResume.value.id, {
+      ...selectedResume.value,
+      resume: updatedResume,
+      position: targetRole.value || selectedResume.value.position,
+    })
+    storeResume(updatedResume)
+    setFeedback('已将定向优化内容保存到所选简历，正在打开预览。', false)
     router.push('/preview')
   } catch (error) {
     console.warn('Failed to apply match advice', error)
+    setFeedback('应用建议失败，原简历未被修改，请稍后重试。', true)
   } finally {
     applying.value = false
   }

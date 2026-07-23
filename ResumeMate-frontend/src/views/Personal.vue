@@ -11,6 +11,7 @@
         :key="tab.key"
         class="tab-button"
         :class="{ active: activeTab === tab.key }"
+        type="button"
         @click="activeTab = tab.key"
       >
         <Icon :name="tab.icon" :size="20" />
@@ -218,8 +219,8 @@
             <p><Icon name="calendar" :size="18" />{{ project.period }}</p>
           </div>
           <div class="project-actions">
-            <button @click="startEditProject(project)"><Icon name="edit" :size="24" /></button>
-            <button @click="removeProject(project)"><Icon name="trash" :size="24" /></button>
+            <button type="button" title="编辑项目" aria-label="编辑项目" data-tooltip="编辑项目" @click="startEditProject(project)"><Icon name="edit" :size="24" /></button>
+            <button type="button" title="删除项目" aria-label="删除项目" data-tooltip="删除项目" @click="removeProject(project)"><Icon name="trash" :size="24" /></button>
           </div>
         </div>
         <div class="chip-row">
@@ -244,7 +245,7 @@
           </div>
         </div>
         <div class="project-footer">
-          <button class="primary-button" :disabled="optimizingProjectId === project.id" @click="optimizeProject(project)">
+          <button type="button" class="primary-button" :disabled="optimizingProjectId === project.id" @click="optimizeProject(project)">
             <span v-if="optimizingProjectId === project.id" class="mini-spinner" aria-hidden="true"></span>
             <Icon v-else name="sparkle" :size="22" />{{ optimizingProjectId === project.id ? '正在优化...' : 'AI 优化项目描述' }}
           </button>
@@ -282,7 +283,7 @@
           <button type="button" class="primary-button" @click="saveProject">保存项目</button>
         </div>
       </article>
-      <button class="add-dashed-card" @click="startCreateProject">
+      <button type="button" class="add-dashed-card" @click="startCreateProject">
         <span><Icon name="plus" :size="30" /></span>
         <strong>添加项目经历</strong>
         <p>丰富项目经验，提升匹配成功率</p>
@@ -294,7 +295,7 @@
     <div v-if="activeTab === 'skills'">
       <div class="page-heading horizontal">
         <div></div>
-        <button class="outline-button" :disabled="extractingSkills" @click="extractSkills">
+        <button type="button" class="outline-button" :disabled="extractingSkills" @click="extractSkills">
           <span v-if="extractingSkills" class="mini-spinner" aria-hidden="true"></span>
           <Icon v-else name="sparkle" :size="18" />{{ extractingSkills ? '正在提取...' : 'AI 技能提取' }}
         </button>
@@ -325,13 +326,13 @@
               <input v-model.number="skillForm.percent" type="range" min="0" max="100" />
               <div class="slider-labels"><span>了解</span><span>熟悉</span><span>掌握</span><span>精通</span></div>
             </div>
-            <button class="primary-button block" @click="saveSkill"><Icon name="save" :size="22" />保存技能</button>
+            <button type="button" class="primary-button block" @click="saveSkill"><Icon name="save" :size="22" />保存技能</button>
           </section>
           <section class="ai-suggestion">
             <h3><Icon name="lightbulb" :size="22" />AI 建议</h3>
             <p>根据您的目标岗位，建议补充以下热门技能：</p>
             <div class="chip-row">
-              <button v-for="skill in extractedSkills" :key="skill.name" class="pill-button" @click="applyExtractedSkill(skill)">
+              <button v-for="skill in extractedSkills" :key="skill.name" type="button" class="pill-button" @click="applyExtractedSkill(skill)">
                 <Icon name="plus" :size="16" />{{ skill.name }}
               </button>
             </div>
@@ -630,6 +631,7 @@ const diagnoseProfile = async () => {
   diagnosisMessage.value = '正在分析当前填写内容...'
   try {
     profile.value = await api.saveProfile(profile.value)
+    snapshotProfile()
     notifyProfileUpdated()
     const diagnosis = await api.diagnoseProfile({ profile: profile.value })
     primaryInsight.value = diagnosis.headline
@@ -708,6 +710,10 @@ const cancelEditProject = () => {
 }
 
 const saveProject = async () => {
+  if (!projectForm.value.name.trim()) {
+    projectMessage.value = '请先填写项目名称。'
+    return
+  }
   const payload = {
     ...projectForm.value,
     id: projectForm.value.id || `project-${Date.now()}`,
@@ -715,9 +721,16 @@ const saveProject = async () => {
     responsibilities: projectForm.value.responsibilities || [],
     highlights: projectForm.value.highlights || [],
   }
-  await api.saveProject(payload)
-  await loadProjects()
-  cancelEditProject()
+  projectMessage.value = '正在保存项目...'
+  try {
+    await api.saveProject(payload)
+    await loadProjects()
+    cancelEditProject()
+    projectMessage.value = '项目已保存。'
+  } catch (error) {
+    console.warn('Failed to save project', error)
+    projectMessage.value = '项目保存失败，请确认后端服务已启动后重试。'
+  }
 }
 
 const optimizeProject = async (project) => {
@@ -738,8 +751,17 @@ const optimizeProject = async (project) => {
 }
 
 const removeProject = async (project) => {
-  await api.deleteProject(project.id)
-  projects.value = projects.value.filter((item) => item.id !== project.id)
+  if (!project?.id || !window.confirm(`确认删除“${project.name || '未命名项目'}”？`)) {
+    return
+  }
+  try {
+    await api.deleteProject(project.id)
+    projects.value = projects.value.filter((item) => item.id !== project.id)
+    projectMessage.value = '项目已删除。'
+  } catch (error) {
+    console.warn('Failed to delete project', error)
+    projectMessage.value = '项目删除失败，请稍后重试。'
+  }
 }
 
 // 技能特长相关
@@ -762,18 +784,36 @@ const skillLevel = computed(() => {
   return '熟悉'
 })
 
+const skillCategoryOf = (name) => {
+  const value = String(name || '').toLowerCase()
+  if (['vue', 'react', 'javascript', 'typescript', 'html', 'css', '前端'].some((item) => value.includes(item))) return '前端开发'
+  if (['mysql', 'postgresql', 'mongodb', 'redis', 'sql', '数据库'].some((item) => value.includes(item))) return '数据库'
+  if (['docker', 'kubernetes', 'linux', 'devops', '部署', '运维'].some((item) => value.includes(item))) return 'DevOps / 部署'
+  if (['python', 'java', 'spring', 'go', 'c++', 'node', '后端', '微服务'].some((item) => value.includes(item))) return '后端开发'
+  return '其他'
+}
+
 const loadSkills = async () => {
   skillGroups.value = await api.getSkills()
 }
 
 const saveSkill = async () => {
-  if (!skillForm.value.name.trim()) return
-  skillGroups.value = await api.saveSkill({
-    ...skillForm.value,
-    category: skillForm.value.category === '选择分类' ? '其他' : skillForm.value.category,
-    level: skillLevel.value,
-  })
-  skillForm.value.name = ''
+  if (!skillForm.value.name.trim()) {
+    skillMessage.value = '请先填写技能名称。'
+    return
+  }
+  try {
+    skillGroups.value = await api.saveSkill({
+      ...skillForm.value,
+      category: skillForm.value.category === '选择分类' ? skillCategoryOf(skillForm.value.name) : skillForm.value.category,
+      level: skillLevel.value,
+    })
+    skillForm.value.name = ''
+    skillMessage.value = '技能已保存。'
+  } catch (error) {
+    console.warn('Failed to save skill', error)
+    skillMessage.value = '技能保存失败，请稍后重试。'
+  }
 }
 
 const extractSkills = async () => {
@@ -792,12 +832,18 @@ const extractSkills = async () => {
 }
 
 const applyExtractedSkill = async (skill) => {
-  skillGroups.value = await api.saveSkill({
-    category: '后端开发',
-    name: skill.name,
-    level: skill.level,
-    percent: skill.percent,
-  })
+  try {
+    skillGroups.value = await api.saveSkill({
+      category: skillCategoryOf(skill.name),
+      name: skill.name,
+      level: skill.level,
+      percent: skill.percent,
+    })
+    skillMessage.value = `${skill.name} 已添加到技能列表。`
+  } catch (error) {
+    console.warn('Failed to apply extracted skill', error)
+    skillMessage.value = '技能添加失败，请稍后重试。'
+  }
 }
 
 onMounted(async () => {

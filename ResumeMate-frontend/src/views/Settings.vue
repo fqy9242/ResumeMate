@@ -44,21 +44,21 @@
               <strong>登录账号</strong>
               <span>{{ session?.username || '未登录' }}</span>
             </div>
-            <button class="outline-button compact" @click="logout">退出登录</button>
+            <button type="button" class="outline-button compact" @click="logout">退出登录</button>
           </div>
           <div class="settings-item">
             <div>
               <strong>简历姓名</strong>
               <span>{{ profile.name || '未填写' }}</span>
             </div>
-            <button class="outline-button compact" @click="go('personal')">编辑资料</button>
+            <button type="button" class="outline-button compact" @click="go('personal')">编辑资料</button>
           </div>
           <div class="settings-item">
             <div>
               <strong>联系方式</strong>
               <span>{{ contactText }}</span>
             </div>
-            <button class="outline-button compact" @click="go('personal')">维护</button>
+            <button type="button" class="outline-button compact" @click="go('personal')">维护</button>
           </div>
         </div>
       </section>
