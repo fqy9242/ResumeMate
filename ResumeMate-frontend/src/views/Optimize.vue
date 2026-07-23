@@ -4,7 +4,11 @@
       <h1><Icon name="sparkle" :size="34" />AI 优化建议</h1>
       <p>基于您提供的目标岗位（JD）深度分析，AI 扫描出以下可优化的简历节点。采纳这些建议预计能提升简历的专业度与匹配度。</p>
     </div>
-    <div class="suggestion-list">
+    <div v-if="loading" class="community-inline-loading" role="status" aria-live="polite">
+      <span class="loading-spinner" aria-hidden="true"></span>
+      <span>正在分析简历并整理优化建议</span>
+    </div>
+    <div v-else class="suggestion-list">
       <article v-for="item in optimizeSuggestions" :key="item.tag" class="suggestion-card">
         <div class="suggestion-main">
           <div class="suggestion-tag" :class="`tone-${item.tone}`">
@@ -33,6 +37,7 @@
         <p>当前没有可展示的真实建议。请先补充个人信息、项目经历、技能和目标 JD。</p>
       </article>
     </div>
+    <p v-if="notice" class="save-feedback left">{{ notice }}</p>
     <div v-if="optimizeSuggestions.length > 0" class="floating-footer">
       <button class="outline-button" @click="applyAllAndPreview"><Icon name="check" :size="20" />全部应用并预览</button>
     </div>
@@ -53,6 +58,8 @@ import { useRouter } from 'vue-router'
 
 const optimizeSuggestions = ref([])
 const appliedSuggestionTags = ref(new Set())
+const loading = ref(false)
+const notice = ref('')
 const router = useRouter()
 
 const isApplied = (item) => appliedSuggestionTags.value.has(item.tag)
@@ -77,6 +84,7 @@ const applyAllAndPreview = async () => {
 }
 
 onMounted(async () => {
+  loading.value = true
   try {
     const storedSuggestions = getStoredOptimizeSuggestions()
     if (storedSuggestions?.length) {
@@ -87,8 +95,12 @@ onMounted(async () => {
     optimizeSuggestions.value = await api.optimizeResume({
       targetRole: (await loadWorkingResume())?.title,
     })
+    notice.value = optimizeSuggestions.value.length ? '已根据当前简历生成优化建议。' : '当前没有可展示的优化建议。'
   } catch (error) {
     console.warn('Failed to load optimization suggestions', error)
+    notice.value = '优化建议加载失败，请确认后端服务已启动后重试。'
+  } finally {
+    loading.value = false
   }
 })
 </script>

@@ -1,0 +1,9 @@
+请根据以下资料撰写自我介绍：
+
+学历：{{education}}
+当前自我介绍：{{introduction}}
+教育经历：{{educations}}
+项目经历：{{projects}}
+技能特长：{{skills}}
+
+请严格返回 JSON 对象，不要添加其他内容。

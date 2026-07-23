@@ -44,7 +44,7 @@ export const templates = [
   },
   {
     title: '技术岗模板',
-    desc: '弱化花哨设计，强化专业技能栈与开源项目展示，紧凑度高。',
+    desc: '使用 LapisCV Markdown 模板，适合技术岗位投递。',
     icon: 'code',
   },
   {

@@ -15,13 +15,13 @@ spring:
     model:
       chat: ${SPRING_AI_CHAT_MODEL:none}
     openai:
-      base-url: ${OPENAI_BASE_URL:https://token-plan-cn.xiaomimimo.com/v1}
+      base-url: ${OPENAI_BASE_URL:https://api.deepseek.com}
       api-key: ${OPENAI_API_KEY:}
       chat:
-        model: ${OPENAI_CHAT_MODEL:mimo-v2.5-pro}
+        model: ${OPENAI_CHAT_MODEL:deepseek-v4-pro}
         temperature: ${OPENAI_CHAT_TEMPERATURE:0.7}
       embedding:
-        base-url: ${OPENAI_BASE_URL:https://token-plan-cn.xiaomimimo.com/v1}
+        base-url: ${OPENAI_BASE_URL:https://api.deepseek.com}
         api-key: ${OPENAI_API_KEY:}
         options:
           model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}

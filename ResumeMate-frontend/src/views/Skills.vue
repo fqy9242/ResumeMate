@@ -5,7 +5,10 @@
         <h1>技能与特长</h1>
         <p>管理并评估您的专业技能，AI将据此为您匹配最合适的岗位机会。</p>
       </div>
-      <button class="outline-button" @click="extractSkills"><Icon name="sparkle" :size="18" />AI 技能提取</button>
+      <button class="outline-button" :disabled="extractingSkills" @click="extractSkills">
+        <span v-if="extractingSkills" class="mini-spinner" aria-hidden="true"></span>
+        <Icon v-else name="sparkle" :size="18" />{{ extractingSkills ? '正在提取...' : 'AI 技能提取' }}
+      </button>
     </div>
     <div class="skills-layout">
       <aside class="skill-editor">
@@ -66,6 +69,7 @@
         </article>
       </section>
     </div>
+    <p v-if="skillMessage" class="save-feedback left">{{ skillMessage }}</p>
   </section>
 </template>
 <script setup>
@@ -75,6 +79,8 @@ import { computed, onMounted, ref } from 'vue'
 
 const skillGroups = ref([])
 const extractedSkills = ref([])
+const extractingSkills = ref(false)
+const skillMessage = ref('')
 const skillForm = ref({
   category: '选择分类',
   name: '',
@@ -105,9 +111,18 @@ const saveSkill = async () => {
 }
 
 const extractSkills = async () => {
-  extractedSkills.value = await api.extractSkills({
-    targetRole: '',
-  })
+  if (extractingSkills.value) return
+  extractingSkills.value = true
+  skillMessage.value = '正在读取当前简历内容...'
+  try {
+    extractedSkills.value = await api.extractSkills({ targetRole: '' })
+    skillMessage.value = extractedSkills.value.length ? '已提取真实简历中的技能，可点击添加。' : '当前简历中暂未发现可提取的技能。'
+  } catch (error) {
+    console.warn('Failed to extract skills', error)
+    skillMessage.value = '技能提取失败，请确认后端服务已启动后重试。'
+  } finally {
+    extractingSkills.value = false
+  }
 }
 
 const applyExtractedSkill = async (skill) => {

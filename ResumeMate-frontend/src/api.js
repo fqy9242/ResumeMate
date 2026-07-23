@@ -228,6 +228,7 @@ export const api = {
   analyzeMatch: (payload) => post('/api/match/analyze', payload),
   optimizeResume: (payload) => post('/api/optimize', payload),
   diagnoseProfile: (payload) => post('/api/profile/diagnose', payload),
+  writeProfileIntroduction: (payload) => post('/api/profile/introduction', payload),
   askHelpAssistant: (payload) => post('/api/help/assistant', payload),
   generateResume: (payload) => post('/api/resumes/generate', payload),
   exportResumePdf: (payload) => requestBlob('/api/resumes/export/pdf', payload),

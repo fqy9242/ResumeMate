@@ -1,0 +1,6 @@
+目标岗位：{{targetRole}}
+
+简历内容：
+{{resumeText}}
+
+请返回结构化 JSON 优化建议。

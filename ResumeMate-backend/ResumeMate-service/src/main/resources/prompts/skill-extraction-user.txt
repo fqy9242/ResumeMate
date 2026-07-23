@@ -1,0 +1,6 @@
+目标岗位：{{targetRole}}
+
+简历内容：
+{{resumeText}}
+
+请严格返回 JSON 对象。

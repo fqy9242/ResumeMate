@@ -37,7 +37,10 @@
         </div>
       </div>
       <div class="project-footer">
-        <button class="primary-button" @click="optimizeProject(project)"><Icon name="sparkle" :size="22" />AI 优化项目描述</button>
+        <button class="primary-button" :disabled="optimizingProjectId === project.id" @click="optimizeProject(project)">
+          <span v-if="optimizingProjectId === project.id" class="mini-spinner" aria-hidden="true"></span>
+          <Icon v-else name="sparkle" :size="22" />{{ optimizingProjectId === project.id ? '正在优化...' : 'AI 优化项目描述' }}
+        </button>
       </div>
     </article>
     <article v-if="projects.length === 0" class="glass-card empty-state">
@@ -77,6 +80,7 @@
       <strong>添加项目经历</strong>
       <p>丰富项目经验，提升匹配成功率</p>
     </button>
+    <p v-if="projectMessage" class="save-feedback left">{{ projectMessage }}</p>
   </section>
 </template>
 <script setup>
@@ -86,6 +90,8 @@ import { onMounted, ref } from 'vue'
 
 const projects = ref([])
 const showEditor = ref(false)
+const optimizingProjectId = ref('')
+const projectMessage = ref('')
 const tagText = ref('')
 const projectForm = ref(emptyProject())
 
@@ -138,8 +144,20 @@ const saveProject = async () => {
 }
 
 const optimizeProject = async (project) => {
-  const optimized = await api.optimizeProject(project.id)
-  projects.value = projects.value.map((item) => (item.id === optimized.id ? optimized : item))
+  if (optimizingProjectId.value) return
+  optimizingProjectId.value = project.id
+  projectMessage.value = '正在根据项目资料生成优化内容...'
+  try {
+    const optimized = await api.optimizeProject(project.id)
+    const saved = await api.saveProject(optimized)
+    projects.value = projects.value.map((item) => (item.id === saved.id ? saved : item))
+    projectMessage.value = '项目描述已优化并保存。'
+  } catch (error) {
+    console.warn('Failed to optimize project', error)
+    projectMessage.value = '项目优化失败，请确认后端服务已启动后重试。'
+  } finally {
+    optimizingProjectId.value = ''
+  }
 }
 
 const removeProject = async (project) => {

@@ -54,10 +54,6 @@
         <template v-else>
           <h2 class="system-title"></h2>
           <div class="topbar-actions">
-            <div v-if="showSearch" class="top-search">
-              <Icon name="search" :size="20" />
-              <input placeholder="搜索..." />
-            </div>
             <div ref="notificationMenu" class="notification-menu">
               <button
                 type="button"
@@ -234,10 +230,6 @@
                     <Icon name="settings" :size="17" />
                     系统设置
                   </button>
-                  <a href="mailto:support@resumemate.local">
-                    <Icon name="mail" :size="17" />
-                    反馈问题
-                  </a>
                 </footer>
               </section>
             </div>
@@ -306,7 +298,6 @@ const saveVersion = () => {
 }
 
 const isPreviewRoute = computed(() => currentRoute.path === '/preview')
-const showSearch = computed(() => ['/skills', '/generate'].includes(currentRoute.path))
 const notificationUnreadLabel = computed(() => (notificationUnreadCount.value > 99 ? '99+' : String(notificationUnreadCount.value)))
 const profileAvatarUrl = computed(() => currentProfile.value?.avatarUrl || '')
 const filteredHelpActions = computed(() => helpActions)

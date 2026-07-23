@@ -177,7 +177,42 @@ class ResumeMateApiIntegrationTest {
 
         perform(get("/api/optimize/suggestions"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(0));
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+
+        perform(put("/api/profile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "测试用户",
+                                  "education": "本科",
+                                  "introduction": "熟悉 Java 和 Spring Boot，参与过后端服务开发。"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        perform(post("/api/profile/introduction")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "profile": {
+                                    "name": "测试用户",
+                                    "education": "本科",
+                                    "introduction": "熟悉 Java 和 Spring Boot，参与过后端服务开发。"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.introduction").isNotEmpty());
+
+        perform(post("/api/skills/extract")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "targetRole": "Java 后端开发工程师"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.name == 'Java')]").exists());
 
         perform(post("/api/resumes/generate")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -954,7 +989,7 @@ class ResumeMateApiIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(0));
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThan(0)));
     }
 
     @Test

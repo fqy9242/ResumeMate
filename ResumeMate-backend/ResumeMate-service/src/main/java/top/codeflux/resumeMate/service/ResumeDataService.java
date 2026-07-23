@@ -116,11 +116,6 @@ public class ResumeDataService {
         return projectRepository.save(saved);
     }
 
-    public ProjectExperience optimizeProject(String id) {
-        return projectRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("项目不存在: " + id));
-    }
-
     public void deleteProject(String id) {
         projectRepository.delete(id);
     }
@@ -145,10 +140,6 @@ public class ResumeDataService {
             category = "其他";
         }
         return skillRepository.saveSkill(category, iconOf(category), skill);
-    }
-
-    public List<SkillItem> extractSkills(String targetRole) {
-        return List.of();
     }
 
     public List<TemplateOption> getTemplates() {

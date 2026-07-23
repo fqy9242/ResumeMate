@@ -15,6 +15,21 @@ public class DatabaseSchemaInitializer {
 
     @PostConstruct
     public void initialize() {
+        try {
+            initializeSchema();
+        } catch (RuntimeException error) {
+            if (isDatabaseConnectionFailure(error)) {
+                throw new IllegalStateException(
+                        "数据库初始化失败：无法连接 MySQL。请先启动 MySQL 服务并确认 DB_URL/DB_USERNAME/DB_PASSWORD 配置正确；"
+                                + "默认连接为 jdbc:mysql://localhost:3306/resumemate，默认账号为 root/123456。",
+                        error
+                );
+            }
+            throw error;
+        }
+    }
+
+    private void initializeSchema() {
         sql.execute("""
                 CREATE TABLE IF NOT EXISTS app_user (
                     id VARCHAR(64) PRIMARY KEY,
@@ -295,5 +310,20 @@ public class DatabaseSchemaInitializer {
         }) {
             sql.update("UPDATE " + tableName + " SET user_id = ? WHERE user_id = 'legacy'", userId);
         }
+    }
+
+    private boolean isDatabaseConnectionFailure(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            String className = current.getClass().getName();
+            if (className.contains("CannotGetJdbcConnectionException")
+                    || className.contains("CommunicationsException")
+                    || className.contains("CJCommunicationsException")
+                    || current instanceof java.net.ConnectException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 }

@@ -12,20 +12,7 @@
             <input v-model="targetRole" placeholder="例如：Java 后端开发工程师" />
           </label>
         </section>
-        <button
-          v-for="template in templates"
-          :key="template.title"
-          class="template-card"
-          :class="{ active: template.active }"
-          @click="selectTemplate(template)"
-        >
-          <span class="quick-icon"><Icon :name="template.icon" :size="24" /></span>
-          <span>
-            <strong>{{ template.title }}</strong>
-            <small>{{ template.desc }}</small>
-          </span>
-          <Icon v-if="template.active" name="check" :size="22" />
-        </button>
+        <TemplateCard v-for="template in templates" :key="template.title" :template="template" @select="selectTemplate" />
         <section class="glass-card progress-card">
           <div class="card-line"><span>当前可生成内容</span><b>{{ resumeCompleteness }}%</b></div>
           <div class="meter-track"><span :style="{ width: `${resumeCompleteness}%` }"></span></div>
@@ -44,12 +31,31 @@
 <script setup>
 import Icon from '../components/Icon.vue'
 import ResumeDocument from '../components/ResumeDocument.vue'
+import TemplateCard from '../components/TemplateCard.vue'
 import { templates as fallbackTemplates, resumePreview as fallbackResumePreview } from '../data'
 import { api, saveBlob } from '../api'
-import { buildHistoryRecord, storeResume, storeSelectedTemplate } from '../resumeWorkflow'
+import { buildHistoryRecord, getSelectedTemplate, storeResume, storeSelectedTemplate } from '../resumeWorkflow'
 import { computed, onMounted, ref } from 'vue'
 
-const templates = ref(fallbackTemplates)
+const templateDefinitions = new Map(fallbackTemplates.map((template) => [template.title, template]))
+
+const normalizeTemplates = (items) => {
+  const incoming = Array.isArray(items) && items.length ? items : fallbackTemplates
+  const storedTitle = getSelectedTemplate()
+  const activeTitle = incoming.some((template) => template.title === storedTitle)
+    ? storedTitle
+    : incoming.find((template) => template.active)?.title || fallbackTemplates[0].title
+
+  return incoming.map((template) => ({
+    ...(templateDefinitions.get(template.title) || {}),
+    ...template,
+    desc: templateDefinitions.get(template.title)?.desc || template.desc || '',
+    icon: templateDefinitions.get(template.title)?.icon || template.icon || 'document',
+    active: template.title === activeTitle,
+  }))
+}
+
+const templates = ref(normalizeTemplates(fallbackTemplates))
 const resumePreview = ref(fallbackResumePreview)
 const targetRole = ref('')
 const exporting = ref(false)
@@ -115,7 +121,7 @@ const generate = async () => {
 onMounted(async () => {
   try {
     const [templateData, resumeData] = await Promise.all([api.getTemplates(), api.getGeneratedResume()])
-    templates.value = templateData
+    templates.value = normalizeTemplates(templateData)
     resumePreview.value = resumeData
     targetRole.value = resumeData?.title || ''
     storeSelectedTemplate(activeTemplateTitle.value)

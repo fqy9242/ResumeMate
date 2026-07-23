@@ -8,7 +8,6 @@
       <div class="history-search">
         <Icon name="search" :size="24" />
         <input v-model="keyword" placeholder="搜索简历名称或目标岗位..." />
-        <button><Icon name="filter" :size="18" />筛选</button>
       </div>
     </div>
     <div class="history-table-head">
@@ -19,7 +18,7 @@
       <span>操作</span>
     </div>
     <div class="history-list">
-      <article v-for="record in filteredHistoryRecords" :key="record.id || record.name" class="history-row" :class="`tone-${record.tone}`">
+      <article v-for="record in pagedHistoryRecords" :key="record.id || record.name" class="history-row" :class="`tone-${record.tone}`">
         <div class="history-name">
           <span class="record-icon"><Icon :name="record.icon" :size="26" /></span>
           <div>
@@ -34,10 +33,10 @@
           <p>{{ record.time }}</p>
         </div>
         <div class="row-actions">
-          <button @click="preview(record)"><Icon name="eye" :size="20" /></button>
-          <button @click="reoptimize(record)"><Icon name="sync" :size="20" /></button>
-          <button @click="download(record)"><Icon name="download" :size="20" /></button>
-          <button @click="remove(record)"><Icon name="trash" :size="20" /></button>
+          <button type="button" title="预览简历" aria-label="预览简历" @click="preview(record)"><Icon name="eye" :size="20" /></button>
+          <button type="button" title="重新优化" aria-label="重新优化" @click="reoptimize(record)"><Icon name="sync" :size="20" /></button>
+          <button type="button" title="下载 PDF" aria-label="下载 PDF" @click="download(record)"><Icon name="download" :size="20" /></button>
+          <button type="button" title="删除记录" aria-label="删除记录" @click="remove(record)"><Icon name="trash" :size="20" /></button>
         </div>
       </article>
       <article v-if="filteredHistoryRecords.length === 0" class="glass-card empty-state">
@@ -45,13 +44,23 @@
         <p>生成或保存真实简历后，历史版本会出现在这里。</p>
       </article>
     </div>
-    <div v-if="historyRecords.length > 0" class="pagination">
-      <button><Icon name="back" :size="18" /></button>
-      <button class="active">1</button>
-      <button>2</button>
-      <button>3</button>
-      <span>...</span>
-      <button><Icon name="back" :size="18" /></button>
+    <div v-if="pageCount > 1" class="pagination" aria-label="历史记录分页">
+      <button type="button" :disabled="currentPage === 1" aria-label="上一页" @click="goToPage(currentPage - 1)">
+        <Icon name="back" :size="18" />
+      </button>
+      <button
+        v-for="page in pageCount"
+        :key="page"
+        type="button"
+        :class="{ active: currentPage === page }"
+        :aria-current="currentPage === page ? 'page' : undefined"
+        @click="goToPage(page)"
+      >
+        {{ page }}
+      </button>
+      <button type="button" :disabled="currentPage === pageCount" aria-label="下一页" @click="goToPage(currentPage + 1)">
+        <Icon name="back" :size="18" />
+      </button>
     </div>
   </section>
 </template>
@@ -59,12 +68,14 @@
 import Icon from '../components/Icon.vue'
 import { api, saveBlob } from '../api'
 import { storeResume } from '../resumeWorkflow'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
 const historyRecords = ref([])
 const keyword = ref('')
+const currentPage = ref(1)
+const pageSize = 8
 
 const filteredHistoryRecords = computed(() => {
   const value = keyword.value.trim().toLowerCase()
@@ -74,8 +85,29 @@ const filteredHistoryRecords = computed(() => {
   )
 })
 
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredHistoryRecords.value.length / pageSize)))
+const pagedHistoryRecords = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return filteredHistoryRecords.value.slice(start, start + pageSize)
+})
+
+const goToPage = (page) => {
+  currentPage.value = Math.max(1, Math.min(pageCount.value, page))
+}
+
+watch(keyword, () => {
+  currentPage.value = 1
+})
+
+watch(pageCount, (value) => {
+  if (currentPage.value > value) {
+    currentPage.value = value
+  }
+})
+
 const loadHistory = async () => {
   historyRecords.value = await api.getHistory()
+  currentPage.value = 1
 }
 
 const resolveResume = async (record) => record.resume || api.getPreviewResume()

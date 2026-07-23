@@ -19,6 +19,8 @@ import top.codeflux.resumeMate.domain.AiModels.OptimizationRequest;
 import top.codeflux.resumeMate.domain.AiModels.OptimizeSuggestion;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosis;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosisRequest;
+import top.codeflux.resumeMate.domain.AiModels.ProfileIntroduction;
+import top.codeflux.resumeMate.domain.AiModels.ProfileIntroductionRequest;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJobResult;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
@@ -69,6 +71,11 @@ public class ResumeAiController {
     @PostMapping("/profile/diagnose")
     public ApiResponse<ProfileDiagnosis> diagnoseProfile(@RequestBody ProfileDiagnosisRequest request) {
         return ApiResponse.ok(resumeAiService.diagnoseProfile(request));
+    }
+
+    @PostMapping("/profile/introduction")
+    public ApiResponse<ProfileIntroduction> writeProfileIntroduction(@RequestBody ProfileIntroductionRequest request) {
+        return ApiResponse.ok(resumeAiService.writeProfileIntroduction(request));
     }
 
     @PostMapping("/help/assistant")

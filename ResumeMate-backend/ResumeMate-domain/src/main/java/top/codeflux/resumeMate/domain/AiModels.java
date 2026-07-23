@@ -23,6 +23,9 @@ public final class AiModels {
     public record ProfileDiagnosisRequest(PersonalProfile profile) {
     }
 
+    public record ProfileIntroductionRequest(PersonalProfile profile) {
+    }
+
     public record HelpAssistantRequest(String question) {
     }
 
@@ -38,6 +41,12 @@ public final class AiModels {
             String source,
             String headline,
             List<String> tips
+    ) {
+    }
+
+    public record ProfileIntroduction(
+            String source,
+            String introduction
     ) {
     }
 

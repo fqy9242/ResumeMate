@@ -19,8 +19,12 @@ import top.codeflux.resumeMate.domain.AiModels.OptimizationRequest;
 import top.codeflux.resumeMate.domain.AiModels.OptimizeSuggestion;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosis;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosisRequest;
+import top.codeflux.resumeMate.domain.AiModels.ProfileIntroduction;
+import top.codeflux.resumeMate.domain.AiModels.ProfileIntroductionRequest;
+import top.codeflux.resumeMate.domain.ResumeModels.EducationExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
+import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJob;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJobResult;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
@@ -53,6 +57,13 @@ public class ResumeAiService {
             "Vue", "Vue 3", "React", "TypeScript", "JavaScript", "Node.js", "Next.js", "Vite",
             "Webpack", "性能优化", "工程化", "微前端", "前端架构", "后端开发", "接口设计",
             "系统设计", "高并发", "分布式", "数据分析", "Python", "机器学习", "大模型", "AI"
+    );
+    private static final List<String> SKILL_CANDIDATES = List.of(
+            "Java", "Spring Boot", "Spring Cloud", "MyBatis", "MyBatis-Plus", "Redis", "MySQL",
+            "PostgreSQL", "MongoDB", "RabbitMQ", "Kafka", "Docker", "Kubernetes", "Linux",
+            "Vue.js", "Vue 3", "React", "TypeScript", "JavaScript", "Node.js", "Next.js", "Vite",
+            "Webpack", "Python", "Django", "Flask", "FastAPI", "C++", "Go", "机器学习", "深度学习",
+            "大模型", "NLP", "数据分析", "SQL", "微服务", "高并发", "系统设计", "性能优化"
     );
     private static final int DEFAULT_JOB_PAGE_SIZE = 20;
     private static final int MAX_JOB_PAGE_SIZE = 20;
@@ -253,7 +264,249 @@ public class ResumeAiService {
     }
 
     public List<OptimizeSuggestion> optimizeResume(OptimizationRequest request) {
-        return List.of();
+        String targetRole = clean(request == null ? "" : request.targetRole());
+        ResumeDocumentData resume = resumeDataService.getPreviewResume();
+        String resumeText = resumeText(resume);
+        if (!hasText(resumeText)) {
+            resume = resumeDataService.getGeneratedResume();
+            resumeText = resumeText(resume);
+        }
+        String resolvedRole = choose(targetRole, resume == null ? "" : resume.title());
+        if (hasText(openAiApiKey) && hasText(resumeText)) {
+            try {
+                return optimizeResumeWithAi(resolvedRole, resumeText);
+            } catch (RuntimeException | IOException | InterruptedException error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                return localOptimizeSuggestions(resume, resolvedRole, "AI暂时不可用，已根据当前简历生成建议。");
+            }
+        }
+        return localOptimizeSuggestions(resume, resolvedRole, "未配置AI密钥，已根据当前简历生成建议。");
+    }
+
+    public List<SkillItem> extractSkills(String targetRole) {
+        ResumeDocumentData resume = resumeDataService.buildResumeFromCurrentData(clean(targetRole));
+        String resumeText = resumeText(resume);
+        if (!hasText(resumeText)) {
+            return List.of();
+        }
+        if (hasText(openAiApiKey)) {
+            try {
+                return extractSkillsWithAi(targetRole, resumeText);
+            } catch (RuntimeException | IOException | InterruptedException error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        return localExtractedSkills(resumeText);
+    }
+
+    public ProjectExperience optimizeProject(String projectId) {
+        String id = clean(projectId);
+        ProjectExperience project = resumeDataService.getProjects().stream()
+                .filter(item -> id.equals(clean(item.id())))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("项目不存在: " + id));
+        if (hasText(openAiApiKey)) {
+            try {
+                return optimizeProjectWithAi(project);
+            } catch (RuntimeException | IOException | InterruptedException error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        return localOptimizeProject(project);
+    }
+
+    private List<OptimizeSuggestion> optimizeResumeWithAi(String targetRole, String resumeText) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("resume-optimization-system.txt");
+        String userPrompt = promptTemplateService.render("resume-optimization-user.txt", Map.of(
+                "targetRole", safe(targetRole),
+                "resumeText", compactForPrompt(resumeText, 9000)
+        ));
+        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 60)));
+        List<OptimizeSuggestion> suggestions = new ArrayList<>();
+        root.path("suggestions").forEach(item -> {
+            String tag = choose(item.path("tag").asText(), "简历表达");
+            String optimized = compactForAnswer(item.path("optimized").asText(), 220);
+            if (hasText(optimized)) {
+                suggestions.add(new OptimizeSuggestion(
+                        tag,
+                        choose(item.path("icon").asText(), "sparkle"),
+                        choose(item.path("tone").asText(), "blue"),
+                        compactForAnswer(item.path("desc").asText(), 180),
+                        compactForAnswer(item.path("original").asText(), 180),
+                        optimized
+                ));
+            }
+        });
+        if (suggestions.isEmpty()) {
+            throw new IOException("OpenAI response has no usable optimization suggestions");
+        }
+        return List.copyOf(suggestions.stream().limit(6).toList());
+    }
+
+    private List<OptimizeSuggestion> localOptimizeSuggestions(ResumeDocumentData resume, String targetRole, String source) {
+        ResumeDocumentData value = resume == null ? resumeDataService.getGeneratedResume() : resume;
+        String summary = clean(value.summary());
+        List<OptimizeSuggestion> suggestions = new ArrayList<>();
+        if (summary.length() < 40) {
+            suggestions.add(new OptimizeSuggestion(
+                    "完善个人简介",
+                    "edit-note",
+                    "blue",
+                    "个人简介较短，尚未形成与目标岗位对应的能力概括。",
+                    choose(summary, "暂无个人简介"),
+                    "围绕" + choose(targetRole, "目标岗位") + "补充技术栈、核心职责和可验证成果。"
+            ));
+        }
+        List<ProjectItem> projects = safeList(value.projects());
+        if (projects.isEmpty()) {
+            suggestions.add(new OptimizeSuggestion(
+                    "补充项目经历",
+                    "work",
+                    "orange",
+                    "当前简历没有可用于证明能力的项目经历。",
+                    "暂无项目经历",
+                    "补充一个真实项目，并写清项目背景、个人职责、技术方案和结果。"
+            ));
+        } else if (projects.stream().noneMatch(project -> containsAny(String.join(" ", safeList(project.bullets())), List.of("%", "提升", "降低", "减少", "增加", "并发", "毫秒")))) {
+            suggestions.add(new OptimizeSuggestion(
+                    "补充量化成果",
+                    "chart",
+                    "cyan",
+                    "项目描述缺少结果数据，招聘方难以判断实际贡献。",
+                    "项目描述中暂未发现明显量化结果",
+                    "在真实项目中补充性能、效率、规模、转化率或成本变化等结果数据。"
+            ));
+        }
+        if (safeList(value.skills()).isEmpty()) {
+            suggestions.add(new OptimizeSuggestion(
+                    "补充技术关键词",
+                    "code",
+                    "purple",
+                    "技能区为空，岗位检索和匹配分析缺少明确依据。",
+                    "暂无技能关键词",
+                    "补充与" + choose(targetRole, "目标岗位") + "相关且真实掌握的技术、工具和业务关键词。"
+            ));
+        }
+        if (suggestions.isEmpty()) {
+            suggestions.add(new OptimizeSuggestion(
+                    "岗位适配",
+                    "check",
+                    "blue",
+                    "当前简历基础信息较完整，可以继续针对目标岗位微调。",
+                    "基础结构已具备",
+                    "将目标岗位最相关的技能和项目成果放在简历前半部分，并删减无关内容。"
+            ));
+        }
+        return List.copyOf(suggestions.stream().limit(6).toList());
+    }
+
+    private List<SkillItem> extractSkillsWithAi(String targetRole, String resumeText) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("skill-extraction-system.txt");
+        String userPrompt = promptTemplateService.render("skill-extraction-user.txt", Map.of(
+                "targetRole", safe(targetRole),
+                "resumeText", compactForPrompt(resumeText, 8000)
+        ));
+        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 45)));
+        List<SkillItem> skills = new ArrayList<>();
+        root.path("skills").forEach(item -> {
+            String name = clean(item.path("name").asText());
+            if (!hasText(name)) {
+                return;
+            }
+            int percent = item.path("percent").canConvertToInt() ? item.path("percent").asInt() : 60;
+            skills.add(new SkillItem(name, choose(item.path("level").asText(), skillLevelOf(percent)), clamp(percent, 0, 100)));
+        });
+        if (skills.isEmpty()) {
+            throw new IOException("OpenAI response has no usable skills");
+        }
+        return List.copyOf(skills.stream().limit(12).toList());
+    }
+
+    private ProjectExperience optimizeProjectWithAi(ProjectExperience project) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("project-optimization-system.txt");
+        String userPrompt = promptTemplateService.render("project-optimization-user.txt", Map.of(
+                "name", safe(project.name()),
+                "role", safe(project.role()),
+                "period", safe(project.period()),
+                "tags", String.join("、", safeList(project.tags())),
+                "description", safe(project.description()),
+                "responsibilities", String.join("；", safeList(project.responsibilities())),
+                "highlights", String.join("；", safeList(project.highlights()))
+        ));
+        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 60)));
+        String description = choose(root.path("description").asText(), project.description());
+        List<String> responsibilities = textList(root.path("responsibilities"), 6);
+        List<String> highlights = textList(root.path("highlights"), 6);
+        if (responsibilities.isEmpty()) {
+            responsibilities = safeList(project.responsibilities());
+        }
+        if (highlights.isEmpty()) {
+            highlights = safeList(project.highlights());
+        }
+        return new ProjectExperience(
+                project.id(),
+                project.name(),
+                project.role(),
+                project.period(),
+                safeList(project.tags()),
+                description,
+                responsibilities,
+                highlights
+        );
+    }
+
+    private ProjectExperience localOptimizeProject(ProjectExperience project) {
+        List<String> responsibilities = new ArrayList<>(safeList(project.responsibilities()));
+        List<String> highlights = new ArrayList<>(safeList(project.highlights()));
+        if (responsibilities.isEmpty()) {
+            responsibilities.add("补充本人负责的具体模块、技术方案和协作边界。");
+        }
+        if (highlights.isEmpty()) {
+            highlights.add("补充真实的性能、效率、规模或业务结果。");
+        }
+        String description = clean(project.description());
+        if (!hasText(description)) {
+            description = "请根据项目背景、目标和实际业务价值补充项目描述。";
+        }
+        return new ProjectExperience(
+                project.id(),
+                project.name(),
+                project.role(),
+                project.period(),
+                safeList(project.tags()),
+                description,
+                List.copyOf(responsibilities),
+                List.copyOf(highlights)
+        );
+    }
+
+    private List<SkillItem> localExtractedSkills(String resumeText) {
+        List<SkillItem> skills = new ArrayList<>();
+        for (String candidate : SKILL_CANDIDATES) {
+            if (containsIgnoreCase(resumeText, candidate)) {
+                skills.add(new SkillItem(candidate, "熟悉", 60));
+            }
+        }
+        return List.copyOf(skills.stream().limit(12).toList());
+    }
+
+    private String skillLevelOf(int percent) {
+        if (percent >= 85) {
+            return "精通";
+        }
+        if (percent >= 70) {
+            return "熟练";
+        }
+        if (percent >= 50) {
+            return "掌握";
+        }
+        return "熟悉";
     }
 
     public ResumeReview reviewResume(String resumeDocumentId) {
@@ -518,6 +771,23 @@ public class ResumeAiService {
             }
         }
         return localProfileDiagnosis(profile, "未配置OPENAI_API_KEY，当前为本地规则诊断。");
+    }
+
+    public ProfileIntroduction writeProfileIntroduction(ProfileIntroductionRequest request) {
+        PersonalProfile profile = request == null || request.profile() == null
+                ? resumeDataService.getProfile()
+                : request.profile();
+        if (hasText(openAiApiKey)) {
+            try {
+                return writeProfileIntroductionWithAi(profile);
+            } catch (RuntimeException | IOException | InterruptedException error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                return localProfileIntroduction(profile, "AI暂时不可用，已根据当前资料生成。");
+            }
+        }
+        return localProfileIntroduction(profile, "未配置AI密钥，已根据当前资料生成。");
     }
 
     public ResumeDocumentData generateResume(GenerateResumeRequest request) {
@@ -963,6 +1233,23 @@ public class ResumeAiService {
         );
     }
 
+    private ProfileIntroduction writeProfileIntroductionWithAi(PersonalProfile profile) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("profile-introduction-system.txt");
+        String userPrompt = promptTemplateService.render("profile-introduction-user.txt", Map.of(
+                "education", safe(profile.education()),
+                "introduction", safe(profile.introduction()),
+                "educations", compactForPrompt(educationContext(), 2400),
+                "projects", compactForPrompt(projectContext(), 3200),
+                "skills", compactForPrompt(skillContext(), 1800)
+        ));
+        JsonNode generation = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 45)));
+        String introduction = compactForAnswer(generation.path("introduction").asText(), 360);
+        if (!hasText(introduction)) {
+            throw new IOException("AI response introduction is empty");
+        }
+        return new ProfileIntroduction("AI模型返回", introduction);
+    }
+
     private ProfileDiagnosis localProfileDiagnosis(PersonalProfile profile, String headline) {
         List<String> missing = new ArrayList<>();
         addMissing(missing, profile.name(), "姓名");
@@ -987,6 +1274,70 @@ public class ResumeAiService {
             tips.add("建议在后续项目描述中使用“动作 + 方法 + 结果”的表达结构。");
         }
         return new ProfileDiagnosis("本地规则返回", headline, List.copyOf(tips));
+    }
+
+    private ProfileIntroduction localProfileIntroduction(PersonalProfile profile, String source) {
+        List<String> parts = new ArrayList<>();
+        String education = clean(profile.education());
+        if (hasText(education) && !education.startsWith("请选择")) {
+            parts.add("具备" + education + "学历背景");
+        }
+        String skills = skillContext();
+        if (hasText(skills)) {
+            parts.add("熟悉" + skills);
+        }
+        String projects = projectContext();
+        if (hasText(projects)) {
+            parts.add("参与过" + projects + "等项目实践");
+        }
+        String currentIntroduction = clean(profile.introduction());
+        if (hasText(currentIntroduction)) {
+            parts.add(currentIntroduction);
+        }
+        String introduction = parts.isEmpty()
+                ? "请先补充学历、项目经历或技能特长，再生成更准确的自我介绍。"
+                : String.join("，", new LinkedHashSet<>(parts)) + "。";
+        return new ProfileIntroduction(source, compactForAnswer(introduction, 360));
+    }
+
+    private String educationContext() {
+        List<String> values = new ArrayList<>();
+        for (EducationExperience education : resumeDataService.getEducations()) {
+            String value = String.join(" ",
+                    clean(education.school()),
+                    clean(education.major()),
+                    clean(education.degree()),
+                    clean(education.description())
+            ).trim();
+            if (hasText(value)) {
+                values.add(value);
+            }
+        }
+        return String.join("；", values);
+    }
+
+    private String projectContext() {
+        List<String> values = new ArrayList<>();
+        for (ProjectExperience project : resumeDataService.getProjects()) {
+            String detail = String.join("、", safeList(project.highlights()));
+            String value = String.join(" ", clean(project.name()), clean(project.role()), clean(project.description()), detail).trim();
+            if (hasText(value)) {
+                values.add(value);
+            }
+        }
+        return String.join("；", values);
+    }
+
+    private String skillContext() {
+        List<String> values = new ArrayList<>();
+        for (SkillGroup group : resumeDataService.getSkillGroups()) {
+            for (SkillItem skill : safeList(group.skills())) {
+                if (hasText(skill.name())) {
+                    values.add(skill.name());
+                }
+            }
+        }
+        return String.join("、", new LinkedHashSet<>(values));
     }
 
     private void addMissing(List<String> missing, String value, String label) {

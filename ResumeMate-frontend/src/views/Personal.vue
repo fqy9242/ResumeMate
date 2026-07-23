@@ -103,9 +103,20 @@
           <label class="field full">
             <span class="field-title">
               自我介绍
-              <button type="button" class="small-link"><Icon name="edit-note" :size="18" />AI 帮我写</button>
+              <button
+                type="button"
+                class="small-link"
+                :disabled="writingIntroduction"
+                :aria-busy="writingIntroduction"
+                @click="writeIntroduction"
+              >
+                <span v-if="writingIntroduction" class="mini-spinner" aria-hidden="true"></span>
+                <Icon v-else name="edit-note" :size="18" />
+                {{ writingIntroduction ? 'AI 正在撰写...' : 'AI 帮我写' }}
+              </button>
             </span>
             <textarea v-model="profile.introduction" placeholder="简述您的核心优势、工作态度及职业规划..."></textarea>
+            <p v-if="writingMessage" class="ai-writing-feedback" aria-live="polite">{{ writingMessage }}</p>
           </label>
         </div>
 
@@ -158,7 +169,7 @@
         </section>
 
         <div class="form-actions">
-          <button type="button" class="ghost-button">取消</button>
+          <button type="button" class="ghost-button" :disabled="saving || writingIntroduction" @click="cancelProfileEdits">取消</button>
           <button type="submit" class="primary-button" :disabled="saving">
             {{ saving ? '正在保存...' : '保存个人信息' }}
           </button>
@@ -233,7 +244,10 @@
           </div>
         </div>
         <div class="project-footer">
-          <button class="primary-button" @click="optimizeProject(project)"><Icon name="sparkle" :size="22" />AI 优化项目描述</button>
+          <button class="primary-button" :disabled="optimizingProjectId === project.id" @click="optimizeProject(project)">
+            <span v-if="optimizingProjectId === project.id" class="mini-spinner" aria-hidden="true"></span>
+            <Icon v-else name="sparkle" :size="22" />{{ optimizingProjectId === project.id ? '正在优化...' : 'AI 优化项目描述' }}
+          </button>
         </div>
       </article>
       <article v-if="projects.length === 0" class="glass-card empty-state">
@@ -273,13 +287,17 @@
         <strong>添加项目经历</strong>
         <p>丰富项目经验，提升匹配成功率</p>
       </button>
+      <p v-if="projectMessage" class="save-feedback left">{{ projectMessage }}</p>
     </div>
 
     <!-- 技能特长 Tab -->
     <div v-if="activeTab === 'skills'">
       <div class="page-heading horizontal">
         <div></div>
-        <button class="outline-button" @click="extractSkills"><Icon name="sparkle" :size="18" />AI 技能提取</button>
+        <button class="outline-button" :disabled="extractingSkills" @click="extractSkills">
+          <span v-if="extractingSkills" class="mini-spinner" aria-hidden="true"></span>
+          <Icon v-else name="sparkle" :size="18" />{{ extractingSkills ? '正在提取...' : 'AI 技能提取' }}
+        </button>
       </div>
       <div class="skills-layout">
         <aside class="skill-editor">
@@ -340,6 +358,7 @@
           </article>
         </section>
       </div>
+      <p v-if="skillMessage" class="save-feedback left">{{ skillMessage }}</p>
     </div>
   </section>
 </template>
@@ -360,6 +379,8 @@ const tabs = [
 // 个人信息相关
 const saving = ref(false)
 const saveMessage = ref('')
+const writingIntroduction = ref(false)
+const writingMessage = ref('')
 const diagnosing = ref(false)
 const diagnosisMessage = ref('')
 const avatarUploading = ref(false)
@@ -393,6 +414,8 @@ const profile = ref({
   avatarContentType: '',
 })
 const educations = ref([emptyEducation()])
+const savedProfileSnapshot = ref(null)
+const savedEducationSnapshot = ref([])
 
 const requiredFields = [
   ['name', '姓名'],
@@ -429,6 +452,29 @@ const profileInitial = computed(() => (profile.value.name || '照').trim().slice
 
 const notifyProfileUpdated = () => {
   window.dispatchEvent(new CustomEvent('resumemate:profile-updated'))
+}
+
+const cloneValue = (value) => {
+  if (value === null || value === undefined) {
+    return value
+  }
+  return JSON.parse(JSON.stringify(value))
+}
+
+const snapshotProfile = () => {
+  savedProfileSnapshot.value = cloneValue(profile.value)
+  savedEducationSnapshot.value = cloneValue(educations.value)
+}
+
+const cancelProfileEdits = () => {
+  if (savedProfileSnapshot.value) {
+    profile.value = cloneValue(savedProfileSnapshot.value)
+  }
+  if (savedEducationSnapshot.value.length) {
+    educations.value = cloneValue(savedEducationSnapshot.value)
+  }
+  writingMessage.value = ''
+  saveMessage.value = '未保存的个人信息修改已撤销。'
 }
 
 function emptyEducation() {
@@ -484,7 +530,19 @@ const uploadAvatar = async (event) => {
   avatarUploading.value = true
   avatarMessage.value = '正在上传头像...'
   try {
-    profile.value = await api.uploadProfileAvatar(file)
+    const uploadedProfile = await api.uploadProfileAvatar(file)
+    profile.value = {
+      ...uploadedProfile,
+      ...profile.value,
+      avatarUrl: uploadedProfile.avatarUrl,
+      avatarStorageType: uploadedProfile.avatarStorageType,
+      avatarStorageKey: uploadedProfile.avatarStorageKey,
+      avatarContentType: uploadedProfile.avatarContentType,
+    }
+    savedProfileSnapshot.value = {
+      ...(savedProfileSnapshot.value || {}),
+      ...uploadedProfile,
+    }
     avatarMessage.value = '头像已保存。'
     notifyProfileUpdated()
   } catch (error) {
@@ -512,7 +570,19 @@ const uploadPhoto = async (event) => {
   photoUploading.value = true
   photoMessage.value = '正在上传照片...'
   try {
-    profile.value = await api.uploadProfilePhoto(file)
+    const uploadedProfile = await api.uploadProfilePhoto(file)
+    profile.value = {
+      ...uploadedProfile,
+      ...profile.value,
+      photoUrl: uploadedProfile.photoUrl,
+      photoStorageType: uploadedProfile.photoStorageType,
+      photoStorageKey: uploadedProfile.photoStorageKey,
+      photoContentType: uploadedProfile.photoContentType,
+    }
+    savedProfileSnapshot.value = {
+      ...(savedProfileSnapshot.value || {}),
+      ...uploadedProfile,
+    }
     photoMessage.value = '照片已保存。'
     notifyProfileUpdated()
   } catch (error) {
@@ -521,6 +591,33 @@ const uploadPhoto = async (event) => {
   } finally {
     photoUploading.value = false
     event.target.value = ''
+  }
+}
+
+const writeIntroduction = async () => {
+  if (writingIntroduction.value) {
+    return
+  }
+
+  writingIntroduction.value = true
+  writingMessage.value = '正在根据当前资料撰写自我介绍...'
+  try {
+    const result = await api.writeProfileIntroduction({ profile: profile.value })
+    if (!result?.introduction) {
+      throw new Error('AI没有返回有效的自我介绍')
+    }
+    profile.value = await api.saveProfile({
+      ...profile.value,
+      introduction: result.introduction,
+    })
+    savedProfileSnapshot.value = cloneValue(profile.value)
+    writingMessage.value = `${result.source || 'AI'}，自我介绍已生成并保存。`
+    notifyProfileUpdated()
+  } catch (error) {
+    console.warn('Failed to write profile introduction', error)
+    writingMessage.value = '生成失败，请确认后端服务已启动并重试。'
+  } finally {
+    writingIntroduction.value = false
   }
 }
 
@@ -556,6 +653,7 @@ const saveAndContinue = async () => {
   try {
     profile.value = await api.saveProfile(profile.value)
     educations.value = normalizeEducationList(await api.saveEducation(educations.value))
+    snapshotProfile()
     saveMessage.value = '保存成功！'
     notifyProfileUpdated()
   } catch (error) {
@@ -569,6 +667,8 @@ const saveAndContinue = async () => {
 // 项目经验相关
 const projects = ref([])
 const showProjectEditor = ref(false)
+const optimizingProjectId = ref('')
+const projectMessage = ref('')
 const tagText = ref('')
 const projectForm = ref(emptyProject())
 
@@ -621,8 +721,20 @@ const saveProject = async () => {
 }
 
 const optimizeProject = async (project) => {
-  const optimized = await api.optimizeProject(project.id)
-  projects.value = projects.value.map((item) => (item.id === optimized.id ? optimized : item))
+  if (optimizingProjectId.value) return
+  optimizingProjectId.value = project.id
+  projectMessage.value = '正在根据项目资料生成优化内容...'
+  try {
+    const optimized = await api.optimizeProject(project.id)
+    const saved = await api.saveProject(optimized)
+    projects.value = projects.value.map((item) => (item.id === saved.id ? saved : item))
+    projectMessage.value = '项目描述已优化并保存。'
+  } catch (error) {
+    console.warn('Failed to optimize project', error)
+    projectMessage.value = '项目优化失败，请确认后端服务已启动后重试。'
+  } finally {
+    optimizingProjectId.value = ''
+  }
 }
 
 const removeProject = async (project) => {
@@ -633,6 +745,8 @@ const removeProject = async (project) => {
 // 技能特长相关
 const skillGroups = ref([])
 const extractedSkills = ref([])
+const extractingSkills = ref(false)
+const skillMessage = ref('')
 const skillForm = ref({
   category: '选择分类',
   name: '',
@@ -663,9 +777,18 @@ const saveSkill = async () => {
 }
 
 const extractSkills = async () => {
-  extractedSkills.value = await api.extractSkills({
-    targetRole: '',
-  })
+  if (extractingSkills.value) return
+  extractingSkills.value = true
+  skillMessage.value = '正在读取当前简历内容...'
+  try {
+    extractedSkills.value = await api.extractSkills({ targetRole: '' })
+    skillMessage.value = extractedSkills.value.length ? '已提取真实简历中的技能，可点击添加。' : '当前简历中暂未发现可提取的技能。'
+  } catch (error) {
+    console.warn('Failed to extract skills', error)
+    skillMessage.value = '技能提取失败，请确认后端服务已启动后重试。'
+  } finally {
+    extractingSkills.value = false
+  }
 }
 
 const applyExtractedSkill = async (skill) => {
@@ -687,6 +810,7 @@ onMounted(async () => {
       education: profileData?.education || '请选择学历',
     }
     educations.value = normalizeEducationList(educationData)
+    snapshotProfile()
   } catch (error) {
     console.warn('Failed to load profile', error)
   }

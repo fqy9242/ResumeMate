@@ -31,6 +31,7 @@ import top.codeflux.resumeMate.domain.ResumeModels.SkillItem;
 import top.codeflux.resumeMate.domain.ResumeModels.TemplateOption;
 import top.codeflux.resumeMate.domain.ResumeModels.WorkItem;
 import top.codeflux.resumeMate.service.PdfExportService;
+import top.codeflux.resumeMate.service.ResumeAiService;
 import top.codeflux.resumeMate.service.ResumeDataService;
 
 import java.nio.charset.StandardCharsets;
@@ -42,16 +43,19 @@ import java.util.List;
 public class ResumeResourceController {
 
     private final ResumeDataService resumeDataService;
+    private final ResumeAiService resumeAiService;
     private final PdfExportService pdfExportService;
     private final String configuredPublicBaseUrl;
 
     public ResumeResourceController(
             ResumeDataService resumeDataService,
             PdfExportService pdfExportService,
+            ResumeAiService resumeAiService,
             @Value("${resumemate.share.public-base-url:}") String configuredPublicBaseUrl
     ) {
         this.resumeDataService = resumeDataService;
         this.pdfExportService = pdfExportService;
+        this.resumeAiService = resumeAiService;
         this.configuredPublicBaseUrl = configuredPublicBaseUrl == null ? "" : configuredPublicBaseUrl.trim();
     }
 
@@ -67,7 +71,7 @@ public class ResumeResourceController {
 
     @PostMapping("/projects/{id}/optimize")
     public ApiResponse<ProjectExperience> optimizeProject(@PathVariable String id) {
-        return ApiResponse.ok(resumeDataService.optimizeProject(id));
+        return ApiResponse.ok(resumeAiService.optimizeProject(id));
     }
 
     @DeleteMapping("/projects/{id}")
@@ -88,7 +92,7 @@ public class ResumeResourceController {
 
     @PostMapping("/skills/extract")
     public ApiResponse<List<SkillItem>> extractSkills(@RequestBody SkillCommand request) {
-        return ApiResponse.ok(resumeDataService.extractSkills(request.targetRole()));
+        return ApiResponse.ok(resumeAiService.extractSkills(request == null ? "" : request.targetRole()));
     }
 
     @GetMapping("/resumes/templates")

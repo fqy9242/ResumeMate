@@ -1,0 +1,9 @@
+项目名称：{{name}}
+担任角色：{{role}}
+项目周期：{{period}}
+技术标签：{{tags}}
+项目描述：{{description}}
+核心职责：{{responsibilities}}
+项目亮点：{{highlights}}
+
+请严格返回 JSON 对象。
