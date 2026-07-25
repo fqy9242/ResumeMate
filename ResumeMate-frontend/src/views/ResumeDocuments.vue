@@ -153,9 +153,18 @@
       <div class="section-inline-title">
         <div>
           <h2>相关岗位</h2>
-          <p>正在搜索招聘平台和公开网页，请稍候。</p>
+          <p>{{ relatedJobsStage }}</p>
         </div>
         <span class="loading-spinner" aria-hidden="true"></span>
+      </div>
+      <div class="related-jobs-progress" role="progressbar" :aria-valuenow="relatedJobsProgress" aria-valuemin="0" aria-valuemax="100" aria-label="相关岗位搜索进度">
+        <div class="related-jobs-progress-track">
+          <span :style="{ width: `${relatedJobsProgress}%` }"></span>
+        </div>
+        <div class="related-jobs-progress-meta">
+          <strong>{{ relatedJobsProgress }}%</strong>
+          <span>搜索可能需要几秒钟，请保持页面开启</span>
+        </div>
       </div>
       <div class="related-job-skeleton-list" aria-hidden="true">
         <span></span>
@@ -308,6 +317,8 @@ const sharingId = ref('')
 const reviewingId = ref('')
 const previewingId = ref('')
 const loadingJobsId = ref('')
+const relatedJobsProgress = ref(0)
+const relatedJobsStage = ref('正在准备岗位搜索...')
 const shareResult = ref(null)
 const shareMessage = ref('')
 const reviewResult = ref(null)
@@ -322,6 +333,7 @@ const uploadMessage = ref('')
 const uploadedPreview = ref(null)
 const maxUploadBytes = 20 * 1024 * 1024
 let reviewPollTimer = null
+let relatedJobsProgressTimer = null
 const uploadForm = ref({
   name: '',
   position: '',
@@ -354,6 +366,45 @@ const reviewActionLabel = (document) => {
 }
 
 const canLoadNextJobs = computed(() => (relatedJobsResult.value?.jobs?.length || 0) >= relatedJobPageSize)
+
+const relatedJobProgressStages = [
+  { progress: 12, label: '正在读取简历和目标职位...' },
+  { progress: 34, label: '正在分析适合的岗位关键词...' },
+  { progress: 62, label: '正在搜索招聘平台和公开岗位...' },
+  { progress: 82, label: '正在整理岗位详情和匹配信息...' },
+]
+
+const startRelatedJobsProgress = () => {
+  if (relatedJobsProgressTimer) {
+    window.clearInterval(relatedJobsProgressTimer)
+  }
+  relatedJobsProgress.value = 8
+  relatedJobsStage.value = relatedJobProgressStages[0].label
+  let stageIndex = 0
+  relatedJobsProgressTimer = window.setInterval(() => {
+    const nextStage = relatedJobProgressStages[stageIndex]
+    if (relatedJobsProgress.value < nextStage.progress) {
+      relatedJobsProgress.value = Math.min(nextStage.progress, relatedJobsProgress.value + 3)
+      relatedJobsStage.value = nextStage.label
+      return
+    }
+    if (stageIndex < relatedJobProgressStages.length - 1) {
+      stageIndex += 1
+    } else if (relatedJobsProgress.value < 92) {
+      relatedJobsProgress.value += 1
+    }
+  }, 420)
+}
+
+const finishRelatedJobsProgress = async () => {
+  if (relatedJobsProgressTimer) {
+    window.clearInterval(relatedJobsProgressTimer)
+    relatedJobsProgressTimer = null
+  }
+  relatedJobsProgress.value = 100
+  relatedJobsStage.value = '岗位结果已整理完成。'
+  await new Promise((resolve) => window.setTimeout(resolve, 220))
+}
 
 const loadDocuments = async () => {
   documents.value = await api.getResumeDocuments()
@@ -582,6 +633,7 @@ const loadRelatedJobs = async (document, page = 1) => {
   if (!document || loadingJobsId.value) return
   const resolvedPage = Math.max(1, page)
   loadingJobsId.value = document.id
+  startRelatedJobsProgress()
   relatedJobsDocument.value = document
   relatedJobsPage.value = resolvedPage
   relatedJobsResult.value = null
@@ -598,6 +650,7 @@ const loadRelatedJobs = async (document, page = 1) => {
       jobs: [],
     }
   } finally {
+    await finishRelatedJobsProgress()
     loadingJobsId.value = ''
   }
 }
@@ -689,6 +742,9 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleShareKeydown)
   if (reviewPollTimer) {
     window.clearInterval(reviewPollTimer)
+  }
+  if (relatedJobsProgressTimer) {
+    window.clearInterval(relatedJobsProgressTimer)
   }
 })
 </script>

@@ -2235,6 +2235,45 @@ a.soft-button {
   border-color: rgba(0, 102, 255, 0.18);
 }
 
+.related-jobs-progress {
+  margin-top: 6px;
+  padding: 16px 18px;
+  border: 1px solid #d8e4f5;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+.related-jobs-progress-track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #dce7f5;
+}
+
+.related-jobs-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1264dc;
+  transition: width 0.35s ease;
+}
+
+.related-jobs-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 9px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.related-jobs-progress-meta strong {
+  flex: 0 0 auto;
+  color: #1264dc;
+  font-size: 16px;
+}
+
 .related-job-skeleton-list {
   display: grid;
   gap: 12px;
