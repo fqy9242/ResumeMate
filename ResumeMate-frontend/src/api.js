@@ -60,8 +60,7 @@ async function requestMultipart(path, formData) {
     if (response.status === 401) {
       clearAuthSession()
     }
-    const message = await response.text()
-    throw new Error(message || `Request failed: ${response.status}`)
+    throw new Error(await readErrorMessage(response))
   }
 
   const payload = await response.json()

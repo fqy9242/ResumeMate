@@ -297,6 +297,7 @@ const uploadFile = ref(null)
 const uploading = ref(false)
 const uploadMessage = ref('')
 const uploadedPreview = ref(null)
+const maxUploadBytes = 20 * 1024 * 1024
 const uploadForm = ref({
   name: '',
   position: '',
@@ -386,7 +387,16 @@ const selectUploadFile = () => {
 }
 
 const handleUploadFile = (event) => {
-  uploadFile.value = event.target.files?.[0] || null
+  const selectedFile = event.target.files?.[0] || null
+  if (selectedFile && selectedFile.size > maxUploadBytes) {
+    uploadFile.value = null
+    uploadMessage.value = '文件超过 20MB，无法上传，请压缩文件后重试。'
+    if (uploadInput.value) {
+      uploadInput.value.value = ''
+    }
+    return
+  }
+  uploadFile.value = selectedFile
   uploadMessage.value = ''
   if (uploadFile.value && !uploadForm.value.name) {
     uploadForm.value.name = uploadFile.value.name.replace(/\.[^.]+$/, '')
