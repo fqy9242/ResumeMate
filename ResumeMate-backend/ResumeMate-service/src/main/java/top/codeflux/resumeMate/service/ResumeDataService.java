@@ -224,8 +224,8 @@ public class ResumeDataService {
         if (content == null || content.length == 0) {
             throw new IllegalArgumentException("上传文件不能为空");
         }
-        if (content.length > 10 * 1024 * 1024) {
-            throw new IllegalArgumentException("上传文件不能超过 10MB");
+        if (content.length > 20 * 1024 * 1024) {
+            throw new IllegalArgumentException("上传文件不能超过 20MB");
         }
         String filename = safeUploadedFilename(originalFilename);
         String resolvedContentType = clean(contentType);
@@ -242,10 +242,11 @@ public class ResumeDataService {
             storePdfThumbnail(id, content);
             storePublicPdfThumbnail(id, content);
         }
+        String resolvedPosition = clean(position);
         ResumeArchive archive = new ResumeArchive(
                 id,
                 choose(documentName, removeExtension(filename)),
-                clean(position),
+                resolvedPosition,
                 "用户上传",
                 filename,
                 storage.storageType(),
@@ -254,7 +255,7 @@ public class ResumeDataService {
                 false,
                 "uploaded",
                 resolvedContentType,
-                null,
+                pendingResumeReview(resolvedPosition),
                 "",
                 "",
                 null,
@@ -266,6 +267,17 @@ public class ResumeDataService {
         ResumeArchive saved = resumeDocumentRepository.saveUploaded(archive, rawText);
         resumeRagService.rememberResumeArchive(saved, rawText);
         return saved;
+    }
+
+    private ResumeReview pendingResumeReview(String position) {
+        return new ResumeReview(
+                "评分排队中",
+                0,
+                "简历已上传，正在根据“" + choose(position, "通用岗位") + "”进行评分。",
+                List.of(),
+                List.of("后台评分完成后会自动更新结果，请稍候。"),
+                List.of()
+        );
     }
 
     public List<ResumeArchive> getResumeArchives() {

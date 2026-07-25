@@ -45,6 +45,7 @@ resumemate:
     mq:
       enabled: ${RESUMEMATE_REDIS_MQ_ENABLED:true}
       community-notification-key: ${RESUMEMATE_REDIS_MQ_COMMUNITY_NOTIFICATION_KEY:mq:community-notifications}
+      resume-review-key: ${RESUMEMATE_REDIS_MQ_RESUME_REVIEW_KEY:mq:resume-reviews}
       poll-delay-ms: ${RESUMEMATE_REDIS_MQ_POLL_DELAY_MS:2000}
   rag:
     enabled: ${RESUMEMATE_RAG_ENABLED:true}

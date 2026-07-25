@@ -30,9 +30,11 @@ import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillItem;
 import top.codeflux.resumeMate.domain.ResumeModels.TemplateOption;
 import top.codeflux.resumeMate.domain.ResumeModels.WorkItem;
+import top.codeflux.resumeMate.persistence.CurrentUserContext;
 import top.codeflux.resumeMate.service.PdfExportService;
 import top.codeflux.resumeMate.service.ResumeAiService;
 import top.codeflux.resumeMate.service.ResumeDataService;
+import top.codeflux.resumeMate.service.ResumeReviewDispatcher;
 
 import java.nio.charset.StandardCharsets;
 import java.net.URI;
@@ -45,17 +47,20 @@ public class ResumeResourceController {
     private final ResumeDataService resumeDataService;
     private final ResumeAiService resumeAiService;
     private final PdfExportService pdfExportService;
+    private final ResumeReviewDispatcher resumeReviewDispatcher;
     private final String configuredPublicBaseUrl;
 
     public ResumeResourceController(
             ResumeDataService resumeDataService,
             PdfExportService pdfExportService,
             ResumeAiService resumeAiService,
+            ResumeReviewDispatcher resumeReviewDispatcher,
             @Value("${resumemate.share.public-base-url:}") String configuredPublicBaseUrl
     ) {
         this.resumeDataService = resumeDataService;
         this.pdfExportService = pdfExportService;
         this.resumeAiService = resumeAiService;
+        this.resumeReviewDispatcher = resumeReviewDispatcher;
         this.configuredPublicBaseUrl = configuredPublicBaseUrl == null ? "" : configuredPublicBaseUrl.trim();
     }
 
@@ -131,13 +136,15 @@ public class ResumeResourceController {
             @RequestParam(value = "name", required = false) String name,
             @RequestParam(value = "position", required = false) String position
     ) throws java.io.IOException {
-        return ApiResponse.ok(resumeDataService.uploadResumeArchive(
+        ResumeArchive saved = resumeDataService.uploadResumeArchive(
                 file.getBytes(),
                 file.getOriginalFilename(),
                 file.getContentType(),
                 name,
                 position
-        ));
+        );
+        resumeReviewDispatcher.dispatch(saved.id(), CurrentUserContext.requiredUserId());
+        return ApiResponse.ok(saved);
     }
 
     @GetMapping("/resume-documents/{id}")

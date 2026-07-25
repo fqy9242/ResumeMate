@@ -16,7 +16,7 @@
       <div class="section-inline-title">
         <div>
           <h2>上传已有简历</h2>
-          <p>支持 PDF、DOCX、TXT 或 Markdown 文件，上传后可在列表中评分和管理。</p>
+          <p>支持 PDF、DOCX、TXT 或 Markdown 文件，上传后会按对应职位异步评分，完成后自动更新结果。</p>
         </div>
         <button type="button" class="outline-button compact" :disabled="uploading" @click="selectUploadFile">
           <Icon name="upload" :size="18" />选择文件
@@ -29,8 +29,8 @@
           <input v-model="uploadForm.name" placeholder="不填则使用文件名" />
         </label>
         <label class="field">
-          <span>对应职位</span>
-          <input v-model="uploadForm.position" placeholder="例如：Java 后端开发工程师" />
+          <span>对应职位 <em>*</em></span>
+          <input v-model="uploadForm.position" required placeholder="例如：Java 后端开发工程师" />
         </label>
         <label class="field full">
           <span>已选择文件</span>
@@ -39,7 +39,7 @@
       </div>
       <div class="form-actions">
         <button type="button" class="ghost-button" @click="resetUpload">清空</button>
-        <button type="button" class="primary-button" :disabled="uploading || !uploadFile" @click="uploadResume">
+        <button type="button" class="primary-button" :disabled="uploading || !uploadFile || !uploadForm.position.trim()" @click="uploadResume">
           {{ uploading ? '上传中...' : '上传简历' }}
         </button>
       </div>
@@ -81,7 +81,8 @@
           <p class="storage-label">{{ sourceLabel(document) }} · {{ document.storageType || 'local' }}</p>
         </div>
         <div class="resume-score-cell">
-          <strong v-if="document.review">{{ document.review.score }}分</strong>
+          <strong v-if="document.review && !isReviewPending(document)">{{ document.review.score }}分</strong>
+          <span v-else-if="isReviewPending(document)" class="review-pending-text">评分中...</span>
           <span v-else>未评分</span>
         </div>
         <div class="history-status">
@@ -94,7 +95,7 @@
             <Icon v-else name="eye" :size="20" />
           </button>
           <button type="button" :disabled="sharingId === document.id" :title="sharingId === document.id ? '正在生成分享链接' : '分享简历'" :aria-label="sharingId === document.id ? '正在生成分享链接' : '分享简历'" :data-tooltip="sharingId === document.id ? '正在生成分享链接' : '分享简历'" @click="share(document)"><Icon name="link" :size="20" /></button>
-          <button type="button" :disabled="reviewingId === document.id" :title="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :aria-label="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :data-tooltip="reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" @click="review(document)"><Icon name="star" :size="20" /></button>
+          <button type="button" :disabled="reviewingId === document.id || isReviewPending(document)" :title="isReviewPending(document) ? '正在自动评分' : reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :aria-label="isReviewPending(document) ? '正在自动评分' : reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :data-tooltip="isReviewPending(document) ? '正在自动评分' : reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" @click="review(document)"><Icon name="star" :size="20" /></button>
           <button type="button" :class="{ 'job-loading-button': loadingJobsId === document.id }" :disabled="loadingJobsId === document.id" :title="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" :aria-label="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" :data-tooltip="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" @click="loadRelatedJobs(document)">
             <span v-if="loadingJobsId === document.id" class="mini-spinner" aria-hidden="true"></span>
             <Icon v-else name="file-search" :size="20" />
@@ -314,6 +315,7 @@ const uploading = ref(false)
 const uploadMessage = ref('')
 const uploadedPreview = ref(null)
 const maxUploadBytes = 20 * 1024 * 1024
+let reviewPollTimer = null
 const uploadForm = ref({
   name: '',
   position: '',
@@ -333,10 +335,27 @@ const filteredDocuments = computed(() => {
   )
 })
 
+const isReviewPending = (document) => ['评分排队中', '评分处理中'].includes(document?.review?.source)
+
 const canLoadNextJobs = computed(() => (relatedJobsResult.value?.jobs?.length || 0) >= relatedJobPageSize)
 
 const loadDocuments = async () => {
   documents.value = await api.getResumeDocuments()
+}
+
+const refreshPendingReviews = async () => {
+  const pendingIds = new Set(documents.value.filter(isReviewPending).map((document) => document.id))
+  if (!pendingIds.size) return
+  try {
+    const latestDocuments = await api.getResumeDocuments()
+    documents.value = latestDocuments
+    const completed = latestDocuments.some((document) => pendingIds.has(document.id) && !isReviewPending(document))
+    if (completed) {
+      documentMessage.value = '简历自动评分已完成，列表中的分数和建议已更新。'
+    }
+  } catch (error) {
+    console.warn('Failed to refresh pending resume reviews', error)
+  }
 }
 
 const goGenerate = () => {
@@ -437,6 +456,10 @@ const resetUpload = () => {
 
 const uploadResume = async () => {
   if (!uploadFile.value || uploading.value) return
+  if (!uploadForm.value.position.trim()) {
+    uploadMessage.value = '请先填写这份简历对应的目标职位。'
+    return
+  }
   uploading.value = true
   uploadMessage.value = '正在上传简历...'
   try {
@@ -446,6 +469,7 @@ const uploadResume = async () => {
       position: uploadForm.value.position,
     })
     await loadDocuments()
+    reviewResult.value = null
     resetUpload()
     uploadMessage.value = '上传成功，已保存到我的简历。'
   } catch (error) {
@@ -618,6 +642,7 @@ const remove = async (document) => {
 
 onMounted(async () => {
   window.addEventListener('keydown', handleShareKeydown)
+  reviewPollTimer = window.setInterval(refreshPendingReviews, 4000)
   try {
     await loadDocuments()
   } catch (error) {
@@ -628,5 +653,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleShareKeydown)
+  if (reviewPollTimer) {
+    window.clearInterval(reviewPollTimer)
+  }
 })
 </script>

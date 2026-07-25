@@ -825,6 +825,7 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("历史简历"))
                 .andExpect(jsonPath("$.data.sourceType").value("uploaded"))
+                .andExpect(jsonPath("$.data.review.source").value("评分排队中"))
                 .andExpect(jsonPath("$.data.contentType").value(MediaType.TEXT_PLAIN_VALUE))
                 .andReturn()
                 .getResponse()
