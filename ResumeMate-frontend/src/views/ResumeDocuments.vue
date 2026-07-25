@@ -213,24 +213,6 @@
       <pre class="uploaded-preview-text">{{ uploadedPreview.text }}</pre>
     </article>
 
-    <article v-if="shareResult" class="glass-card form-card share-panel">
-      <div class="section-inline-title">
-        <h2>分享简历</h2>
-        <p>链接和二维码已生成，访问后可在线预览这份公开简历。</p>
-      </div>
-      <div class="share-content">
-        <div class="share-link-box">
-          <input :value="shareResult.url" readonly />
-          <div class="share-actions">
-            <button type="button" class="outline-button" @click="copyShareLink">复制链接</button>
-            <a class="primary-button" :href="shareResult.url" target="_blank" rel="noreferrer">打开预览</a>
-          </div>
-          <p v-if="shareMessage" class="save-feedback left">{{ shareMessage }}</p>
-        </div>
-        <img class="share-qr-image" :src="shareResult.qrCodeImage" alt="简历分享二维码" />
-      </div>
-    </article>
-
     <article v-if="editingDocument" class="glass-card form-card resume-doc-edit">
       <div class="section-inline-title">
         <h2>编辑简历信息</h2>
@@ -265,6 +247,40 @@
         </button>
       </div>
     </article>
+
+    <Teleport to="body">
+      <div v-if="shareResult" class="share-dialog-backdrop" @click.self="closeShareDialog">
+        <section class="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
+          <div class="share-dialog-head">
+            <div>
+              <span class="share-dialog-kicker">分享成功</span>
+              <h2 id="share-dialog-title">分享简历</h2>
+              <p>链接和二维码已生成，其他人可以在线预览这份公开简历。</p>
+            </div>
+            <button type="button" class="dialog-close-button" title="关闭分享对话框" aria-label="关闭分享对话框" @click="closeShareDialog">
+              <Icon name="close" :size="20" />
+            </button>
+          </div>
+          <div class="share-dialog-content">
+            <div class="share-link-box">
+              <label class="field">
+                <span>分享链接</span>
+                <input :value="shareResult.url" readonly @focus="$event.target.select()" />
+              </label>
+              <div class="share-actions">
+                <button type="button" class="outline-button" @click="copyShareLink">复制链接</button>
+                <a class="primary-button" :href="shareResult.url" target="_blank" rel="noreferrer">打开预览</a>
+              </div>
+              <p v-if="shareMessage" class="save-feedback left" aria-live="polite">{{ shareMessage }}</p>
+            </div>
+            <div class="share-qr-wrap">
+              <img class="share-qr-image" :src="shareResult.qrCodeImage" alt="简历分享二维码" />
+              <span>扫码在线预览</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -272,7 +288,7 @@
 import Icon from '../components/Icon.vue'
 import { api, saveBlob } from '../api'
 import { storeResume, storeSelectedTemplate } from '../resumeWorkflow'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -477,6 +493,7 @@ const saveEdit = async () => {
 const share = async (document) => {
   if (sharingId.value) return
   sharingId.value = document.id
+  shareResult.value = null
   shareMessage.value = ''
   try {
     shareResult.value = await api.shareResumeDocument(document.id)
@@ -484,7 +501,7 @@ const share = async (document) => {
     shareMessage.value = '分享链接已生成。'
   } catch (error) {
     console.warn('Failed to share resume document', error)
-    shareMessage.value = error.message || '分享失败，请稍后重试。'
+    documentMessage.value = error.message || '分享失败，请稍后重试。'
   } finally {
     sharingId.value = ''
   }
@@ -542,6 +559,17 @@ const jobActionText = (job) => (isJobSearchEntry(job) ? '打开岗位搜索' : '
 const bossSearchUrl = (keyword) =>
   `https://www.zhipin.com/web/geek/job?query=${encodeURIComponent(keyword || '相关岗位')}&city=100010000`
 
+const closeShareDialog = () => {
+  shareResult.value = null
+  shareMessage.value = ''
+}
+
+const handleShareKeydown = (event) => {
+  if (event.key === 'Escape' && shareResult.value) {
+    closeShareDialog()
+  }
+}
+
 const copyShareLink = async () => {
   if (!shareResult.value?.url) return
   try {
@@ -589,11 +617,16 @@ const remove = async (document) => {
 }
 
 onMounted(async () => {
+  window.addEventListener('keydown', handleShareKeydown)
   try {
     await loadDocuments()
   } catch (error) {
     console.warn('Failed to load resume documents', error)
     documentMessage.value = error.message || '简历列表加载失败，请确认后端服务已启动。'
   }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleShareKeydown)
 })
 </script>
