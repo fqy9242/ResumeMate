@@ -349,13 +349,19 @@ const previewUploadedDocument = async (document) => {
   if (!document || previewingId.value) return
   previewingId.value = document.id
   uploadedPreview.value = null
+  let previewWindow = null
   try {
     if (isPdfDocument(document)) {
-      const url = api.resumeDocumentFileUrl(document.id, true)
-      const opened = window.open(url, '_blank', 'noopener')
-      if (!opened) {
-        window.location.href = url
+      // A new tab does not inherit the Authorization header. Fetch the file first, then open an authenticated Blob URL.
+      previewWindow = window.open('', '_blank')
+      const { blob } = await api.downloadResumeDocument(document.id)
+      const previewUrl = URL.createObjectURL(blob)
+      if (previewWindow) {
+        previewWindow.location.href = previewUrl
+      } else {
+        window.location.href = previewUrl
       }
+      window.setTimeout(() => URL.revokeObjectURL(previewUrl), 5 * 60 * 1000)
       return
     }
     const text = await api.getResumeDocumentText(document.id)
@@ -371,6 +377,7 @@ const previewUploadedDocument = async (document) => {
       })
     }, 0)
   } catch (error) {
+    previewWindow?.close()
     console.warn('Failed to preview uploaded resume document', error)
     uploadedPreview.value = {
       document,
