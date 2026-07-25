@@ -95,7 +95,7 @@
             <Icon v-else name="eye" :size="20" />
           </button>
           <button type="button" :disabled="sharingId === document.id" :title="sharingId === document.id ? '正在生成分享链接' : '分享简历'" :aria-label="sharingId === document.id ? '正在生成分享链接' : '分享简历'" :data-tooltip="sharingId === document.id ? '正在生成分享链接' : '分享简历'" @click="share(document)"><Icon name="link" :size="20" /></button>
-          <button type="button" :disabled="reviewingId === document.id || isReviewPending(document)" :title="isReviewPending(document) ? '正在自动评分' : reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :aria-label="isReviewPending(document) ? '正在自动评分' : reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" :data-tooltip="isReviewPending(document) ? '正在自动评分' : reviewingId === document.id ? '正在进行 AI 评分' : 'AI 评分与建议'" @click="review(document)"><Icon name="star" :size="20" /></button>
+           <button type="button" :disabled="reviewingId === document.id || isReviewPending(document)" :title="reviewActionLabel(document)" :aria-label="reviewActionLabel(document)" :data-tooltip="reviewActionLabel(document)" @click="review(document)"><Icon name="star" :size="20" /></button>
           <button type="button" :class="{ 'job-loading-button': loadingJobsId === document.id }" :disabled="loadingJobsId === document.id" :title="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" :aria-label="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" :data-tooltip="loadingJobsId === document.id ? '正在搜索相关岗位' : '查看相关岗位'" @click="loadRelatedJobs(document)">
             <span v-if="loadingJobsId === document.id" class="mini-spinner" aria-hidden="true"></span>
             <Icon v-else name="file-search" :size="20" />
@@ -116,9 +116,14 @@
       <div class="section-inline-title">
         <div>
           <h2>简历评分</h2>
-          <p>{{ reviewResult.headline }}</p>
+          <p>{{ reviewDocument?.name || '当前简历' }} · {{ reviewResult.headline }}</p>
         </div>
-        <div class="score-ring">{{ reviewResult.score }}</div>
+        <div class="review-panel-actions">
+          <div class="score-ring">{{ reviewResult.score }}</div>
+          <button v-if="reviewDocument && hasCompletedReview(reviewDocument)" type="button" class="outline-button compact" :disabled="Boolean(reviewingId)" @click="review(reviewDocument, { force: true })">
+            {{ reviewingId === reviewDocument.id ? '评分中...' : '重新评分' }}
+          </button>
+        </div>
       </div>
       <div class="review-grid">
         <section>
@@ -306,6 +311,7 @@ const loadingJobsId = ref('')
 const shareResult = ref(null)
 const shareMessage = ref('')
 const reviewResult = ref(null)
+const reviewDocument = ref(null)
 const relatedJobsResult = ref(null)
 const relatedJobsDocument = ref(null)
 const relatedJobsPage = ref(1)
@@ -336,6 +342,16 @@ const filteredDocuments = computed(() => {
 })
 
 const isReviewPending = (document) => ['评分排队中', '评分处理中'].includes(document?.review?.source)
+
+const hasCompletedReview = (document) => Boolean(
+  document?.review && !isReviewPending(document) && document.review.source !== '异步评分失败'
+)
+
+const reviewActionLabel = (document) => {
+  if (isReviewPending(document)) return '正在自动评分'
+  if (reviewingId.value === document?.id) return '正在进行 AI 评分'
+  return hasCompletedReview(document) ? '查看已有评分' : 'AI 评分与建议'
+}
 
 const canLoadNextJobs = computed(() => (relatedJobsResult.value?.jobs?.length || 0) >= relatedJobPageSize)
 
@@ -470,6 +486,7 @@ const uploadResume = async () => {
     })
     await loadDocuments()
     reviewResult.value = null
+    reviewDocument.value = null
     resetUpload()
     uploadMessage.value = '上传成功，已保存到我的简历。'
   } catch (error) {
@@ -531,11 +548,24 @@ const share = async (document) => {
   }
 }
 
-const review = async (document) => {
-  if (reviewingId.value) return
+const review = async (document, { force = false } = {}) => {
+  if (!document || reviewingId.value || isReviewPending(document)) return
+  if (!force && hasCompletedReview(document)) {
+    reviewDocument.value = document
+    reviewResult.value = document.review
+    documentMessage.value = '已显示已有评分结果，未重新调用 AI。'
+    setTimeout(() => {
+      globalThis.document?.querySelector('.resume-review-panel')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+    }, 0)
+    return
+  }
   reviewingId.value = document.id
   try {
     reviewResult.value = await api.reviewResumeDocument(document.id)
+    reviewDocument.value = document
     documents.value = documents.value.map((item) =>
       item.id === document.id ? { ...item, review: reviewResult.value } : item
     )
@@ -637,6 +667,10 @@ const remove = async (document) => {
   }
   if (uploadedPreview.value?.document?.id === document.id) {
     uploadedPreview.value = null
+  }
+  if (reviewDocument.value?.id === document.id) {
+    reviewDocument.value = null
+    reviewResult.value = null
   }
 }
 

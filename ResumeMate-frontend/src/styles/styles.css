@@ -2208,6 +2208,25 @@ a.soft-button {
   margin-top: 28px;
 }
 
+.resume-review-panel .section-inline-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.resume-review-panel .section-inline-title > div:first-child {
+  min-width: 0;
+}
+
+.review-panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .related-jobs-panel {
   margin-top: 28px;
 }
@@ -3031,6 +3050,16 @@ a.soft-button {
 
   .related-job-item .primary-button {
     width: 100%;
+  }
+
+  .resume-review-panel .section-inline-title {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .review-panel-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .resume-doc-head.with-photo {
