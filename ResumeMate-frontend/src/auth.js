@@ -1,30 +1,72 @@
 const AUTH_SESSION_KEY = 'resumemate.authSession'
+export const AUTH_EXPIRED_EVENT = 'resumemate:auth-expired'
+let authExpiryTimer = null
 
-export function getAuthSession() {
+function readStoredSession() {
   const value = sessionStorage.getItem(AUTH_SESSION_KEY)
   if (!value) {
     return null
   }
 
   try {
-    const session = JSON.parse(value)
-    if (session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()) {
-      clearAuthSession()
-      return null
-    }
-    return session
+    return JSON.parse(value)
   } catch {
-    clearAuthSession()
     return null
   }
 }
 
+function scheduleAuthExpiry(session) {
+  if (typeof window === 'undefined') return
+  if (authExpiryTimer) {
+    window.clearTimeout(authExpiryTimer)
+    authExpiryTimer = null
+  }
+  const expiresAt = new Date(session?.expiresAt || '').getTime()
+  const delay = expiresAt - Date.now()
+  if (!Number.isFinite(delay) || delay <= 0) return
+
+  authExpiryTimer = window.setTimeout(() => {
+    const current = readStoredSession()
+    if (current?.token === session.token && current?.expiresAt === session.expiresAt) {
+      expireAuthSession()
+      return
+    }
+    if (current) {
+      scheduleAuthExpiry(current)
+    }
+  }, delay)
+}
+
+export function getAuthSession() {
+  const session = readStoredSession()
+  if (!session) {
+    return null
+  }
+  if (session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()) {
+    clearAuthSession()
+    return null
+  }
+  return session
+}
+
 export function setAuthSession(session) {
   sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session))
+  scheduleAuthExpiry(session)
 }
 
 export function clearAuthSession() {
   sessionStorage.removeItem(AUTH_SESSION_KEY)
+  if (authExpiryTimer && typeof window !== 'undefined') {
+    window.clearTimeout(authExpiryTimer)
+  }
+  authExpiryTimer = null
+}
+
+export function expireAuthSession() {
+  clearAuthSession()
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
+  }
 }
 
 export function getAuthToken() {
@@ -56,4 +98,9 @@ export function setRememberedLogin(username) {
 
 export function clearRememberedLogin() {
   localStorage.removeItem(REMEMBERED_LOGIN_KEY)
+}
+
+const initialSession = readStoredSession()
+if (initialSession) {
+  scheduleAuthExpiry(initialSession)
 }

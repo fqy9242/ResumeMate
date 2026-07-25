@@ -1,4 +1,4 @@
-import { clearAuthSession, getAuthToken } from './auth'
+import { expireAuthSession, getAuthToken } from './auth'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 
@@ -18,7 +18,7 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     if (response.status === 401) {
-      clearAuthSession()
+      expireAuthSession()
     }
     throw new Error(await readErrorMessage(response))
   }
@@ -58,7 +58,7 @@ async function requestMultipart(path, formData) {
 
   if (!response.ok) {
     if (response.status === 401) {
-      clearAuthSession()
+      expireAuthSession()
     }
     throw new Error(await readErrorMessage(response))
   }
@@ -84,7 +84,7 @@ async function requestBlob(path, body) {
 
   if (!response.ok) {
     if (response.status === 401) {
-      clearAuthSession()
+      expireAuthSession()
     }
     const message = await response.text()
     throw new Error(message || `Request failed: ${response.status}`)
@@ -107,7 +107,7 @@ async function requestBlobGet(path) {
 
   if (!response.ok) {
     if (response.status === 401) {
-      clearAuthSession()
+      expireAuthSession()
     }
     const message = await response.text()
     throw new Error(message || `Request failed: ${response.status}`)
