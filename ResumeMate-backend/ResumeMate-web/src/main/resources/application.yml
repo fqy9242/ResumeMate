@@ -19,6 +19,8 @@ spring:
       mail:
         smtp:
           auth: ${RESUMEMATE_MAIL_SMTP_AUTH:true}
+          ssl:
+            enable: ${RESUMEMATE_MAIL_SMTP_SSL:false}
           starttls:
             enable: ${RESUMEMATE_MAIL_SMTP_STARTTLS:true}
             required: ${RESUMEMATE_MAIL_SMTP_STARTTLS_REQUIRED:true}
