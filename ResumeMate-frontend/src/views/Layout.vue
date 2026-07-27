@@ -88,13 +88,15 @@
                 <div v-else-if="notificationError" class="notification-state error">{{ notificationError }}</div>
                 <div v-else-if="!notifications.length" class="notification-state">暂无通知</div>
                 <div v-else class="notification-list">
-                  <button
+                  <div
                     v-for="item in notifications"
                     :key="item.id"
-                    type="button"
                     class="notification-item"
                     :class="{ unread: !item.read }"
                     @click="openNotification(item)"
+                    role="button"
+                    tabindex="0"
+                    @keydown.enter="openNotification(item)"
                   >
                     <span class="notification-icon" :class="notificationTypeClass(item.type)">
                       <Icon :name="notificationIcon(item.type)" :size="17" />
@@ -103,8 +105,18 @@
                       <span class="notification-title">{{ item.title }}</span>
                       <span class="notification-content">{{ item.content }}</span>
                       <span class="notification-time">{{ item.createdAt }}</span>
+                      <span v-if="item.type === 'CONTACT_REQUEST'" class="notification-actions">
+                        <button
+                          type="button"
+                          class="notification-approve-button"
+                          :disabled="contactApprovalBusyId === item.id || approvedNotificationIds.has(item.id)"
+                          @click.stop="approveContactAccess(item)"
+                        >
+                          {{ approvedNotificationIds.has(item.id) ? '已同意查看' : contactApprovalBusyId === item.id ? '处理中...' : '同意查看联系方式' }}
+                        </button>
+                      </span>
                     </span>
-                  </button>
+                  </div>
                 </div>
               </section>
             </div>
@@ -265,6 +277,8 @@ const notificationLoading = ref(false)
 const notificationError = ref('')
 const notificationUnreadCount = ref(0)
 const notifications = ref([])
+const contactApprovalBusyId = ref('')
+const approvedNotificationIds = ref(new Set())
 const currentProfile = ref(null)
 const helpAssistantQuestion = ref('')
 const helpAssistantLoading = ref(false)
@@ -439,6 +453,9 @@ const markNotificationsAsRead = async () => {
 }
 
 const openNotification = (item) => {
+  if (item?.type === 'CONTACT_REQUEST') {
+    return
+  }
   notificationOpen.value = false
   if (item?.resumeId) {
     router.push(`/community/${encodeURIComponent(item.resumeId)}`)
@@ -449,6 +466,7 @@ const notificationIcon = (type) => {
   if (type === 'LIKE') return 'heart'
   if (type === 'FAVORITE') return 'bookmark'
   if (type === 'COMMENT') return 'comment'
+  if (type === 'CONTACT_REQUEST') return 'key'
   return 'bell'
 }
 
@@ -456,7 +474,25 @@ const notificationTypeClass = (type) => {
   if (type === 'LIKE') return 'like'
   if (type === 'FAVORITE') return 'favorite'
   if (type === 'COMMENT') return 'comment'
+  if (type === 'CONTACT_REQUEST') return 'contact-request'
   return 'default'
+}
+
+const approveContactAccess = async (item) => {
+  if (!item?.resumeId || !item?.id || contactApprovalBusyId.value) return
+  contactApprovalBusyId.value = item.id
+  try {
+    await api.approveResumeContactAccess(item.resumeId, item.id)
+    approvedNotificationIds.value = new Set([...approvedNotificationIds.value, item.id])
+    notificationUnreadCount.value = Math.max(0, notificationUnreadCount.value - 1)
+    notifications.value = notifications.value.map((notification) =>
+      notification.id === item.id ? { ...notification, read: true } : notification,
+    )
+  } catch (error) {
+    notificationError.value = error.message || '联系方式授权失败，请刷新后重试'
+  } finally {
+    contactApprovalBusyId.value = ''
+  }
 }
 
 const toggleHelp = () => {
@@ -729,8 +765,11 @@ watch(
   grid-template-columns: 36px minmax(0, 1fr);
   gap: 12px;
   padding: 12px 10px;
+  border: 0;
   border-radius: 14px;
   color: inherit;
+  font: inherit;
+  cursor: pointer;
   text-align: left;
   background: transparent;
   transition: background 0.16s ease, transform 0.16s ease;
@@ -777,6 +816,11 @@ watch(
   background: #dbeafe;
 }
 
+.notification-icon.contact-request {
+  color: #7c3aed;
+  background: #ede9fe;
+}
+
 .notification-body {
   min-width: 0;
   display: grid;
@@ -800,6 +844,34 @@ watch(
   color: #94a3b8;
   font-size: 12px;
   line-height: 1.4;
+}
+
+.notification-actions {
+  display: block;
+  padding-top: 4px;
+}
+
+.notification-approve-button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(13, 110, 253, 0.22);
+  border-radius: 8px;
+  color: #0d6efd;
+  background: #eff6ff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.notification-approve-button:hover:not(:disabled) {
+  color: #fff;
+  background: #0d6efd;
+}
+
+.notification-approve-button:disabled {
+  color: #64748b;
+  background: #f1f5f9;
+  cursor: default;
 }
 
 .notification-state {

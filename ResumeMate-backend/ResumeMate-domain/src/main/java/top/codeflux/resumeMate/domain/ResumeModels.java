@@ -110,6 +110,15 @@ public final class ResumeModels {
     ) {
     }
 
+    public record ResumeContactAccess(
+            boolean authenticated,
+            boolean owner,
+            boolean requested,
+            boolean granted,
+            String message
+    ) {
+    }
+
     public record CommunityResume(
             String id,
             String name,

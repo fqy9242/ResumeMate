@@ -173,6 +173,7 @@ export const api = {
   getResumeDocumentText: (id) => request(`/api/resume-documents/${encodeURIComponent(id)}/text`),
   getPublicResumeDocument: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}`),
   getPublicResumeDocumentText: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}/text`),
+  getPublicResumeContactAccess: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}/contact-access`),
   publicResumeDocumentThumbnailUrl: (id) =>
     apiUrl(`/api/public/resume-documents/${encodeURIComponent(id)}/thumbnail`),
   resumeDocumentFileUrl: (id, inline = false) =>
@@ -180,6 +181,9 @@ export const api = {
   publicResumeDocumentFileUrl: (id, inline = false) =>
     apiUrl(`/api/public/resume-documents/${encodeURIComponent(id)}/download${inline ? '?inline=true' : ''}`),
   shareResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/share`, {}),
+  requestResumeContactAccess: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/contact-access/request`, {}),
+  approveResumeContactAccess: (id, notificationId) =>
+    post(`/api/resume-documents/${encodeURIComponent(id)}/contact-access/approve`, { notificationId }),
   getCommunityResumes: () => request('/api/community/resumes'),
   getCommunityResume: (id) => request(`/api/community/resumes/${encodeURIComponent(id)}`),
   toggleCommunityLike: (id) => post(`/api/community/resumes/${encodeURIComponent(id)}/like`, {}),

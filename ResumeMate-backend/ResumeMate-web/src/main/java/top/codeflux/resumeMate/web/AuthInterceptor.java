@@ -22,12 +22,15 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || isPublicEndpoint(request)) {
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
         Optional<AuthService.AuthSession> session = authService.resolveSession(request.getHeader("Authorization"));
         if (session.isPresent()) {
             CurrentUserContext.setUserId(session.get().userId());
+            return true;
+        }
+        if (isPublicEndpoint(request)) {
             return true;
         }
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

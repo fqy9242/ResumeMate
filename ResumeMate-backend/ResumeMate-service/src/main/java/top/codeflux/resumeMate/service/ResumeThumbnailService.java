@@ -1,7 +1,12 @@
 package top.codeflux.resumeMate.service;
 
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -37,6 +42,40 @@ public class ResumeThumbnailService {
 
     public byte[] renderMaskedPdfFirstPage(String cacheKey, byte[] pdf) {
         return renderPdfFirstPage(cacheKey, pdf, true);
+    }
+
+    public byte[] renderMaskedPdf(byte[] pdf) {
+        if (pdf == null || pdf.length == 0) {
+            throw new IllegalArgumentException("简历文件为空，无法生成脱敏 PDF");
+        }
+        try (PDDocument source = Loader.loadPDF(pdf);
+             PDDocument output = new PDDocument();
+             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            if (source.getNumberOfPages() == 0) {
+                throw new IllegalArgumentException("PDF 没有可渲染页面");
+            }
+            PDFRenderer renderer = new PDFRenderer(source);
+            float scale = THUMBNAIL_DPI / PDF_POINT_DPI;
+            for (int pageIndex = 0; pageIndex < source.getNumberOfPages(); pageIndex++) {
+                BufferedImage image = renderer.renderImageWithDPI(pageIndex, THUMBNAIL_DPI, ImageType.RGB);
+                applyPrivacyMasks(image, new PrivacyTextCollector(
+                        image.getWidth(),
+                        image.getHeight(),
+                        pageIndex + 1
+                ).collect(source));
+
+                PDPage page = new PDPage(new PDRectangle(image.getWidth() / scale, image.getHeight() / scale));
+                output.addPage(page);
+                PDImageXObject imageObject = JPEGFactory.createFromImage(output, image, 0.88f);
+                try (PDPageContentStream content = new PDPageContentStream(output, page)) {
+                    content.drawImage(imageObject, 0, 0, page.getMediaBox().getWidth(), page.getMediaBox().getHeight());
+                }
+            }
+            output.save(bytes);
+            return bytes.toByteArray();
+        } catch (IOException exception) {
+            throw new IllegalStateException("生成脱敏 PDF 失败", exception);
+        }
     }
 
     private byte[] renderPdfFirstPage(String cacheKey, byte[] pdf, boolean maskPrivateInfo) {
@@ -138,14 +177,20 @@ public class ResumeThumbnailService {
     private class PrivacyTextCollector extends PDFTextStripper {
         private final int imageWidth;
         private final int imageHeight;
+        private final int pageNumber;
         private final List<TextMaskRegion> regions = new ArrayList<>();
         private boolean nameMasked;
 
         PrivacyTextCollector(int imageWidth, int imageHeight) throws IOException {
+            this(imageWidth, imageHeight, 1);
+        }
+
+        PrivacyTextCollector(int imageWidth, int imageHeight, int pageNumber) throws IOException {
             this.imageWidth = imageWidth;
             this.imageHeight = imageHeight;
-            setStartPage(1);
-            setEndPage(1);
+            this.pageNumber = pageNumber;
+            setStartPage(pageNumber);
+            setEndPage(pageNumber);
             setSortByPosition(true);
         }
 

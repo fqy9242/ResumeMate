@@ -89,7 +89,7 @@
 
 <script setup>
 import { reactive, ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import {
   setAuthSession,
@@ -113,6 +113,7 @@ const message = ref('')
 const messageIsError = ref(true)
 const rememberAccount = ref(false)
 const router = useRouter()
+const route = useRoute()
 
 onMounted(() => {
   const remembered = getRememberedLogin()
@@ -146,7 +147,7 @@ const submitLogin = async () => {
       clearRememberedLogin()
     }
     setAuthSession(session)
-    router.replace('/dashboard')
+    router.replace(resolveRedirect())
   } catch (error) {
     setMessage(error.message || '账号或密码错误', true)
     console.warn('Login failed', error)
@@ -172,7 +173,7 @@ const submitRegister = async () => {
       password: registerForm.password,
     })
     setAuthSession(session)
-    router.replace('/dashboard')
+    router.replace(resolveRedirect())
   } catch (error) {
     setMessage(error.message || '注册失败，请换一个账号重试', true)
     console.warn('Register failed', error)
@@ -184,6 +185,11 @@ const submitRegister = async () => {
 const setMessage = (value, isError) => {
   message.value = value
   messageIsError.value = isError
+}
+
+const resolveRedirect = () => {
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  return redirect && redirect !== '/login' ? redirect : '/dashboard'
 }
 </script>
 

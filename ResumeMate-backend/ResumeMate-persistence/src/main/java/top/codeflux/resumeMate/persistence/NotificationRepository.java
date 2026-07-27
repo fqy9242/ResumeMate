@@ -62,6 +62,14 @@ public class NotificationRepository {
         );
     }
 
+    public void markRead(String notificationId) {
+        sql.update(
+                "UPDATE app_notification SET read_flag = 1 WHERE id = ? AND user_id = ?",
+                notificationId,
+                CurrentUserContext.requiredUserId()
+        );
+    }
+
     public String createCommunityNotification(String resumeId, String actorUserId, String type) {
         CommunityTarget target = findCommunityTarget(resumeId, actorUserId);
         if (target == null || target.ownerId() == null || target.ownerId().equals(actorUserId)) {
@@ -137,13 +145,16 @@ public class NotificationRepository {
         if ("COMMENT".equals(normalized)) {
             return new NotificationText("新的评论", actorName + " 评论了你的简历《" + resumeName + "》");
         }
+        if ("CONTACT_REQUEST".equals(normalized)) {
+            return new NotificationText("联系方式查看请求", actorName + " 请求查看你的简历《" + resumeName + "》中的联系方式");
+        }
         return new NotificationText("新的提醒", actorName + " 与你的简历《" + resumeName + "》发生了互动");
     }
 
     private String normalizeType(String value) {
         String text = value == null ? "" : value.trim().toUpperCase();
         return switch (text) {
-            case "LIKE", "FAVORITE", "COMMENT" -> text;
+            case "LIKE", "FAVORITE", "COMMENT", "CONTACT_REQUEST" -> text;
             default -> "COMMUNITY";
         };
     }

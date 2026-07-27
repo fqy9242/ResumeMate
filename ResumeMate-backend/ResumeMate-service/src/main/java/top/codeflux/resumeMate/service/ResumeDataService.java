@@ -11,6 +11,7 @@ import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeContactAccess;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeShare;
@@ -56,6 +57,7 @@ public class ResumeDataService {
     private final ResumeRagService resumeRagService;
     private final ResumeThumbnailService resumeThumbnailService;
     private final RedisSupportService redisSupportService;
+    private final ResumeContactAccessService resumeContactAccessService;
 
     public ResumeDataService(
             ProfileRepository profileRepository,
@@ -70,7 +72,8 @@ public class ResumeDataService {
             ResumeTextExtractionService resumeTextExtractionService,
             ResumeRagService resumeRagService,
             ResumeThumbnailService resumeThumbnailService,
-            RedisSupportService redisSupportService
+            RedisSupportService redisSupportService,
+            ResumeContactAccessService resumeContactAccessService
     ) {
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
@@ -85,6 +88,7 @@ public class ResumeDataService {
         this.resumeRagService = resumeRagService;
         this.resumeThumbnailService = resumeThumbnailService;
         this.redisSupportService = redisSupportService;
+        this.resumeContactAccessService = resumeContactAccessService;
     }
 
     public DashboardData getDashboard() {
@@ -194,6 +198,7 @@ public class ResumeDataService {
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
         storePdfThumbnail(id, pdf);
         storePublicPdfThumbnail(id, pdf);
+        storePublicPdf(id, pdf);
         ResumeArchive archive = new ResumeArchive(
                 id,
                 resolvedName,
@@ -241,6 +246,7 @@ public class ResumeDataService {
         if (isPdfFile(filename, resolvedContentType)) {
             storePdfThumbnail(id, content);
             storePublicPdfThumbnail(id, content);
+            storePublicPdf(id, content);
         }
         String resolvedPosition = clean(position);
         ResumeArchive archive = new ResumeArchive(
@@ -331,6 +337,7 @@ public class ResumeDataService {
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
         storePdfThumbnail(id, pdf);
         storePublicPdfThumbnail(id, pdf);
+        storePublicPdf(id, pdf);
         if (!current.storageKey().equals(storage.storageKey())) {
             resumeStorageService.delete(current.storageKey());
         }
@@ -363,19 +370,27 @@ public class ResumeDataService {
 
     public ResumeArchive getPublicResumeArchive(String id) {
         resumeDocumentRepository.incrementPublicViewCount(id);
-        return requirePublicArchive(id);
+        return redactPublicArchive(requirePublicArchive(id));
     }
 
     public boolean isPublicUploadedResumeArchive(String id) {
         return isUploadedArchive(requirePublicArchive(id));
     }
 
+    public boolean isPublicPdfArchive(String id) {
+        return isPdfArchive(requirePublicArchive(id));
+    }
+
     public byte[] readPublicResumeArchiveFile(String id) {
         ResumeArchive archive = requirePublicArchive(id);
-        if (isUploadedArchive(archive)) {
-            throw new IllegalArgumentException("用户上传的原始简历不支持公开下载，请查看脱敏预览");
+        if (!isPdfArchive(archive)) {
+            throw new IllegalArgumentException("只有 PDF 简历支持在线预览");
         }
-        return resumeStorageService.read(archive.storageKey());
+        byte[] original = resumeStorageService.read(archive.storageKey());
+        if (resumeContactAccessService.canViewContacts(id)) {
+            return original;
+        }
+        return readPublicMaskedPdf(id, archive, original);
     }
 
     public byte[] readPublicResumeArchiveThumbnail(String id) {
@@ -389,7 +404,19 @@ public class ResumeDataService {
     public String getPublicResumeArchiveRawText(String id) {
         ResumeArchive archive = requirePublicArchive(id);
         String rawText = resumeDocumentRepository.findPublicRawTextById(id).orElse("");
-        return isUploadedArchive(archive) ? maskPrivateResumeText(rawText) : rawText;
+        return resumeContactAccessService.canViewContacts(id) ? rawText : maskPrivateResumeText(rawText);
+    }
+
+    public ResumeContactAccess getPublicResumeContactAccess(String id) {
+        return resumeContactAccessService.getStatus(id);
+    }
+
+    public ResumeContactAccess requestResumeContactAccess(String id) {
+        return resumeContactAccessService.request(id);
+    }
+
+    public ResumeContactAccess approveResumeContactAccess(String id, String notificationId) {
+        return resumeContactAccessService.approve(id, notificationId);
     }
 
     public ResumeShare shareResumeArchive(String id, String publicBaseUrl) {
@@ -451,10 +478,12 @@ public class ResumeDataService {
     public void deleteResumeArchive(String id) {
         ResumeArchive archive = getResumeArchive(id);
         resumeRagService.forgetResumeArchive(id);
+        resumeContactAccessService.deleteForResume(id);
         resumeDocumentRepository.delete(id);
         resumeStorageService.delete(archive.storageKey());
         resumeStorageService.delete(thumbnailStorageKey(archive));
         resumeStorageService.delete(publicThumbnailStorageKey(archive));
+        resumeStorageService.delete(publicPdfStorageKey(archive));
         if (Boolean.TRUE.equals(archive.publicVisible())) {
             invalidateCommunityCache();
         }
@@ -928,6 +957,22 @@ public class ResumeDataService {
         resumeStorageService.upload(publicThumbnailObjectName(resumeId), thumbnail, "image/png");
     }
 
+    private void storePublicPdf(String resumeId, byte[] pdf) {
+        byte[] maskedPdf = resumeThumbnailService.renderMaskedPdf(pdf);
+        resumeStorageService.upload(publicPdfObjectName(resumeId), maskedPdf, "application/pdf");
+    }
+
+    private byte[] readPublicMaskedPdf(String id, ResumeArchive archive, byte[] originalPdf) {
+        String publicPdfKey = publicPdfStorageKey(archive);
+        try {
+            return resumeStorageService.read(publicPdfKey);
+        } catch (RuntimeException missingPublicPdf) {
+            byte[] maskedPdf = resumeThumbnailService.renderMaskedPdf(originalPdf);
+            resumeStorageService.upload(publicPdfObjectName(id), maskedPdf, "application/pdf");
+            return maskedPdf;
+        }
+    }
+
     private byte[] readPublicPdfThumbnail(String id, ResumeArchive archive) {
         String thumbnailKey = publicThumbnailStorageKey(archive);
         try {
@@ -948,6 +993,10 @@ public class ResumeDataService {
         return clean(resumeId) + "/public-thumbnail.png";
     }
 
+    private String publicPdfObjectName(String resumeId) {
+        return clean(resumeId) + "/public-preview.pdf";
+    }
+
     private String thumbnailStorageKey(ResumeArchive archive) {
         String storageKey = clean(archive == null ? "" : archive.storageKey()).replace("\\", "/");
         int slash = storageKey.lastIndexOf('/');
@@ -964,6 +1013,70 @@ public class ResumeDataService {
             return storageKey.substring(0, slash + 1) + "public-thumbnail.png";
         }
         return publicThumbnailObjectName(archive == null ? "" : archive.id());
+    }
+
+    private String publicPdfStorageKey(ResumeArchive archive) {
+        String storageKey = clean(archive == null ? "" : archive.storageKey()).replace("\\", "/");
+        int slash = storageKey.lastIndexOf('/');
+        if (slash >= 0) {
+            return storageKey.substring(0, slash + 1) + "public-preview.pdf";
+        }
+        return publicPdfObjectName(archive == null ? "" : archive.id());
+    }
+
+    private ResumeArchive redactPublicArchive(ResumeArchive archive) {
+        if (archive == null || resumeContactAccessService.canViewContacts(archive.id()) || archive.resume() == null) {
+            return archive;
+        }
+        ResumeDocumentData resume = archive.resume();
+        List<String> contacts = resume.contacts() == null
+                ? List.of()
+                : resume.contacts().stream().map(this::maskPrivateResumeText).toList();
+        ResumeDocumentData redacted = new ResumeDocumentData(
+                maskResumeName(resume.name()),
+                resume.title(),
+                contacts,
+                resume.summary(),
+                resume.skills(),
+                resume.projects(),
+                resume.work(),
+                resume.education(),
+                resume.educations(),
+                resume.photoUrl(),
+                resume.photoStorageKey()
+        );
+        return new ResumeArchive(
+                archive.id(),
+                "公开简历",
+                archive.position(),
+                archive.templateTitle(),
+                "公开简历.pdf",
+                archive.storageType(),
+                archive.storageKey(),
+                archive.fileUrl(),
+                archive.publicVisible(),
+                archive.sourceType(),
+                archive.contentType(),
+                archive.review(),
+                archive.createdAt(),
+                archive.updatedAt(),
+                redacted,
+                archive.viewCount(),
+                archive.likeCount(),
+                archive.favoriteCount(),
+                archive.commentCount()
+        );
+    }
+
+    private String maskResumeName(String value) {
+        String text = clean(value);
+        if (text.isBlank()) {
+            return "匿名用户";
+        }
+        if (text.length() == 1) {
+            return "*";
+        }
+        return text.substring(0, 1) + "*".repeat(Math.max(1, text.length() - 1));
     }
 
     private String normalizeBaseUrl(String value) {

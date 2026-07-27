@@ -726,6 +726,108 @@ class ResumeMateApiIntegrationTest {
     }
 
     @Test
+    void publicResumeContactAccessRequiresOwnerApproval() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String ownerToken = registerToken("contact_owner_" + suffix);
+        String viewerToken = registerToken("contact_viewer_" + suffix);
+
+        String responseBody = mockMvc.perform(post("/api/resume-documents")
+                        .with(bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "联系方式授权简历",
+                                  "position": "Java 后端开发工程师",
+                                  "templateTitle": "简洁模板",
+                                  "resume": {
+                                    "name": "授权测试用户",
+                                    "title": "Java 后端开发工程师",
+                                    "contacts": ["contact@example.com", "13800000000"],
+                                    "summary": "具备 Java 后端开发经验。",
+                                    "skills": ["Java", "Spring Boot"],
+                                    "projects": [],
+                                    "work": [],
+                                    "education": {
+                                      "school": "测试大学",
+                                      "major": "软件工程",
+                                      "period": "2022.09 - 2026.06"
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String id = objectMapper.readTree(responseBody).path("data").path("id").asText();
+
+        mockMvc.perform(post("/api/resume-documents/{id}/share", id)
+                        .with(bearer(ownerToken))
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/public/resume-documents/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.resume.contacts[0]").value(org.hamcrest.Matchers.not("contact@example.com")))
+                .andExpect(jsonPath("$.data.resume.contacts[1]").value(org.hamcrest.Matchers.not("13800000000")));
+
+        mockMvc.perform(get("/api/public/resume-documents/{id}/contact-access", id)
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.authenticated").value(true))
+                .andExpect(jsonPath("$.data.granted").value(false));
+
+        MockHttpServletResponse maskedPdf = mockMvc.perform(get("/api/public/resume-documents/{id}/download", id))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        try (PDDocument maskedDocument = Loader.loadPDF(maskedPdf.getContentAsByteArray())) {
+            assertThat(new PDFTextStripper().getText(maskedDocument)).doesNotContain("contact@example.com");
+        }
+
+        mockMvc.perform(post("/api/resume-documents/{id}/contact-access/request", id)
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requested").value(true))
+                .andExpect(jsonPath("$.data.granted").value(false));
+
+        String notificationsBody = mockMvc.perform(get("/api/notifications").with(bearer(ownerToken)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String notificationId = "";
+        for (var notification : objectMapper.readTree(notificationsBody).path("data")) {
+            if ("CONTACT_REQUEST".equals(notification.path("type").asText())) {
+                notificationId = notification.path("id").asText();
+                break;
+            }
+        }
+        assertThat(notificationId).isNotBlank();
+
+        mockMvc.perform(post("/api/resume-documents/{id}/contact-access/approve", id)
+                        .with(bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"notificationId\":\"" + notificationId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.granted").value(true));
+
+        mockMvc.perform(get("/api/public/resume-documents/{id}/contact-access", id)
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.granted").value(true));
+
+        MockHttpServletResponse originalPdf = mockMvc.perform(get("/api/public/resume-documents/{id}/download", id)
+                        .with(bearer(viewerToken)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        try (PDDocument originalDocument = Loader.loadPDF(originalPdf.getContentAsByteArray())) {
+            assertThat(new PDFTextStripper().getText(originalDocument)).contains("contact@example.com");
+        }
+    }
+
+    @Test
     void communityShowsResumesMadePublicByEditFormToOtherUsers() throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String ownerUsername = "community_edit_owner_" + suffix;
@@ -941,6 +1043,18 @@ class ResumeMateApiIntegrationTest {
         perform(post("/api/resume-documents/{id}/share", id)
                         .header("Origin", "http://localhost:5173"))
                 .andExpect(status().isOk());
+
+        MockHttpServletResponse publicPdf = mockMvc.perform(get("/api/public/resume-documents/{id}/download", id))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        assertThat(publicPdf.getContentType()).isEqualTo(MediaType.APPLICATION_PDF_VALUE);
+        assertThat(new String(publicPdf.getContentAsByteArray(), 0, 4)).isEqualTo("%PDF");
+        try (PDDocument maskedDocument = Loader.loadPDF(publicPdf.getContentAsByteArray())) {
+            String maskedText = new PDFTextStripper().getText(maskedDocument);
+            assertThat(maskedText).doesNotContain("13800000000");
+            assertThat(maskedText).doesNotContain("zhangsan@example.com");
+        }
 
         MockHttpServletResponse thumbnail = mockMvc.perform(get("/api/public/resume-documents/{id}/thumbnail", id))
                 .andExpect(status().isOk())

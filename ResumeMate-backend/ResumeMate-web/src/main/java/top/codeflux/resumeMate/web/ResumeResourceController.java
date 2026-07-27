@@ -23,6 +23,7 @@ import top.codeflux.resumeMate.domain.ResumeModels.HistoryRecord;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectItem;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeContactAccess;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeShare;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillCommand;
@@ -162,6 +163,11 @@ public class ResumeResourceController {
         return ApiResponse.ok(resumeDataService.getPublicResumeArchiveRawText(id));
     }
 
+    @GetMapping("/public/resume-documents/{id}/contact-access")
+    public ApiResponse<ResumeContactAccess> getPublicResumeContactAccess(@PathVariable String id) {
+        return ApiResponse.ok(resumeDataService.getPublicResumeContactAccess(id));
+    }
+
     @GetMapping("/resume-documents/{id}/text")
     public ApiResponse<String> getResumeArchiveText(@PathVariable String id) {
         return ApiResponse.ok(resumeDataService.getResumeArchiveRawText(id));
@@ -182,6 +188,20 @@ public class ResumeResourceController {
     @PostMapping("/resume-documents/{id}/share")
     public ApiResponse<ResumeShare> shareResumeArchive(@PathVariable String id, HttpServletRequest request) {
         return ApiResponse.ok(resumeDataService.shareResumeArchive(id, publicBaseUrl(request)));
+    }
+
+    @PostMapping("/resume-documents/{id}/contact-access/request")
+    public ApiResponse<ResumeContactAccess> requestResumeContactAccess(@PathVariable String id) {
+        return ApiResponse.ok(resumeDataService.requestResumeContactAccess(id));
+    }
+
+    @PostMapping("/resume-documents/{id}/contact-access/approve")
+    public ApiResponse<ResumeContactAccess> approveResumeContactAccess(
+            @PathVariable String id,
+            @RequestBody ContactAccessApprovalRequest request
+    ) {
+        String notificationId = request == null ? "" : request.notificationId();
+        return ApiResponse.ok(resumeDataService.approveResumeContactAccess(id, notificationId));
     }
 
     @DeleteMapping("/resume-documents/{id}")
@@ -205,12 +225,12 @@ public class ResumeResourceController {
             @PathVariable String id,
             @RequestParam(value = "inline", defaultValue = "false") boolean inline
     ) {
-        if (resumeDataService.isPublicUploadedResumeArchive(id)) {
+        if (!resumeDataService.isPublicPdfArchive(id)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         ResumeArchive archive = resumeDataService.getPublicResumeArchive(id);
         byte[] file = resumeDataService.readPublicResumeArchiveFile(id);
-        return fileResponse(archive, file, inline);
+        return pdfFileResponse(archive, file, inline);
     }
 
     @GetMapping("/history")
@@ -265,6 +285,9 @@ public class ResumeResourceController {
             }
             return new ResumeDocumentData(name, title, contacts, summary, skills, projects, work, education, educations, photoUrl, photoStorageKey);
         }
+    }
+
+    public record ContactAccessApprovalRequest(String notificationId) {
     }
 
     private String publicBaseUrl(HttpServletRequest request) {
@@ -330,6 +353,20 @@ public class ResumeResourceController {
                 .contentType(MediaType.parseMediaType(downloadContentType(archive)))
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition
                         .filename(archive.fileName(), StandardCharsets.UTF_8)
+                        .build()
+                        .toString())
+                .body(content);
+    }
+
+    private ResponseEntity<byte[]> pdfFileResponse(ResumeArchive archive, byte[] content, boolean inline) {
+        ContentDisposition.Builder disposition = inline ? ContentDisposition.inline() : ContentDisposition.attachment();
+        String fileName = archive.fileName() == null || archive.fileName().toLowerCase().endsWith(".pdf")
+                ? archive.fileName()
+                : (archive.fileName() + ".pdf");
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition
+                        .filename(fileName == null || fileName.isBlank() ? "resume.pdf" : fileName, StandardCharsets.UTF_8)
                         .build()
                         .toString())
                 .body(content);

@@ -269,6 +269,20 @@ public class DatabaseSchemaInitializer {
                     KEY idx_app_notification_resume (resume_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """);
+        sql.execute("""
+                CREATE TABLE IF NOT EXISTS resume_contact_access (
+                    id VARCHAR(64) PRIMARY KEY,
+                    resume_id VARCHAR(64) NOT NULL,
+                    owner_user_id VARCHAR(64) NOT NULL,
+                    viewer_user_id VARCHAR(64) NOT NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+                    requested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    approved_at TIMESTAMP NULL,
+                    UNIQUE KEY uk_resume_contact_viewer (resume_id, viewer_user_id),
+                    KEY idx_resume_contact_owner (owner_user_id, status),
+                    KEY idx_resume_contact_viewer (viewer_user_id, resume_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """);
         migrateLegacyRowsToOnlyUser();
     }
 
