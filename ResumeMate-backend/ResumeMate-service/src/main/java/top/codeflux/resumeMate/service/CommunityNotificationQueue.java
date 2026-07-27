@@ -15,17 +15,20 @@ public class CommunityNotificationQueue {
 
     private final RedisSupportService redisSupportService;
     private final NotificationRepository notificationRepository;
+    private final NotificationEmailService notificationEmailService;
     private final boolean mqEnabled;
     private final String queueKey;
 
     public CommunityNotificationQueue(
             RedisSupportService redisSupportService,
             NotificationRepository notificationRepository,
+            NotificationEmailService notificationEmailService,
             @Value("${resumemate.redis.mq.enabled:true}") boolean mqEnabled,
             @Value("${resumemate.redis.mq.community-notification-key:mq:community-notifications}") String queueKey
     ) {
         this.redisSupportService = redisSupportService;
         this.notificationRepository = notificationRepository;
+        this.notificationEmailService = notificationEmailService;
         this.mqEnabled = mqEnabled;
         this.queueKey = queueKey;
     }
@@ -62,6 +65,7 @@ public class CommunityNotificationQueue {
         if (ownerId != null && !ownerId.isBlank()) {
             redisSupportService.delete("notifications:unread:" + ownerId);
             redisSupportService.delete("notifications:list:" + ownerId);
+            notificationEmailService.sendNotificationEmail(event.resumeId(), event.actorUserId(), event.type());
         }
     }
 }

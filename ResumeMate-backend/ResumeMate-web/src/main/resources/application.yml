@@ -8,6 +8,20 @@ spring:
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:123456}
     driver-class-name: ${DB_DRIVER:com.mysql.cj.jdbc.Driver}
+  mail:
+    host: ${RESUMEMATE_MAIL_HOST:}
+    port: ${RESUMEMATE_MAIL_PORT:587}
+    username: ${RESUMEMATE_MAIL_USERNAME:}
+    password: ${RESUMEMATE_MAIL_PASSWORD:}
+    protocol: ${RESUMEMATE_MAIL_PROTOCOL:smtp}
+    test-connection: false
+    properties:
+      mail:
+        smtp:
+          auth: ${RESUMEMATE_MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${RESUMEMATE_MAIL_SMTP_STARTTLS:true}
+            required: ${RESUMEMATE_MAIL_SMTP_STARTTLS_REQUIRED:true}
   data:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
@@ -35,6 +49,11 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 resumemate:
+  notification:
+    email:
+      enabled: ${RESUMEMATE_NOTIFICATION_EMAIL_ENABLED:false}
+      from: ${RESUMEMATE_NOTIFICATION_EMAIL_FROM:}
+      subject-prefix: ${RESUMEMATE_NOTIFICATION_EMAIL_SUBJECT_PREFIX:ResumeMate}
   share:
     public-base-url: ${RESUMEMATE_SHARE_PUBLIC_BASE_URL:}
   redis:

@@ -9,6 +9,7 @@ import top.codeflux.resumeMate.persistence.mybatis.Row;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -97,6 +98,31 @@ public class NotificationRepository {
         return target.ownerId();
     }
 
+    public Optional<NotificationEmailTarget> findEmailTarget(String resumeId, String actorUserId) {
+        return sql.query(
+                """
+                        SELECT COALESCE(profile.email, '') AS owner_email,
+                               COALESCE(owner.username, '用户') AS owner_name,
+                               COALESCE(actor.username, '用户') AS actor_name,
+                               COALESCE(rd.name, '公开简历') AS resume_name
+                        FROM resume_document rd
+                        LEFT JOIN app_user owner ON owner.id = rd.user_id
+                        LEFT JOIN app_user actor ON actor.id = ?
+                        LEFT JOIN personal_profile profile ON profile.user_id = rd.user_id
+                        WHERE rd.id = ? AND rd.public_visible = 1 AND rd.user_id <> ?
+                        """,
+                (rs, rowNum) -> new NotificationEmailTarget(
+                        rs.getString("owner_email"),
+                        fallback(rs.getString("owner_name"), "用户"),
+                        fallback(rs.getString("actor_name"), "用户"),
+                        fallback(rs.getString("resume_name"), "公开简历")
+                ),
+                actorUserId,
+                resumeId,
+                actorUserId
+        ).stream().findFirst();
+    }
+
     public void deleteForResume(String resumeId) {
         sql.update("DELETE FROM app_notification WHERE resume_id = ?", resumeId);
     }
@@ -168,6 +194,9 @@ public class NotificationRepository {
     }
 
     private record CommunityTarget(String ownerId, String resumeName, String actorName) {
+    }
+
+    public record NotificationEmailTarget(String ownerEmail, String ownerName, String actorName, String resumeName) {
     }
 
     private record NotificationText(String title, String content) {
