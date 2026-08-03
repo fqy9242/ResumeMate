@@ -1,7 +1,13 @@
 <template>
   <section class="page-container generation-page">
     <div v-if="guideOpen" class="generation-guide-overlay" role="presentation" @click.self="closeGuidance">
-      <section class="generation-guide-modal" role="dialog" aria-modal="true" aria-labelledby="generation-guide-title">
+      <section
+        class="generation-guide-modal"
+        :class="{ 'is-questioning': guideStatus === 'questions' }"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="generation-guide-title"
+      >
         <header class="generation-guide-head">
           <div>
             <span class="generation-guide-eyebrow">生成前分析</span>
@@ -320,14 +326,24 @@ onMounted(async () => {
 }
 
 .generation-guide-modal {
-  width: min(100%, 680px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(100%, 560px);
+  min-height: 210px;
   max-height: 86vh;
   overflow: hidden;
-  padding: 24px;
+  padding: 28px 32px;
   border: 1px solid #d8e3f4;
-  border-radius: 14px;
+  border-radius: 16px;
   background: #fff;
   box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
+}
+
+.generation-guide-modal.is-questioning {
+  justify-content: initial;
+  width: min(100%, 680px);
+  min-height: 0;
 }
 
 .generation-guide-head {
@@ -418,6 +434,14 @@ onMounted(async () => {
   color: #536176;
   font-size: 13px;
   line-height: 1.6;
+}
+
+.generation-guide-loading {
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #e3ecfb;
+  border-radius: 10px;
+  background: #f7faff;
 }
 
 .generation-guide-spinner {
@@ -539,9 +563,15 @@ onMounted(async () => {
   }
 
   .generation-guide-modal {
+    width: 100%;
+    min-height: 0;
     max-height: 90vh;
     padding: 20px 16px;
     border-radius: 12px;
+  }
+
+  .generation-guide-modal.is-questioning {
+    width: 100%;
   }
 
   .generation-guide-head h2 {
