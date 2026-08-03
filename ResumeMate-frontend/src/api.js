@@ -233,6 +233,7 @@ export const api = {
   diagnoseProfile: (payload) => post('/api/profile/diagnose', payload),
   writeProfileIntroduction: (payload) => post('/api/profile/introduction', payload),
   askHelpAssistant: (payload) => post('/api/help/assistant', payload),
+  guideResumeGeneration: (payload) => post('/api/resumes/generation-guidance', payload),
   generateResume: (payload) => post('/api/resumes/generate', payload),
   exportResumePdf: (payload) => requestBlob('/api/resumes/export/pdf', payload),
   saveProfile: (payload) =>

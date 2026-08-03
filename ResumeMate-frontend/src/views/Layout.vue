@@ -5,10 +5,10 @@
         <div class="brand-icon">
           <img src="@/assets/logo.png" class="logo-img" alt="logo" draggable="false">
         </div>
-        <div>
+        <!-- <div>
           <h1>ResumeMate</h1>
           <p>您的简历伴侣</p>
-        </div>
+        </div> -->
       </div>
 
 <!--       <button class="new-resume-button" @click="go('personal')">
@@ -146,7 +146,7 @@
                 <section class="help-section help-ai-section">
                   <div class="help-section-title">
                     <h3><Icon name="robot" :size="17" />AI 助手</h3>
-                    <span>随时为你解答</span>
+                    <span>可直接提问简历和求职问题</span>
                   </div>
                   <div class="help-chat-log">
                     <article
@@ -158,7 +158,7 @@
                       <div class="help-chat-content" v-html="renderMarkdown(message.content)"></div>
                     </article>
                     <article v-if="helpAssistantLoading" class="help-chat-message assistant loading">
-                      <div class="help-chat-content"><p>正在查找相关说明...</p></div>
+                      <div class="help-chat-content"><p>正在整理相关建议...</p></div>
                     </article>
                   </div>
                   <div class="help-ai-suggestions">
@@ -175,7 +175,7 @@
                     <input
                       v-model.trim="helpAssistantQuestion"
                       type="text"
-                      placeholder="问问 AI 助手..."
+                      placeholder="输入任何简历或求职问题..."
                       :disabled="helpAssistantLoading"
                     />
                     <button
@@ -288,7 +288,7 @@ const helpFaqsExpanded = ref(true)
 const helpMessages = ref([
   {
     role: 'assistant',
-    content: '可以问我简历生成、上传分享、社区互动、JD 分析、岗位匹配等问题。',
+    content: '可以直接问我系统使用、简历生成、项目表达、校招求职、JD 分析和岗位匹配等问题。',
   },
 ])
 let notificationTimer = null

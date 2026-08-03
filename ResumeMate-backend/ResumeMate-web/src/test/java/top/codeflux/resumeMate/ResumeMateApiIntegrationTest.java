@@ -239,6 +239,35 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.name == 'Java')]").exists());
 
+        perform(post("/api/resumes/generation-guidance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "templateTitle": "技术岗模板",
+                                  "targetRole": "后端开发工程师",
+                                  "answers": []
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("QUESTIONS"))
+                .andExpect(jsonPath("$.data.questions.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+
+        perform(post("/api/resumes/generation-guidance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "templateTitle": "技术岗模板",
+                                  "targetRole": "后端开发工程师",
+                                  "answers": [
+                                    {"questionId": "project-evidence", "question": "项目经历", "answer": "我负责设计接口并完成上线。"},
+                                    {"questionId": "strength-proof", "question": "个人优势", "answer": "我擅长拆解问题并推动任务完成。"},
+                                    {"questionId": "technical-depth", "question": "技能证据", "answer": "我在项目中真实使用过 Java 和 Spring Boot。"}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("READY"));
+
         perform(post("/api/resumes/generate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

@@ -23,6 +23,11 @@ import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosis;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosisRequest;
 import top.codeflux.resumeMate.domain.AiModels.ProfileIntroduction;
 import top.codeflux.resumeMate.domain.AiModels.ProfileIntroductionRequest;
+import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationAnswer;
+import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationGuidance;
+import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationGuidanceRequest;
+import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationQuestion;
+import top.codeflux.resumeMate.domain.ResumeModels.Education;
 import top.codeflux.resumeMate.domain.ResumeModels.EducationExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
 import top.codeflux.resumeMate.domain.ResumeModels.ProjectExperience;
@@ -797,9 +802,247 @@ public class ResumeAiService {
         String targetRole = clean(request == null ? "" : request.targetRole());
         String templateTitle = clean(request == null ? "" : request.templateTitle());
         ResumeDocumentData resume = resumeDataService.buildResumeFromCurrentData(targetRole);
+        List<ResumeGenerationAnswer> answers = safeList(request == null ? null : request.answers());
+        if (!answers.isEmpty()) {
+            try {
+                resume = enrichResumeWithGuidance(resume, targetRole, answers);
+            } catch (RuntimeException | IOException | InterruptedException error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                resume = appendGuidanceNotes(resume, answers);
+            }
+        }
         ResumeDocumentData saved = resumeDataService.saveGeneratedResume(resume);
         resumeDataService.archiveGeneratedResume(saved, templateTitle, targetRole);
         return saved;
+    }
+
+    public ResumeGenerationGuidance guideResumeGeneration(ResumeGenerationGuidanceRequest request) {
+        String targetRole = clean(request == null ? "" : request.targetRole());
+        ResumeDocumentData resume = resumeDataService.buildResumeFromCurrentData(targetRole);
+        List<ResumeGenerationAnswer> answers = safeList(request == null ? null : request.answers());
+        if (hasText(openAiApiKey)) {
+            try {
+                return guideResumeGenerationWithAi(resume, targetRole, answers);
+            } catch (RuntimeException | IOException | InterruptedException error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                return localResumeGenerationGuidance(resume, targetRole, answers,
+                        "AI暂时不可用，先用当前资料完成引导。你补充的内容仍会用于本次简历生成。");
+            }
+        }
+        return localResumeGenerationGuidance(resume, targetRole, answers,
+                "当前未配置AI密钥，先根据简历完整度进行引导。你补充的内容仍会用于本次简历生成。");
+    }
+
+    private ResumeGenerationGuidance guideResumeGenerationWithAi(
+            ResumeDocumentData resume,
+            String targetRole,
+            List<ResumeGenerationAnswer> answers
+    ) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("resume-generation-guidance-system.txt");
+        String userPrompt = promptTemplateService.render("resume-generation-guidance-user.txt", Map.of(
+                "targetRole", safe(targetRole),
+                "resumeText", compactForPrompt(resumeText(resume), 9000),
+                "answers", compactForPrompt(generationAnswersText(answers), 7000),
+                "progress", String.valueOf(resumeCompleteness(resume))
+        ));
+        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 60)));
+        boolean ready = root.path("ready").asBoolean(false);
+        List<ResumeGenerationQuestion> questions = generationQuestions(root.path("questions"));
+        if (!ready && questions.isEmpty()) {
+            throw new IOException("OpenAI response has no usable generation questions");
+        }
+        return new ResumeGenerationGuidance(
+                ready ? "READY" : "QUESTIONS",
+                "AI模型返回",
+                choose(root.path("message").asText(), ready ? "当前资料已经可以生成简历。" : "再补充几项真实经历，简历会更有说服力。"),
+                questions,
+                clamp(root.path("progress").canConvertToInt() ? root.path("progress").asInt() : resumeCompleteness(resume), 0, 100)
+        );
+    }
+
+    private ResumeGenerationGuidance localResumeGenerationGuidance(
+            ResumeDocumentData resume,
+            String targetRole,
+            List<ResumeGenerationAnswer> answers,
+            String message
+    ) {
+        int answeredCount = safeList(answers).stream().filter(answer -> hasText(answer == null ? "" : answer.answer())).toList().size();
+        int progress = Math.max(resumeCompleteness(resume), Math.min(95, answeredCount * 18));
+        if (isResumeReady(resume) || answeredCount >= 3) {
+            return new ResumeGenerationGuidance(
+                    "READY",
+                    "本地规则返回",
+                    "资料已经具备生成条件，可以继续生成；回答内容会用于优化本次简历。",
+                    List.of(),
+                    Math.max(progress, 80)
+            );
+        }
+        Set<String> answeredIds = safeList(answers).stream()
+                .filter(answer -> answer != null && hasText(answer.answer()))
+                .map(ResumeGenerationAnswer::questionId)
+                .collect(java.util.stream.Collectors.toSet());
+        List<ResumeGenerationQuestion> questions = new ArrayList<>();
+        if (safeList(resume.projects()).isEmpty() && safeList(resume.work()).isEmpty()) {
+            addGenerationQuestion(questions, answeredIds, "project-evidence", "项目经历",
+                    "请挑一个与你想投递岗位最相关的项目，说明项目要解决什么问题、你负责什么、用了哪些技术、最后结果如何？",
+                    "不需要写得像简历，按自己的话描述即可。", "例如：我负责了……，使用……解决了……，最后……");
+        }
+        if (!hasText(resume.summary()) || resume.summary().length() < 60) {
+            addGenerationQuestion(questions, answeredIds, "strength-proof", "个人优势",
+                    "在学习、实习或项目中，哪件事最能证明你的优势？请说明当时的任务、你的做法和结果。",
+                    "优先回答你亲自做过的事情，不确定数字可以描述变化或影响。", "例如：原来……，我通过……，后来……");
+        }
+        if (safeList(resume.skills()).size() < 3) {
+            addGenerationQuestion(questions, answeredIds, "technical-depth", "技能证据",
+                    "围绕「" + choose(targetRole, "目标岗位") + "」，你真正使用过哪些技术或工具？分别在哪个场景中用过？",
+                    "只填写真实使用过的技术，不需要罗列没有实践的关键词。", "例如：在……项目中使用过……，主要用于……");
+        }
+        if (questions.size() < 3) {
+            addGenerationQuestion(questions, answeredIds, "collaboration-result", "协作成果",
+                    "有没有一次你和同学、同事或其他成员协作完成任务的经历？你具体承担了什么，结果怎样？",
+                    "可以是课程设计、实习任务、社团项目或个人项目。", "例如：我负责……，和……协作，最终……");
+        }
+        return new ResumeGenerationGuidance(
+                "QUESTIONS",
+                "本地规则返回",
+                message.trim(),
+                List.copyOf(questions.stream().limit(3).toList()),
+                progress
+        );
+    }
+
+    private void addGenerationQuestion(
+            List<ResumeGenerationQuestion> questions,
+            Set<String> answeredIds,
+            String id,
+            String category,
+            String question,
+            String hint,
+            String placeholder
+    ) {
+        if (!answeredIds.contains(id) && questions.stream().noneMatch(item -> id.equals(item.id()))) {
+            questions.add(new ResumeGenerationQuestion(id, category, question, hint, placeholder));
+        }
+    }
+
+    private List<ResumeGenerationQuestion> generationQuestions(JsonNode node) {
+        List<ResumeGenerationQuestion> questions = new ArrayList<>();
+        if (node != null && node.isArray()) {
+            node.forEach(item -> {
+                String id = clean(item.path("id").asText());
+                String question = clean(item.path("question").asText());
+                if (hasText(id) && hasText(question)) {
+                    questions.add(new ResumeGenerationQuestion(
+                            id,
+                            choose(item.path("category").asText(), "经历挖掘"),
+                            compactForAnswer(question, 240),
+                            compactForAnswer(item.path("hint").asText(), 180),
+                            compactForAnswer(item.path("placeholder").asText(), 180)
+                    ));
+                }
+            });
+        }
+        return List.copyOf(questions.stream().limit(3).toList());
+    }
+
+    private ResumeDocumentData enrichResumeWithGuidance(
+            ResumeDocumentData current,
+            String targetRole,
+            List<ResumeGenerationAnswer> answers
+    ) throws IOException, InterruptedException {
+        if (!hasText(openAiApiKey)) {
+            return appendGuidanceNotes(current, answers);
+        }
+        String systemPrompt = promptTemplateService.load("resume-generation-enhancement-system.txt");
+        String userPrompt = promptTemplateService.render("resume-generation-enhancement-user.txt", Map.of(
+                "targetRole", safe(targetRole),
+                "currentResume", compactForPrompt(objectMapper.writeValueAsString(current), 10000),
+                "resumeText", compactForPrompt(resumeText(current), 9000),
+                "answers", compactForPrompt(generationAnswersText(answers), 8000)
+        ));
+        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 75)));
+        JsonNode resumeNode = root.has("resume") ? root.path("resume") : root;
+        ResumeDocumentData enhanced = objectMapper.treeToValue(resumeNode, ResumeDocumentData.class);
+        if (enhanced == null) {
+            throw new IOException("OpenAI response has no usable resume");
+        }
+        return mergeGuidedResume(current, enhanced, targetRole);
+    }
+
+    private ResumeDocumentData mergeGuidedResume(ResumeDocumentData current, ResumeDocumentData enhanced, String targetRole) {
+        return new ResumeDocumentData(
+                choose(enhanced.name(), current.name()),
+                choose(targetRole, choose(enhanced.title(), current.title())),
+                safeList(current.contacts()),
+                choose(enhanced.summary(), current.summary()),
+                safeList(enhanced.skills()).isEmpty() ? safeList(current.skills()) : safeList(enhanced.skills()),
+                safeList(enhanced.projects()).isEmpty() ? safeList(current.projects()) : safeList(enhanced.projects()),
+                safeList(enhanced.work()).isEmpty() ? safeList(current.work()) : safeList(enhanced.work()),
+                hasEducationContent(enhanced.education()) ? enhanced.education() : current.education(),
+                safeList(enhanced.educations()).isEmpty() ? safeList(current.educations()) : safeList(enhanced.educations()),
+                current.photoUrl(),
+                current.photoStorageKey()
+        );
+    }
+
+    private boolean hasEducationContent(Education education) {
+        return education != null && (hasText(education.school()) || hasText(education.major()) || hasText(education.period()));
+    }
+
+    private ResumeDocumentData appendGuidanceNotes(ResumeDocumentData resume, List<ResumeGenerationAnswer> answers) {
+        String notes = safeList(answers).stream()
+                .filter(answer -> answer != null && hasText(answer.answer()))
+                .map(answer -> answer.answer().trim())
+                .filter(this::hasText)
+                .reduce((first, second) -> first + "\n" + second)
+                .orElse("");
+        if (!hasText(notes)) {
+            return resume;
+        }
+        String summary = clean(resume.summary());
+        String merged = hasText(summary) ? summary + "\n\n补充经历：" + notes : "补充经历：" + notes;
+        return new ResumeDocumentData(
+                resume.name(), resume.title(), safeList(resume.contacts()), compactForAnswer(merged, 1800),
+                safeList(resume.skills()), safeList(resume.projects()), safeList(resume.work()), resume.education(),
+                safeList(resume.educations()), resume.photoUrl(), resume.photoStorageKey()
+        );
+    }
+
+    private String generationAnswersText(List<ResumeGenerationAnswer> answers) {
+        return safeList(answers).stream()
+                .filter(answer -> answer != null && hasText(answer.answer()))
+                .map(answer -> "问题：" + clean(answer.question()) + "\n回答：" + clean(answer.answer()))
+                .collect(java.util.stream.Collectors.joining("\n\n"));
+    }
+
+    private boolean isResumeReady(ResumeDocumentData resume) {
+        if (resume == null || resumeCompleteness(resume) < 75) {
+            return false;
+        }
+        boolean hasEvidence = !safeList(resume.projects()).isEmpty() || !safeList(resume.work()).isEmpty();
+        boolean hasSummary = hasText(resume.summary()) && resume.summary().length() >= 60;
+        boolean hasSkills = safeList(resume.skills()).size() >= 3;
+        return hasEvidence && hasSummary && hasSkills;
+    }
+
+    private int resumeCompleteness(ResumeDocumentData resume) {
+        if (resume == null) {
+            return 0;
+        }
+        int total = 7;
+        int completed = 0;
+        if (hasText(resume.name())) completed++;
+        if (hasText(resume.title())) completed++;
+        if (hasText(resume.summary()) && resume.summary().length() >= 60) completed++;
+        if (safeList(resume.skills()).size() >= 3) completed++;
+        if (!safeList(resume.projects()).isEmpty() || !safeList(resume.work()).isEmpty()) completed++;
+        if (resume.education() != null && hasText(resume.education().school())) completed++;
+        if (!safeList(resume.contacts()).isEmpty()) completed++;
+        return Math.round(completed * 100.0f / total);
     }
 
     private HelpAssistantAnswer answerHelpQuestionWithAi(String question, String ragContext, List<String> references) throws IOException, InterruptedException {
@@ -822,7 +1065,9 @@ public class ResumeAiService {
 
     private HelpAssistantAnswer localHelpAnswer(String question, String ragContext, List<String> references, String source) {
         String answer;
-        if (containsAny(question, List.of("上传", "用户添加", "原始", "隐私", "打码", "脱敏", "泄露", "手机号", "邮箱"))) {
+        if (containsAny(question, List.of("实习", "普通院校", "双非", "秋招", "校招", "offer", "就业", "求职成功"))) {
+            answer = "有可能。实习和学校背景会影响起点，但不是拿到 offer 的唯一条件。建议围绕目标岗位补足 1 到 2 个能讲清个人贡献的项目，准备技术基础、项目追问和笔试，并用简历突出技术选择、问题解决过程与结果。";
+        } else if (containsAny(question, List.of("上传", "用户添加", "原始", "隐私", "打码", "脱敏", "泄露", "手机号", "邮箱"))) {
             answer = "用户上传的原始简历在公开分享页只显示脱敏文本预览，手机号、邮箱等会打码，原文件仅作者本人可在“我的简历”下载。";
         } else if (containsAny(question, List.of("生成", "HR", "hr", "分享", "下载", "二维码"))) {
             answer = "系统生成的简历分享会保留完整内容和下载能力，适合直接发给 HR 查看，也会生成链接和二维码图片。";

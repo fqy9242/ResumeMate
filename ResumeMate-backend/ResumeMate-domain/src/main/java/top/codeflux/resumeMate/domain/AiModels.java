@@ -11,7 +11,49 @@ public final class AiModels {
     public record JdAnalysisRequest(String rawDescription, String title, String company) {
     }
 
-    public record GenerateResumeRequest(String templateTitle, String targetRole) {
+    public record GenerateResumeRequest(
+            String templateTitle,
+            String targetRole,
+            List<ResumeGenerationAnswer> answers
+    ) {
+        public GenerateResumeRequest(String templateTitle, String targetRole) {
+            this(templateTitle, targetRole, List.of());
+        }
+    }
+
+    public record ResumeGenerationGuidanceRequest(
+            String templateTitle,
+            String targetRole,
+            List<ResumeGenerationAnswer> answers
+    ) {
+        public ResumeGenerationGuidanceRequest(String templateTitle, String targetRole) {
+            this(templateTitle, targetRole, List.of());
+        }
+    }
+
+    public record ResumeGenerationAnswer(
+            String questionId,
+            String question,
+            String answer
+    ) {
+    }
+
+    public record ResumeGenerationQuestion(
+            String id,
+            String category,
+            String question,
+            String hint,
+            String placeholder
+    ) {
+    }
+
+    public record ResumeGenerationGuidance(
+            String status,
+            String source,
+            String message,
+            List<ResumeGenerationQuestion> questions,
+            int progress
+    ) {
     }
 
     public record MatchAnalysisRequest(String targetRole, String jdText, String resumeDocumentId) {

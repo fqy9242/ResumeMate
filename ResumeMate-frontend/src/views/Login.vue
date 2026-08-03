@@ -2,34 +2,56 @@
   <section class="login-page">
     <div class="login-card">
       <aside class="login-brand">
-        <div class="login-brand-mark">
-          <img src="@/assets/logo.png" class="logo-img" alt="logo" draggable="false" />
-        </div>
-        <p class="login-kicker">AI CAREER PLATFORM</p>
-        <h1>ResumeMate<br /></h1>
-        <p class="login-desc">让 AI 帮你生成更匹配岗位的简历。精准分析，智能优化，助你脱颖而出。</p>
-        <div class="login-meter glass-panel">
-          <div class="login-meter-head">
-            <span>匹配度分析</span>
-            <strong>98%</strong>
+        <div class="login-brand-header">
+          <div class="login-brand-mark">
+            <img src="@/assets/logo.png" class="logo-img" alt="logo" draggable="false" />
           </div>
-          <div class="meter-track"><span style="width: 98%"></span></div>
-          <div class="login-meter-tags">
-            <span>技能对齐</span>
-            <span>经验匹配</span>
+          <div class="login-brand-name">
+            <strong>ResumeMate</strong>
+            <span>您的简历伴侣</span>
           </div>
         </div>
+        <div class="login-brand-copy">
+          <p class="login-kicker">简历工作台</p>
+          <h1>把时间用在<br />准备更好的简历上。</h1>
+          <p class="login-desc">统一整理个人信息、管理简历版本，并记录每一次求职准备。</p>
+          <div class="login-brand-features">
+            <div class="login-brand-feature">
+              <span class="login-brand-feature-label">资料</span>
+              <div>
+                <strong>个人信息集中维护</strong>
+                <span>教育经历、技能和项目随时更新。</span>
+              </div>
+            </div>
+            <div class="login-brand-feature">
+              <span class="login-brand-feature-label">简历</span>
+              <div>
+                <strong>不同岗位分别准备</strong>
+                <span>保留每个版本，修改记录清晰可查。</span>
+              </div>
+            </div>
+            <div class="login-brand-feature">
+              <span class="login-brand-feature-label">岗位</span>
+              <div>
+                <strong>围绕目标岗位整理</strong>
+                <span>从岗位要求出发完善求职材料。</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="login-brand-divider"></div>
+        <p class="login-brand-footer">简历管理 · 岗位分析 · 求职准备</p>
       </aside>
 
       <main class="login-form-panel">
         <div class="login-form">
           <div class="login-form-head">
-            <h2>{{ authMode === 'login' ? '欢迎登录' : '创建账号' }}</h2>
-            <p>{{ authMode === 'login' ? '登录后进入 ResumeMate 工作台。' : '注册后会自动进入系统。' }}</p>
+            <h2>{{ authMode === 'login' ? '登录 ResumeMate' : '创建 ResumeMate 账号' }}</h2>
+            <p>{{ authMode === 'login' ? '登录后继续管理你的简历和求职进度。' : '创建账号，开始整理你的求职资料。' }}</p>
           </div>
           <div class="login-tabs">
-            <button type="button" class="login-tab" :class="{ active: authMode === 'login' }" @click="switchMode('login')">账号登录</button>
-            <button type="button" class="login-tab" :class="{ active: authMode === 'register' }" @click="switchMode('register')">注册账号</button>
+            <button type="button" class="login-tab" :class="{ active: authMode === 'login' }" @click="switchMode('login')">登录</button>
+            <button type="button" class="login-tab" :class="{ active: authMode === 'register' }" @click="switchMode('register')">注册</button>
           </div>
           
           <form v-if="authMode === 'login'" class="auth-form" @submit.prevent="submitLogin">
@@ -194,158 +216,213 @@ const resolveRedirect = () => {
 </script>
 
 <style scoped>
-/* ===== 页面背景：柔和动态光晕 ===== */
 .login-page {
-  position: relative;
-  padding: 48px 24px;
-  background:
-    radial-gradient(circle at 14% 12%, rgba(0, 102, 255, 0.14), transparent 34%),
-    radial-gradient(circle at 86% 88%, rgba(0, 204, 249, 0.18), transparent 36%),
-    radial-gradient(circle at 50% 50%, rgba(99, 102, 241, 0.06), transparent 60%),
-    linear-gradient(160deg, #eef3fb 0%, #f8fafc 60%, #eef6ff 100%);
-  overflow: hidden;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 40px 24px;
+  background: #f6f7f9;
 }
 
-.login-page::before,
-.login-page::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(8px);
-  z-index: 0;
-  pointer-events: none;
-}
-
-.login-page::before {
-  width: 460px;
-  height: 460px;
-  top: -160px;
-  left: -120px;
-  background: radial-gradient(circle, rgba(0, 102, 255, 0.18), transparent 68%);
-  animation: loginBlob 16s ease-in-out infinite;
-}
-
-.login-page::after {
-  width: 520px;
-  height: 520px;
-  right: -180px;
-  bottom: -200px;
-  background: radial-gradient(circle, rgba(0, 204, 249, 0.2), transparent 68%);
-  animation: loginBlob 20s ease-in-out infinite reverse;
-}
-
-@keyframes loginBlob {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(40px, 30px) scale(1.08); }
-}
-
-/* ===== 卡片：更柔和的玻璃质感与立体阴影 ===== */
 .login-card {
-  position: relative;
-  z-index: 1;
-  width: min(100%, 1080px);
+  width: min(100%, 1040px);
   min-height: 600px;
-  border-radius: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.6) inset,
-    0 30px 80px -20px rgba(15, 23, 42, 0.28),
-    0 12px 28px -16px rgba(0, 102, 255, 0.22);
+  display: grid;
+  grid-template-columns: minmax(340px, 0.92fr) minmax(440px, 1.08fr);
+  overflow: hidden;
+  border: 1px solid #dfe6f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(24, 39, 63, 0.08);
 }
 
-/* ===== 品牌侧栏 ===== */
 .login-brand {
-  padding: 52px 48px;
+  display: flex;
+  flex-direction: column;
+  padding: 42px 44px 36px;
+  color: #17233a;
+  background: #f8fafc;
+  border-right: 1px solid #e4e9f0;
+}
+
+.login-brand::after {
+  display: none;
+}
+
+.login-brand-header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
 }
 
 .login-brand-mark {
-  width: 54px;
-  height: 54px;
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
-  border-radius: 16px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+  flex: 0 0 48px;
+  border: 1px solid #d9e1ed;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(25, 46, 78, 0.08);
+  animation: none;
 }
 
 .login-brand-mark .logo-img {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
 }
 
+.login-brand-name {
+  display: grid;
+  gap: 3px;
+}
+
+.login-brand-name strong {
+  color: #1457bd;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.login-brand-name span {
+  color: #7a8799;
+  font-size: 12px;
+}
+
+.login-brand-copy {
+  margin-top: 64px;
+}
+
+.login-kicker {
+  margin: 0 0 15px;
+  color: #6f7d91;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .login-brand h1 {
-  letter-spacing: -0.03em;
+  margin: 0;
+  color: #17233a;
+  font-size: clamp(28px, 2.7vw, 36px);
+  line-height: 1.38;
+  font-weight: 650;
+  letter-spacing: 0;
 }
 
 .login-desc {
-  font-size: 15px;
-  line-height: 1.75;
-  color: rgba(255, 255, 255, 0.92);
+  max-width: 300px;
+  margin: 18px 0 0;
+  color: #66748b;
+  font-size: 14px;
+  line-height: 1.8;
 }
 
-.login-meter {
-  padding: 18px 20px;
-  box-shadow: 0 16px 36px -20px rgba(0, 0, 0, 0.5);
+.login-brand-features {
+  display: grid;
+  gap: 0;
+  margin-top: 30px;
 }
 
-/* ===== 表单侧栏 ===== */
+.login-brand-feature {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid #e2e8f0;
+}
+
+.login-brand-feature-label {
+  color: #1457bd;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.login-brand-feature strong,
+.login-brand-feature span {
+  display: block;
+}
+
+.login-brand-feature strong {
+  color: #344258;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.login-brand-feature div span {
+  margin-top: 3px;
+  color: #7c899b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.login-brand-divider {
+  width: 100%;
+  height: 1px;
+  margin-top: auto;
+  background: #e0e6ee;
+}
+
+.login-brand-footer {
+  margin: 16px 0 0;
+  color: #8a96a7;
+  font-size: 12px;
+}
+
 .login-form-panel {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 56px 56px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 48px 64px;
+  background: #fff;
 }
 
 .login-form {
-  width: min(100%, 372px);
+  width: min(100%, 390px);
 }
 
 .login-form-head {
-  margin-bottom: 22px;
+  margin-bottom: 26px;
 }
 
 .login-form-head h2 {
-  margin: 0 0 6px;
-  background: linear-gradient(120deg, #0758d8 0%, #00a3ff 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: #0758d8;
-  font-size: 26px;
-  line-height: 1.25;
-  font-weight: 800;
-  letter-spacing: -0.01em;
+  margin: 0 0 8px;
+  color: #17233a;
+  font-size: 28px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 .login-form-head p {
   margin: 0;
-  color: #64748b;
+  color: #66748b;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .login-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
-  margin-bottom: 22px;
-  padding: 3px;
-  background: #eef2f7;
-  border: 1px solid #dbe2ef;
+  margin-bottom: 28px;
+  padding: 4px;
+  border: 1px solid #dce4ef;
   border-radius: 10px;
+  background: #f5f7fa;
 }
 
 .login-tab {
-  flex: 1;
-  height: 36px;
+  min-height: 38px;
   margin: 0;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
+  color: #66748b;
+  background: transparent;
   font-size: 14px;
   font-weight: 600;
-  color: #64748b;
-  background: transparent;
   cursor: pointer;
   transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
@@ -357,18 +434,17 @@ const resolveRedirect = () => {
 .login-tab.active {
   color: #0758d8;
   background: #fff;
-  border-bottom-color: transparent;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 7px rgba(24, 45, 75, 0.1);
 }
 
 .auth-form {
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
 
 .auth-field {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .form-label {
@@ -379,32 +455,42 @@ const resolveRedirect = () => {
 }
 
 .input-with-icon {
-  height: 44px;
-  padding: 0 13px;
-  border-radius: 10px;
-  border: 1px solid #d7deea;
-  background: #f7f9fc;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  width: 100%;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .input-with-icon:hover {
-  border-color: #b9c5dc;
+  border-color: #9aabc1;
 }
 
 .input-with-icon:focus-within {
-  border-color: rgba(0, 102, 255, 0.55);
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.1);
+  border-color: #1769e0;
+  box-shadow: 0 0 0 3px rgba(23, 105, 224, 0.14);
 }
 
 .input-with-icon input {
-  height: auto;
+  width: 100%;
+  height: 100%;
   min-height: 0;
   padding: 0;
-  font-size: 14px;
+  border: 0;
+  outline: 0;
+  color: #17233a;
   background: transparent;
   box-shadow: none;
+  font-size: 14px;
   transform: none;
+}
+
+.input-with-icon input::placeholder {
+  color: #9aa8bb;
 }
 
 .input-with-icon input:focus,
@@ -418,57 +504,12 @@ const resolveRedirect = () => {
 .input-with-icon input:-webkit-autofill,
 .input-with-icon input:-webkit-autofill:hover,
 .input-with-icon input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px transparent inset;
-  -webkit-text-fill-color: #111827;
-  caret-color: #111827;
+  -webkit-box-shadow: 0 0 0 1000px #fff inset;
+  -webkit-text-fill-color: #17233a;
+  caret-color: #17233a;
   transition: background-color 9999s ease-out;
 }
 
-.login-hint {
-  margin: -1px 0 0;
-  color: #64748b;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.login-error {
-  margin: 0 !important;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.login-error.success {
-  color: #047857 !important;
-}
-
-.login-submit {
-  min-height: 44px;
-  margin-top: 8px;
-  border-radius: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  background: linear-gradient(120deg, #0758d8 0%, #0a8eff 100%);
-  box-shadow: 0 10px 20px -10px rgba(7, 88, 216, 0.6);
-  transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
-}
-
-.login-submit:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 16px 30px -10px rgba(7, 88, 216, 0.7);
-  filter: brightness(1.04);
-}
-
-.login-submit:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.login-submit:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-
-/* ===== 记住密码 ===== */
 .login-options {
   display: flex;
   align-items: center;
@@ -479,26 +520,124 @@ const resolveRedirect = () => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  color: #536176;
+  font-size: 13px;
   cursor: pointer;
   user-select: none;
-  font-size: 13px;
-  color: #334155;
 }
 
 .checkbox-row input {
   width: 16px;
   height: 16px;
-  accent-color: #0758d8;
+  margin: 0;
+  accent-color: #1769e0;
   cursor: pointer;
 }
 
-/* ===== 响应式：窄屏堆叠 ===== */
+.login-hint {
+  margin: -3px 0 0;
+  color: #7b8798;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.login-error {
+  margin: -2px 0 0 !important;
+  color: #b42318 !important;
+  font-size: 13px !important;
+  line-height: 1.55;
+}
+
+.login-error.success {
+  color: #047857 !important;
+}
+
+.login-submit {
+  min-height: 48px;
+  margin-top: 2px;
+  border-radius: 8px;
+  color: #fff;
+  background: #1769e0;
+  box-shadow: 0 8px 16px rgba(23, 105, 224, 0.2);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0;
+  transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.login-submit:hover:not(:disabled) {
+  background: #0e58c4;
+  box-shadow: 0 10px 20px rgba(23, 105, 224, 0.26);
+  transform: translateY(-1px);
+}
+
+.login-submit:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.login-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 @media (max-width: 900px) {
-  .login-form-panel {
-    padding: 40px 28px;
+  .login-page {
+    padding: 24px 16px;
   }
+
+  .login-card {
+    grid-template-columns: minmax(280px, 0.85fr) minmax(360px, 1.15fr);
+  }
+
   .login-brand {
-    padding: 44px 36px;
+    padding: 36px 32px 30px;
+  }
+
+  .login-form-panel {
+    padding: 40px 32px;
+  }
+}
+
+@media (max-width: 700px) {
+  .login-card {
+    grid-template-columns: 1fr;
+  }
+
+  .login-brand {
+    min-height: 330px;
+  }
+
+  .login-brand-copy { margin-top: 50px; }
+}
+
+@media (max-width: 480px) {
+  .login-page {
+    display: block;
+    padding: 0;
+  }
+
+  .login-card {
+    min-height: 100vh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .login-brand {
+    min-height: 300px;
+    padding: 30px 24px 26px;
+  }
+
+  .login-kicker {
+    margin-bottom: 12px;
+  }
+
+  .login-brand h1 {
+    font-size: 30px;
+  }
+
+  .login-form-panel {
+    padding: 34px 24px 42px;
   }
 }
 </style>

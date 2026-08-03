@@ -21,6 +21,8 @@ import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosis;
 import top.codeflux.resumeMate.domain.AiModels.ProfileDiagnosisRequest;
 import top.codeflux.resumeMate.domain.AiModels.ProfileIntroduction;
 import top.codeflux.resumeMate.domain.AiModels.ProfileIntroductionRequest;
+import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationGuidance;
+import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationGuidanceRequest;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJobResult;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
@@ -86,6 +88,11 @@ public class ResumeAiController {
     @PostMapping("/resumes/generate")
     public ApiResponse<ResumeDocumentData> generateResume(@RequestBody GenerateResumeRequest request) {
         return ApiResponse.ok(resumeAiService.generateResume(request));
+    }
+
+    @PostMapping("/resumes/generation-guidance")
+    public ApiResponse<ResumeGenerationGuidance> guideResumeGeneration(@RequestBody ResumeGenerationGuidanceRequest request) {
+        return ApiResponse.ok(resumeAiService.guideResumeGeneration(request));
     }
 
     @PostMapping("/resume-documents/{id}/review")
