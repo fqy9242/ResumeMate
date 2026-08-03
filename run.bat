@@ -5,6 +5,7 @@ set "ROOT=%~dp0"
 set "BACKEND_DIR=%ROOT%ResumeMate-backend"
 set "FRONTEND_DIR=%ROOT%ResumeMate-frontend"
 set "BACKEND_PORT=8080"
+set "FRONTEND_PORT=5173"
 set "REDIS_PORT=6379"
 set "MYSQL_PORT=3306"
 
@@ -99,9 +100,18 @@ if not errorlevel 1 (
     echo.
 )
 
+:find_frontend_port
+netstat -ano | findstr /R /C:":%FRONTEND_PORT% .*LISTENING" >nul
+if not errorlevel 1 (
+    set /a FRONTEND_PORT+=1
+    goto find_frontend_port
+)
+
 start "ResumeMate Backend" /D "%BACKEND_DIR%" cmd /k "mvn -pl ResumeMate-web -am spring-boot:run -Dspring-boot.run.arguments=--server.port=%BACKEND_PORT%"
-start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%&& npm install && npm run dev"
+start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%&& npm install && npm run dev -- --host 127.0.0.1 --port %FRONTEND_PORT%"
 
 echo Startup commands have been launched in separate windows.
+echo Frontend URL: http://127.0.0.1:%FRONTEND_PORT%/
+echo Backend URL:  http://127.0.0.1:%BACKEND_PORT%/
 echo Close those windows or press Ctrl+C inside them to stop the services.
 pause
