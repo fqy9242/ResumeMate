@@ -1,5 +1,66 @@
 <template>
   <section class="page-container generation-page">
+    <div v-if="guideOpen" class="generation-guide-overlay" role="presentation" @click.self="closeGuidance">
+      <section class="generation-guide-modal" role="dialog" aria-modal="true" aria-labelledby="generation-guide-title">
+        <header class="generation-guide-head">
+          <div>
+            <span class="generation-guide-eyebrow">生成前分析</span>
+            <h2 id="generation-guide-title">先把已有经历说清楚</h2>
+            <p>{{ guideMessage || '系统会先检查当前资料，再决定是否需要补充问题。' }}</p>
+          </div>
+          <div class="generation-guide-head-actions">
+            <strong class="generation-guide-progress">{{ guideProgress }}%</strong>
+            <button type="button" class="generation-guide-close" :disabled="guideBusy" title="关闭" aria-label="关闭生成前分析" @click="closeGuidance">
+              <Icon name="close" :size="18" />
+            </button>
+          </div>
+        </header>
+        <div class="generation-guide-track" aria-label="简历信息完整度">
+          <span :style="{ width: `${guideProgress}%` }"></span>
+        </div>
+
+        <div v-if="guideBusy" class="generation-guide-loading">
+          <span class="generation-guide-spinner"></span>
+          <span>正在梳理你的教育经历、技能和项目证据，请稍候…</span>
+        </div>
+
+        <div v-else-if="guideStatus === 'questions'" class="generation-guide-questions">
+          <div v-for="question in guideQuestions" :key="question.id" class="generation-guide-question">
+            <div class="generation-guide-question-title">
+              <span>{{ question.category }}</span>
+              <strong>{{ question.question }}</strong>
+            </div>
+            <textarea
+              v-model="answerDrafts[question.id]"
+              :placeholder="question.placeholder || '请根据真实经历填写，暂时想不到也可以先跳过。'"
+              rows="4"
+            ></textarea>
+            <small>{{ question.hint }}</small>
+          </div>
+          <div class="generation-guide-actions">
+            <span>回答越具体，生成的简历越能体现你的真实优势。</span>
+            <button type="button" class="primary-button" :disabled="guideSubmitting" @click="continueGuidance">
+              {{ guideSubmitting ? '继续分析中...' : '继续分析' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-else-if="guideStatus === 'ready'" class="generation-guide-ready">
+          <Icon name="check" :size="20" />
+          <div>
+            <strong>资料分析完成</strong>
+            <span>点击“返回”关闭弹窗，再生成本次岗位简历。</span>
+          </div>
+          <button type="button" class="outline-button" @click="closeGuidance">返回</button>
+        </div>
+
+        <div v-else-if="guideStatus === 'error'" class="generation-guide-error">
+          <Icon name="warning" :size="20" />
+          <span>本次分析没有完成，可以重试；已有资料不会丢失。</span>
+          <button type="button" class="outline-button" @click="requestGuidance(false)">重新分析</button>
+        </div>
+      </section>
+    </div>
     <div class="generation-layout">
       <aside class="template-panel">
         <div class="page-heading compact-heading">
@@ -12,55 +73,11 @@
             <input v-model="targetRole" placeholder="例如：Java 后端开发工程师" />
           </label>
         </section>
-        <section v-if="guideStatus !== 'idle' || guideMessage" class="glass-card generation-guide-card">
-          <div class="generation-guide-head">
-            <div>
-              <span class="generation-guide-eyebrow">生成前分析</span>
-              <h2>先把已有经历说清楚</h2>
-              <p>{{ guideMessage || '系统会先检查当前资料，再决定是否需要补充问题。' }}</p>
-            </div>
-            <strong class="generation-guide-progress">{{ guideProgress }}%</strong>
-          </div>
-          <div class="generation-guide-track" aria-label="简历信息完整度">
-            <span :style="{ width: `${guideProgress}%` }"></span>
-          </div>
-
-          <div v-if="guideBusy" class="generation-guide-loading">
-            <span class="generation-guide-spinner"></span>
-            <span>正在梳理你的教育经历、技能和项目证据，请稍候…</span>
-          </div>
-
-          <div v-else-if="guideStatus === 'questions'" class="generation-guide-questions">
-            <div v-for="question in guideQuestions" :key="question.id" class="generation-guide-question">
-              <div class="generation-guide-question-title">
-                <span>{{ question.category }}</span>
-                <strong>{{ question.question }}</strong>
-              </div>
-              <textarea
-                v-model="answerDrafts[question.id]"
-                :placeholder="question.placeholder || '请根据真实经历填写，暂时想不到也可以先跳过。'"
-                rows="4"
-              ></textarea>
-              <small>{{ question.hint }}</small>
-            </div>
-            <div class="generation-guide-actions">
-              <span>回答越具体，生成的简历越能体现你的真实优势。</span>
-              <button type="button" class="outline-button" :disabled="guideSubmitting" @click="continueGuidance">
-                {{ guideSubmitting ? '继续分析中...' : '继续分析' }}
-              </button>
-            </div>
-          </div>
-
-          <div v-else-if="guideStatus === 'ready'" class="generation-guide-ready">
-            <Icon name="check" :size="20" />
-            <span>资料分析完成，点击下方按钮即可生成本次岗位简历。</span>
-          </div>
-        </section>
         <TemplateCard v-for="template in templates" :key="template.title" :template="template" @select="selectTemplate" />
         <section class="glass-card progress-card">
           <div class="card-line"><span>当前可生成内容</span><b>{{ resumeCompleteness }}%</b></div>
           <div class="meter-track"><span :style="{ width: `${resumeCompleteness}%` }"></span></div>
-          <button type="button" class="primary-button block" :disabled="exporting || guideBusy || guideStatus === 'questions' || !targetRole.trim()" @click="handleGenerate">
+          <button type="button" class="primary-button block" :disabled="exporting || guideBusy || !targetRole.trim()" @click="handleGenerate">
             <Icon name="pdf" :size="20" />{{ generateButtonText }}
           </button>
         </section>
@@ -110,6 +127,7 @@ const guideQuestions = ref([])
 const answerDrafts = ref({})
 const guidanceAnswers = ref([])
 const guideSubmitting = ref(false)
+const guideOpen = ref(false)
 const activeTemplateTitle = computed(() => templates.value.find((template) => template.active)?.title || '')
 const previewResume = computed(() => ({
   ...resumePreview.value,
@@ -123,7 +141,10 @@ const generateButtonText = computed(() => {
     return guideMessage.value ? '重新分析已有资料' : '先分析已有资料'
   }
   if (guideStatus.value === 'questions') {
-    return '请先完成信息补充'
+    return '继续补充信息'
+  }
+  if (guideStatus.value === 'error') {
+    return '重新分析已有资料'
   }
   if (guideStatus.value === 'analyzing' || guideStatus.value === 'submitting') {
     return '正在分析已有资料...'
@@ -139,6 +160,7 @@ const resetGuidance = () => {
   guideQuestions.value = []
   answerDrafts.value = {}
   guidanceAnswers.value = []
+  guideOpen.value = false
 }
 const resumeCompleteness = computed(() => {
   const checks = [
@@ -177,6 +199,7 @@ const syncGuidanceAnswers = () => {
 
 const requestGuidance = async (submittingAnswers = false) => {
   syncGuidanceAnswers()
+  guideOpen.value = true
   guideSubmitting.value = submittingAnswers
   guideStatus.value = submittingAnswers ? 'submitting' : 'analyzing'
   guideMessage.value = submittingAnswers ? '正在根据你的回答继续分析…' : '正在分析已有资料…'
@@ -198,11 +221,17 @@ const requestGuidance = async (submittingAnswers = false) => {
     })
     answerDrafts.value = nextDrafts
   } catch (error) {
-    guideStatus.value = 'idle'
+    guideStatus.value = 'error'
     guideMessage.value = error.message || '资料分析失败，请稍后重试。'
     console.warn('Failed to guide resume generation', error)
   } finally {
     guideSubmitting.value = false
+  }
+}
+
+const closeGuidance = () => {
+  if (!guideBusy.value) {
+    guideOpen.value = false
   }
 }
 
@@ -217,6 +246,10 @@ const continueGuidance = async () => {
 
 const handleGenerate = async () => {
   if (!targetRole.value.trim()) {
+    return
+  }
+  if (guideStatus.value === 'questions' || guideStatus.value === 'error') {
+    guideOpen.value = true
     return
   }
   if (guideStatus.value !== 'ready') {
@@ -275,10 +308,26 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.generation-guide-card {
-  margin-bottom: 18px;
-  padding: 20px;
-  border-left: 3px solid #0758d8;
+.generation-guide-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(3px);
+}
+
+.generation-guide-modal {
+  width: min(100%, 680px);
+  max-height: 86vh;
+  overflow: hidden;
+  padding: 24px;
+  border: 1px solid #d8e3f4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
 }
 
 .generation-guide-head {
@@ -286,6 +335,36 @@ onMounted(async () => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+}
+
+.generation-guide-head-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 12px;
+}
+
+.generation-guide-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #d8e1ee;
+  border-radius: 8px;
+  color: #52627a;
+  background: #f7f9fc;
+}
+
+.generation-guide-close:hover {
+  border-color: #9bbdf2;
+  color: #0758d8;
+  background: #eef5ff;
+}
+
+.generation-guide-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .generation-guide-eyebrow {
@@ -331,7 +410,8 @@ onMounted(async () => {
 }
 
 .generation-guide-loading,
-.generation-guide-ready {
+.generation-guide-ready,
+.generation-guide-error {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -351,12 +431,36 @@ onMounted(async () => {
 }
 
 .generation-guide-ready {
+  align-items: flex-start;
   color: #047857;
 }
 
+.generation-guide-ready > div {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+}
+
+.generation-guide-ready > div span {
+  color: #536176;
+}
+
+.generation-guide-error {
+  align-items: flex-start;
+  color: #b45309;
+}
+
+.generation-guide-error > span {
+  flex: 1;
+  color: #536176;
+}
+
 .generation-guide-questions {
+  max-height: calc(86vh - 190px);
+  overflow-y: auto;
   display: grid;
   gap: 18px;
+  padding-right: 4px;
 }
 
 .generation-guide-question {
@@ -413,7 +517,10 @@ onMounted(async () => {
   line-height: 1.5;
 }
 
-.generation-guide-actions .outline-button {
+.generation-guide-actions .primary-button,
+.generation-guide-actions .outline-button,
+.generation-guide-ready .outline-button,
+.generation-guide-error .outline-button {
   min-height: 40px;
   flex: 0 0 auto;
   padding: 0 16px;
@@ -426,13 +533,44 @@ onMounted(async () => {
 }
 
 @media (max-width: 700px) {
+  .generation-guide-overlay {
+    align-items: end;
+    padding: 12px;
+  }
+
+  .generation-guide-modal {
+    max-height: 90vh;
+    padding: 20px 16px;
+    border-radius: 12px;
+  }
+
+  .generation-guide-head h2 {
+    font-size: 17px;
+  }
+
+  .generation-guide-questions {
+    max-height: calc(90vh - 170px);
+  }
+
   .generation-guide-actions {
     align-items: stretch;
     flex-direction: column;
   }
 
+  .generation-guide-actions .primary-button,
   .generation-guide-actions .outline-button {
     width: 100%;
+  }
+
+  .generation-guide-ready,
+  .generation-guide-error {
+    flex-wrap: wrap;
+  }
+
+  .generation-guide-ready > button,
+  .generation-guide-error > button {
+    width: calc(100% - 30px);
+    margin-left: 30px;
   }
 }
 </style>
