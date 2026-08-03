@@ -1,7 +1,8 @@
 <template>
   <section class="page-container generation-page">
-    <Transition name="generation-guide">
-      <div v-if="guideOpen" class="generation-guide-overlay" role="presentation" @click.self="closeGuidance">
+    <Teleport to="body">
+      <Transition name="generation-guide">
+        <div v-if="guideOpen" class="generation-guide-overlay" role="presentation" @click.self="closeGuidance">
       <section
         class="generation-guide-modal"
         :class="{ 'is-questioning': guideStatus === 'questions' }"
@@ -72,8 +73,9 @@
           <button type="button" class="outline-button" @click="requestGuidance(false)">重新分析</button>
         </div>
       </section>
-      </div>
-    </Transition>
+        </div>
+      </Transition>
+    </Teleport>
     <div class="generation-layout">
       <aside class="template-panel">
         <div class="page-heading compact-heading">
