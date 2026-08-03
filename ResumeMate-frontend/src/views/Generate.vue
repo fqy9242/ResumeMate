@@ -1,6 +1,7 @@
 <template>
   <section class="page-container generation-page">
-    <div v-if="guideOpen" class="generation-guide-overlay" role="presentation" @click.self="closeGuidance">
+    <Transition name="generation-guide">
+      <div v-if="guideOpen" class="generation-guide-overlay" role="presentation" @click.self="closeGuidance">
       <section
         class="generation-guide-modal"
         :class="{ 'is-questioning': guideStatus === 'questions' }"
@@ -21,7 +22,7 @@
             </button>
           </div>
         </header>
-        <div class="generation-guide-track" aria-label="简历信息完整度">
+        <div class="generation-guide-track" :class="{ 'is-busy': guideBusy }" aria-label="简历信息完整度">
           <span :style="{ width: `${guideProgress}%` }"></span>
         </div>
 
@@ -31,7 +32,12 @@
         </div>
 
         <div v-else-if="guideStatus === 'questions'" class="generation-guide-questions">
-          <div v-for="question in guideQuestions" :key="question.id" class="generation-guide-question">
+          <div
+            v-for="(question, index) in guideQuestions"
+            :key="question.id"
+            class="generation-guide-question"
+            :style="{ '--question-index': index }"
+          >
             <div class="generation-guide-question-title">
               <span>{{ question.category }}</span>
               <strong>{{ question.question }}</strong>
@@ -66,7 +72,8 @@
           <button type="button" class="outline-button" @click="requestGuidance(false)">重新分析</button>
         </div>
       </section>
-    </div>
+      </div>
+    </Transition>
     <div class="generation-layout">
       <aside class="template-panel">
         <div class="page-heading compact-heading">
@@ -314,6 +321,27 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.generation-guide-enter-active,
+.generation-guide-leave-active {
+  transition: opacity 0.22s ease;
+}
+
+.generation-guide-enter-from,
+.generation-guide-leave-to {
+  opacity: 0;
+}
+
+.generation-guide-enter-active .generation-guide-modal,
+.generation-guide-leave-active .generation-guide-modal {
+  transition: transform 0.24s ease, opacity 0.24s ease;
+}
+
+.generation-guide-enter-from .generation-guide-modal,
+.generation-guide-leave-to .generation-guide-modal {
+  opacity: 0;
+  transform: translateY(14px) scale(0.98);
+}
+
 .generation-guide-overlay {
   position: fixed;
   inset: 0;
@@ -410,6 +438,7 @@ onMounted(async () => {
 }
 
 .generation-guide-track {
+  position: relative;
   height: 6px;
   overflow: hidden;
   margin: 16px 0 20px;
@@ -423,6 +452,18 @@ onMounted(async () => {
   border-radius: inherit;
   background: #0758d8;
   transition: width 0.3s ease;
+}
+
+.generation-guide-track.is-busy::after {
+  position: absolute;
+  top: 0;
+  left: -35%;
+  width: 35%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, rgba(7, 88, 216, 0.6), transparent);
+  content: '';
+  animation: generationGuideSweep 1.35s ease-in-out infinite;
 }
 
 .generation-guide-loading,
@@ -442,6 +483,7 @@ onMounted(async () => {
   border: 1px solid #e3ecfb;
   border-radius: 10px;
   background: #f7faff;
+  animation: generationGuidePulse 1.8s ease-in-out infinite;
 }
 
 .generation-guide-spinner {
@@ -492,6 +534,8 @@ onMounted(async () => {
   gap: 8px;
   padding-top: 16px;
   border-top: 1px solid #e5eaf1;
+  animation: generationGuideQuestionIn 0.32s ease both;
+  animation-delay: calc(var(--question-index, 0) * 80ms);
 }
 
 .generation-guide-question-title {
@@ -554,6 +598,43 @@ onMounted(async () => {
 
 @keyframes generationGuideSpin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes generationGuideSweep {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(385%); }
+}
+
+@keyframes generationGuidePulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(7, 88, 216, 0); }
+  50% { box-shadow: 0 8px 22px rgba(7, 88, 216, 0.08); }
+}
+
+@keyframes generationGuideQuestionIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .generation-guide-enter-active,
+  .generation-guide-leave-active,
+  .generation-guide-enter-active .generation-guide-modal,
+  .generation-guide-leave-active .generation-guide-modal {
+    transition: none;
+  }
+
+  .generation-guide-track.is-busy::after,
+  .generation-guide-loading,
+  .generation-guide-question,
+  .generation-guide-spinner {
+    animation: none;
+  }
 }
 
 @media (max-width: 700px) {
