@@ -22,6 +22,7 @@ const routes = [
       { path: 'optimize', component: () => import('../views/Optimize.vue') },
       { path: 'preview', component: () => import('../views/Preview.vue') },
       { path: 'history', component: () => import('../views/History.vue') },
+      { path: 'points', redirect: '/personal?tab=points' },
       { path: 'settings', component: () => import('../views/Settings.vue') },
     ]
   }

@@ -13,6 +13,46 @@ CREATE TABLE IF NOT EXISTS app_user (
     UNIQUE KEY uk_app_user_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS point_account (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    balance INT NOT NULL DEFAULT 0,
+    total_earned INT NOT NULL DEFAULT 0,
+    total_spent INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_point_account_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS point_task (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    task_code VARCHAR(80) NOT NULL,
+    title VARCHAR(120) NOT NULL DEFAULT '',
+    description VARCHAR(300) NOT NULL DEFAULT '',
+    reward_points INT NOT NULL DEFAULT 0,
+    status VARCHAR(20) NOT NULL DEFAULT 'COMPLETED',
+    completed_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_point_task_user_code (user_id, task_code),
+    KEY idx_point_task_user_status (user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS point_transaction (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    amount INT NOT NULL,
+    balance_after INT NOT NULL,
+    transaction_type VARCHAR(20) NOT NULL,
+    description VARCHAR(300) NOT NULL DEFAULT '',
+    source_code VARCHAR(80) NOT NULL DEFAULT '',
+    reference_id VARCHAR(120) NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_point_transaction_reference (user_id, source_code, reference_id),
+    KEY idx_point_transaction_user_time (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS personal_profile (
     id VARCHAR(64) PRIMARY KEY,
     user_id VARCHAR(64) NOT NULL,
@@ -28,6 +68,10 @@ CREATE TABLE IF NOT EXISTS personal_profile (
     photo_storage_type VARCHAR(30) NOT NULL DEFAULT '',
     photo_storage_key VARCHAR(500) NOT NULL DEFAULT '',
     photo_content_type VARCHAR(80) NOT NULL DEFAULT '',
+    avatar_url MEDIUMTEXT,
+    avatar_storage_type VARCHAR(30) NOT NULL DEFAULT '',
+    avatar_storage_key VARCHAR(500) NOT NULL DEFAULT '',
+    avatar_content_type VARCHAR(80) NOT NULL DEFAULT '',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_personal_profile_user (user_id)
@@ -142,7 +186,26 @@ CREATE TABLE IF NOT EXISTS resume_document (
     resume_json JSON,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    KEY idx_resume_document_user (user_id)
+    KEY idx_resume_document_user (user_id),
+    KEY idx_resume_document_user_created (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS resume_generation_task (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'QUEUED',
+    stage VARCHAR(30) NOT NULL DEFAULT 'content',
+    progress INT NOT NULL DEFAULT 0,
+    message VARCHAR(500) NOT NULL DEFAULT '',
+    error_message TEXT,
+    resume_id VARCHAR(64) NOT NULL DEFAULT '',
+    template_title VARCHAR(80) NOT NULL DEFAULT '',
+    target_role VARCHAR(160) NOT NULL DEFAULT '',
+    answers_json JSON,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_resume_generation_task_user (user_id, created_at),
+    KEY idx_resume_generation_task_status (status, updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS resume_rag_chunk (

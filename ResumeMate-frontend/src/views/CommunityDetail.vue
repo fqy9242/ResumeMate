@@ -17,8 +17,22 @@
     <div v-else-if="selected" class="community-detail-layout">
       <article class="glass-card community-post-detail">
         <header class="community-detail-head">
-          <div>
-            <span class="community-owner">{{ selected.ownerName || '匿名用户' }}</span>
+          <div class="community-detail-heading">
+            <div class="community-detail-author">
+              <div class="community-author-avatar" aria-hidden="true">
+                <img
+                  v-if="avatarUrl && !avatarFailed"
+                  :src="avatarUrl"
+                  :alt="`${selected.ownerName || '匿名用户'}的头像`"
+                  @error="avatarFailed = true"
+                />
+                <span v-else>{{ avatarInitialOf(selected.ownerName) }}</span>
+              </div>
+              <div>
+                <span class="community-owner">{{ selected.ownerName || '匿名用户' }}</span>
+                <span class="community-detail-author-label">公开简历 · {{ selected.updatedAt || selected.createdAt || '刚刚更新' }}</span>
+              </div>
+            </div>
             <h1>{{ selected.name || '未命名简历' }}</h1>
             <p>{{ selected.position || selected.resume?.title || '未填写岗位' }} · {{ selected.templateTitle || '默认模板' }}</p>
           </div>
@@ -82,7 +96,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import Icon from '../components/Icon.vue'
@@ -97,6 +111,9 @@ const commentBusy = ref(false)
 const commentText = ref('')
 const notice = ref('')
 const errorMessage = ref('')
+const avatarFailed = ref(false)
+
+const avatarUrl = computed(() => selected.value?.ownerId ? api.publicUserAvatarUrl(selected.value.ownerId) : '')
 
 const loadDetail = async () => {
   const id = route.params.id
@@ -106,6 +123,7 @@ const loadDetail = async () => {
   errorMessage.value = ''
   try {
     selected.value = await api.getCommunityResume(id)
+    avatarFailed.value = false
   } catch (error) {
     console.warn('Failed to load community resume detail', error)
     selected.value = null
@@ -180,6 +198,11 @@ const skillPreview = (resume, limit = 8) => {
   return skills.slice(0, limit)
 }
 
+const avatarInitialOf = (value) => {
+  const text = String(value || '匿').trim()
+  return text.slice(0, 1).toUpperCase()
+}
+
 watch(() => route.params.id, loadDetail)
 onMounted(loadDetail)
 </script>
@@ -221,6 +244,30 @@ onMounted(loadDetail)
   border-bottom: 1px solid #d8dee9;
 }
 
+.community-detail-heading {
+  min-width: 0;
+}
+
+.community-detail-author {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.community-detail-author .community-author-avatar {
+  width: 44px;
+  height: 44px;
+  flex-basis: 44px;
+}
+
+.community-detail-author-label {
+  display: block;
+  margin-top: 3px;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .community-owner {
   color: #0758d8;
   font-size: 13px;
@@ -228,7 +275,7 @@ onMounted(loadDetail)
 }
 
 .community-detail-head h1 {
-  margin: 8px 0;
+  margin: 18px 0 8px;
   color: #111827;
   font-size: 36px;
   line-height: 1.2;

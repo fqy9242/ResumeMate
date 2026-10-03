@@ -58,6 +58,7 @@ public class ResumeDataService {
     private final ResumeThumbnailService resumeThumbnailService;
     private final RedisSupportService redisSupportService;
     private final ResumeContactAccessService resumeContactAccessService;
+    private final PointService pointService;
 
     public ResumeDataService(
             ProfileRepository profileRepository,
@@ -73,7 +74,8 @@ public class ResumeDataService {
             ResumeRagService resumeRagService,
             ResumeThumbnailService resumeThumbnailService,
             RedisSupportService redisSupportService,
-            ResumeContactAccessService resumeContactAccessService
+            ResumeContactAccessService resumeContactAccessService,
+            PointService pointService
     ) {
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
@@ -89,6 +91,7 @@ public class ResumeDataService {
         this.resumeThumbnailService = resumeThumbnailService;
         this.redisSupportService = redisSupportService;
         this.resumeContactAccessService = resumeContactAccessService;
+        this.pointService = pointService;
     }
 
     public DashboardData getDashboard() {
@@ -222,6 +225,7 @@ public class ResumeDataService {
         );
         ResumeArchive saved = resumeDocumentRepository.save(archive);
         resumeRagService.rememberResumeArchive(saved, resumeKnowledgeText(sanitizedResume));
+        pointService.tryRewardTask("GENERATE_RESUME");
         return saved;
     }
 
@@ -272,6 +276,7 @@ public class ResumeDataService {
         );
         ResumeArchive saved = resumeDocumentRepository.saveUploaded(archive, rawText);
         resumeRagService.rememberResumeArchive(saved, rawText);
+        pointService.tryRewardTask("UPLOAD_RESUME");
         return saved;
     }
 
@@ -330,6 +335,7 @@ public class ResumeDataService {
             ));
             resumeRagService.rememberResumeArchive(updated, getResumeArchiveRawText(id));
             invalidateCommunityCacheIfPublicChanged(current, publicVisible);
+            rewardPublicResumeIfNeeded(current, publicVisible);
             return updated;
         }
         byte[] pdf = pdfExportService.exportResume(resume, templateTitle);
@@ -365,6 +371,7 @@ public class ResumeDataService {
         ResumeArchive saved = resumeDocumentRepository.save(updated);
         resumeRagService.rememberResumeArchive(saved, resumeKnowledgeText(resume));
         invalidateCommunityCacheIfPublicChanged(current, publicVisible);
+        rewardPublicResumeIfNeeded(current, publicVisible);
         return saved;
     }
 
@@ -541,7 +548,11 @@ public class ResumeDataService {
                 clean(current.avatarStorageKey()),
                 clean(current.avatarContentType())
         );
-        return withRenderablePhoto(profileRepository.saveDefault(saved));
+        PersonalProfile persisted = withRenderablePhoto(profileRepository.saveDefault(saved));
+        if (isCompleteProfile(persisted)) {
+            pointService.tryRewardTask("PROFILE_COMPLETE");
+        }
+        return persisted;
     }
 
     public PersonalProfile saveProfilePhoto(byte[] content, String originalFilename, String contentType) {
@@ -628,6 +639,14 @@ public class ResumeDataService {
             throw new IllegalArgumentException("尚未上传头像");
         }
         return resumeStorageService.read(current.avatarStorageKey());
+    }
+
+    public PublicImage readPublicAvatar(String userId) {
+        ProfileRepository.StoredAvatar avatar = profileRepository.findAvatarByUserId(userId)
+                .filter(value -> !clean(value.storageKey()).isBlank())
+                .orElseThrow(() -> new IllegalArgumentException("头像不存在"));
+        byte[] content = resumeStorageService.read(avatar.storageKey());
+        return new PublicImage(content, publicImageContentType(avatar.contentType()));
     }
 
     public List<EducationExperience> getEducations() {
@@ -1084,6 +1103,21 @@ public class ResumeDataService {
         return text.isBlank() ? "http://localhost:5173" : text;
     }
 
+    private boolean isCompleteProfile(PersonalProfile profile) {
+        return profile != null
+                && !clean(profile.name()).isBlank()
+                && !clean(profile.phone()).isBlank()
+                && !clean(profile.email()).isBlank()
+                && !clean(profile.education()).isBlank()
+                && !clean(profile.introduction()).isBlank();
+    }
+
+    private void rewardPublicResumeIfNeeded(ResumeArchive current, boolean nextPublicVisible) {
+        if (!Boolean.TRUE.equals(current.publicVisible()) && nextPublicVisible) {
+            pointService.tryRewardTask("PUBLIC_RESUME");
+        }
+    }
+
     private void invalidateCommunityCacheIfPublicChanged(ResumeArchive current, boolean nextPublicVisible) {
         if (Boolean.TRUE.equals(current.publicVisible()) || nextPublicVisible) {
             invalidateCommunityCache();
@@ -1229,5 +1263,17 @@ public class ResumeDataService {
             return ".webp";
         }
         return ".jpg";
+    }
+
+    private String publicImageContentType(String contentType) {
+        return switch (clean(contentType).toLowerCase()) {
+            case "image/png" -> "image/png";
+            case "image/webp" -> "image/webp";
+            case "image/gif" -> "image/gif";
+            default -> "image/jpeg";
+        };
+    }
+
+    public record PublicImage(byte[] content, String contentType) {
     }
 }

@@ -120,6 +120,29 @@ public class NotificationRepository {
                 actorUserId,
                 resumeId,
                 actorUserId
+                ).stream().findFirst();
+    }
+
+    public Optional<ResumeGenerationEmailTarget> findResumeGenerationEmailTarget(String userId, String resumeId) {
+        return sql.query(
+                """
+                        SELECT COALESCE(profile.email, '') AS owner_email,
+                               COALESCE(owner.username, '用户') AS owner_name,
+                               rd.file_name, rd.storage_key, rd.content_type
+                        FROM app_user owner
+                        LEFT JOIN personal_profile profile ON profile.user_id = owner.id
+                        INNER JOIN resume_document rd ON rd.user_id = owner.id AND rd.id = ?
+                        WHERE owner.id = ?
+                        """,
+                (rs, rowNum) -> new ResumeGenerationEmailTarget(
+                        fallback(rs.getString("owner_email"), ""),
+                        fallback(rs.getString("owner_name"), "用户"),
+                        fallback(rs.getString("file_name"), "resume.pdf"),
+                        fallback(rs.getString("storage_key"), ""),
+                        fallback(rs.getString("content_type"), "application/pdf")
+                ),
+                resumeId,
+                userId
         ).stream().findFirst();
     }
 
@@ -197,6 +220,15 @@ public class NotificationRepository {
     }
 
     public record NotificationEmailTarget(String ownerEmail, String ownerName, String actorName, String resumeName) {
+    }
+
+    public record ResumeGenerationEmailTarget(
+            String ownerEmail,
+            String ownerName,
+            String fileName,
+            String storageKey,
+            String contentType
+    ) {
     }
 
     private record NotificationText(String title, String content) {

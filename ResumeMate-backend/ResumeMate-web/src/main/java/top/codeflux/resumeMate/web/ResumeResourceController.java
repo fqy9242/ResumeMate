@@ -3,6 +3,7 @@ package top.codeflux.resumeMate.web;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -40,6 +41,7 @@ import top.codeflux.resumeMate.service.ResumeReviewDispatcher;
 import java.nio.charset.StandardCharsets;
 import java.net.URI;
 import java.util.List;
+import java.time.Duration;
 
 @RestController
 @RequestMapping("/api")
@@ -161,6 +163,20 @@ public class ResumeResourceController {
     @GetMapping("/public/resume-documents/{id}/text")
     public ApiResponse<String> getPublicResumeArchiveText(@PathVariable String id) {
         return ApiResponse.ok(resumeDataService.getPublicResumeArchiveRawText(id));
+    }
+
+    @GetMapping("/public/users/{userId}/avatar")
+    public ResponseEntity<byte[]> getPublicUserAvatar(@PathVariable String userId) {
+        try {
+            ResumeDataService.PublicImage image = resumeDataService.readPublicAvatar(userId);
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.maxAge(Duration.ofMinutes(1)).cachePublic())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .contentType(MediaType.parseMediaType(image.contentType()))
+                    .body(image.content());
+        } catch (RuntimeException error) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @GetMapping("/public/resume-documents/{id}/contact-access")

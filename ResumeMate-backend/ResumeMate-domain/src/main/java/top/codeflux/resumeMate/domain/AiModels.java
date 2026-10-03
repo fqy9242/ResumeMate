@@ -2,6 +2,8 @@ package top.codeflux.resumeMate.domain;
 
 import java.util.List;
 import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
 
 public final class AiModels {
 
@@ -21,13 +23,45 @@ public final class AiModels {
         }
     }
 
+    public record ResumeGenerationResult(
+            ResumeDocumentData resume,
+            ResumeReview review,
+            String archiveId
+    ) {
+    }
+
+    public record ResumeGenerationTask(
+            String id,
+            String status,
+            String stage,
+            int progress,
+            String message,
+            String error,
+            String resumeId,
+            String templateTitle,
+            String targetRole,
+            List<ResumeGenerationAnswer> answers,
+            String createdAt,
+            String updatedAt
+    ) {
+    }
+
+    public record ResumeGenerationRecovery(String taskId, String userId) {
+    }
+
     public record ResumeGenerationGuidanceRequest(
             String templateTitle,
             String targetRole,
-            List<ResumeGenerationAnswer> answers
+            List<ResumeGenerationAnswer> answers,
+            ResumeDocumentData currentResume,
+            Boolean deepen
     ) {
         public ResumeGenerationGuidanceRequest(String templateTitle, String targetRole) {
-            this(templateTitle, targetRole, List.of());
+            this(templateTitle, targetRole, List.of(), null, Boolean.FALSE);
+        }
+
+        public ResumeGenerationGuidanceRequest(String templateTitle, String targetRole, List<ResumeGenerationAnswer> answers) {
+            this(templateTitle, targetRole, answers, null, Boolean.FALSE);
         }
     }
 

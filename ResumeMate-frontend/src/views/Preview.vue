@@ -1,15 +1,5 @@
 <template>
   <section class="preview-page">
-    <div class="preview-page-actions no-print">
-      <button type="button" class="outline-button" @click="goBack">返回修改</button>
-      <button type="button" class="outline-button" @click="exportWord">导出 Word</button>
-      <button type="button" class="soft-button" :disabled="saving" @click="saveVersion">
-        {{ saving ? '保存中...' : '保存当前版本' }}
-      </button>
-      <button type="button" class="primary-button compact" :disabled="exporting" @click="exportPdf">
-        {{ exporting ? '正在导出...' : '导出 PDF' }}
-      </button>
-    </div>
     <p v-if="notice" class="inline-status no-print">{{ notice }}</p>
     <section class="resume-stage">
       <ResumeDocument :resume="exportResume" export-mode :template-title="templateTitle" />
@@ -22,10 +12,9 @@ import { exportResume as fallbackExportResume } from '../data'
 import { api, saveBlob } from '../api'
 import { createWordBlob, getSelectedTemplate, getStoredResume, storeResume, wordFilename } from '../resumeWorkflow'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 const route = useRoute()
-const router = useRouter()
 const exportResume = ref(fallbackExportResume)
 const exporting = ref(false)
 const saving = ref(false)
@@ -70,10 +59,6 @@ async function saveVersion() {
 function exportWord() {
   const blob = createWordBlob(exportResume.value)
   saveBlob(blob, wordFilename(exportResume.value))
-}
-
-const goBack = () => {
-  router.push('/generate')
 }
 
 onMounted(async () => {

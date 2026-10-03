@@ -48,13 +48,25 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleUnreadableRequest(HttpMessageNotReadableException exception) {
+        String detail = exception.getMostSpecificCause() == null ? "" : exception.getMostSpecificCause().getMessage();
+        if (detail != null && !detail.isBlank()) {
+            log.warn("Request body could not be deserialized: {}", detail);
+        }
         return response(HttpStatus.BAD_REQUEST, "请求数据格式不正确，请检查 JSON 内容后重试。");
     }
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiResponse<Void>> handleIllegalState(IllegalStateException exception) {
-        if (messageOf(exception, "").contains("No authenticated user")) {
+        String message = messageOf(exception, "");
+        if (message.contains("No authenticated user")) {
             return response(HttpStatus.UNAUTHORIZED, "登录状态已失效，请重新登录。");
+        }
+        if (message.startsWith("积分不足：")) {
+            return response(HttpStatus.PAYMENT_REQUIRED, message);
+        }
+        if (message.startsWith("AI简历优化失败：")) {
+            log.warn("AI resume generation was rejected: {}", message);
+            return response(HttpStatus.INTERNAL_SERVER_ERROR, message);
         }
         log.warn("Request rejected because of illegal state", exception);
         return response(HttpStatus.INTERNAL_SERVER_ERROR, "服务暂时无法处理请求，请稍后重试。");

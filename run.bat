@@ -113,5 +113,6 @@ start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=htt
 echo Startup commands have been launched in separate windows.
 echo Frontend URL: http://127.0.0.1:%FRONTEND_PORT%/
 echo Backend URL:  http://127.0.0.1:%BACKEND_PORT%/
+echo Backend log:  %BACKEND_DIR%\ResumeMate-web\logs\resumemate.log
 echo Close those windows or press Ctrl+C inside them to stop the services.
 pause

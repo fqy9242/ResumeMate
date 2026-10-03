@@ -101,6 +101,28 @@ class ResumeMateApiIntegrationTest {
     }
 
     @Test
+    void dashboardAnalyticsExposesCompleteFilterAndChartDimensions() throws Exception {
+        perform(get("/api/dashboard/analytics")
+                        .param("from", "2026-01-01")
+                        .param("to", "2026-10-03")
+                        .param("status", "ALL")
+                        .param("department", "ALL")
+                        .param("source", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.period.from").value("2026-01-01"))
+                .andExpect(jsonPath("$.data.period.to").value("2026-10-03"))
+                .andExpect(jsonPath("$.data.filters.statuses.length()").value(5))
+                .andExpect(jsonPath("$.data.filters.departments.length()").value(6))
+                .andExpect(jsonPath("$.data.filters.sources.length()").value(3))
+                .andExpect(jsonPath("$.data.metrics.length()").value(4))
+                .andExpect(jsonPath("$.data.taskStatuses.length()").value(4))
+                .andExpect(jsonPath("$.data.departments.length()").value(5))
+                .andExpect(jsonPath("$.data.sources.length()").value(2))
+                .andExpect(jsonPath("$.data.scoreBands.length()").value(6));
+    }
+
+    @Test
     void apiReturnsStructuredErrorForMissingResume() throws Exception {
         perform(get("/api/resume-documents/resume-does-not-exist"))
                 .andExpect(status().isBadRequest())
@@ -277,7 +299,11 @@ class ResumeMateApiIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.title").value("后端开发工程师"));
+                .andExpect(jsonPath("$.data.id").value(org.hamcrest.Matchers.startsWith("generation-")))
+                .andExpect(jsonPath("$.data.status").value("QUEUED"))
+                .andExpect(jsonPath("$.data.progress").value(0))
+                .andExpect(jsonPath("$.data.templateTitle").value("技术岗模板"))
+                .andExpect(jsonPath("$.data.targetRole").value("后端开发工程师"));
     }
 
     @Test
@@ -429,14 +455,10 @@ class ResumeMateApiIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.name").value("王小明"))
-                .andExpect(jsonPath("$.data.title").value("Java 后端开发工程师"))
-                .andExpect(jsonPath("$.data.contacts[0]").value("13900000002"))
-                .andExpect(jsonPath("$.data.skills[?(@ == 'Spring AI（熟练）')]").exists())
-                .andExpect(jsonPath("$.data.educations.length()").value(2))
-                .andExpect(jsonPath("$.data.educations[0].school").value("南京大学"))
-                .andExpect(jsonPath("$.data.educations[1].major").value("人工智能辅修"))
-                .andExpect(jsonPath("$.data.projects[?(@.name == '智能就业平台')]").exists());
+                .andExpect(jsonPath("$.data.id").value(org.hamcrest.Matchers.startsWith("generation-")))
+                .andExpect(jsonPath("$.data.status").value("QUEUED"))
+                .andExpect(jsonPath("$.data.templateTitle").value("技术岗模板"))
+                .andExpect(jsonPath("$.data.targetRole").value("Java 后端开发工程师"));
 
         perform(delete("/api/projects/project-generate"))
                 .andExpect(status().isOk());

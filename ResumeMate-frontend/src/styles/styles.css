@@ -1771,13 +1771,6 @@ a.soft-button {
   width: 100%;
 }
 
-.preview-page-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-bottom: 24px;
-}
-
 .inline-status {
   margin: 0 auto 18px;
   width: min(100%, 760px);
@@ -1995,6 +1988,52 @@ a.soft-button {
   width: min(100%, 1180px);
 }
 
+.generation-background-task {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(100%, 1180px);
+  margin: 0 auto 24px;
+  padding: 14px 18px;
+  border-color: #c8dcff;
+  background: #f8fbff;
+}
+
+.generation-background-task-spinner {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #b7c9ff;
+  border-top-color: #1264dc;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.generation-background-task > div:not(.generation-background-task-actions) {
+  min-width: 0;
+  flex: 1;
+}
+
+.generation-background-task strong {
+  color: #1f2937;
+  font-size: 14px;
+}
+
+.generation-background-task p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.generation-background-task-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
 .history-search {
   width: 540px;
   height: 58px;
@@ -2044,7 +2083,7 @@ a.soft-button {
     minmax(190px, 0.78fr)
     minmax(70px, 0.35fr)
     minmax(120px, 0.56fr)
-    292px;
+    260px;
 }
 
 .resume-doc-table-head {
@@ -2167,6 +2206,122 @@ a.soft-button {
 
 .upload-resume-panel {
   margin-bottom: 28px;
+}
+
+.resume-generation-task-panel {
+  margin: 0 0 28px;
+}
+
+.resume-generation-task-panel .section-inline-title {
+  align-items: flex-start;
+}
+
+.resume-generation-task-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.resume-generation-task-item {
+  padding: 16px 18px;
+  background: #f8fbff;
+  border: 1px solid #dbe7f8;
+  border-radius: 10px;
+}
+
+.resume-generation-task-head,
+.resume-generation-task-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.resume-generation-task-head > div {
+  min-width: 0;
+}
+
+.resume-generation-task-head strong {
+  display: block;
+  color: #1f2937;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume-generation-task-head span:not(.resume-generation-task-status) {
+  display: block;
+  margin-top: 5px;
+  color: #718096;
+  font-size: 12px;
+}
+
+.resume-generation-task-status {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  color: #3568b8;
+  background: #edf5ff;
+  border: 1px solid #c8dcff;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.resume-generation-task-status.is-completed {
+  color: #147a55;
+  background: #ecfbf3;
+  border-color: #b7e8cf;
+}
+
+.resume-generation-task-status.is-failed {
+  color: #b54708;
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.resume-generation-task-meta {
+  margin-top: 14px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.resume-generation-task-meta strong {
+  color: #1264dc;
+}
+
+.resume-generation-task-progress {
+  height: 7px;
+  margin-top: 8px;
+  overflow: hidden;
+  background: #e5ebf3;
+  border-radius: 999px;
+}
+
+.resume-generation-task-progress span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: linear-gradient(90deg, #1264dc, #13bfe0);
+  border-radius: inherit;
+  transition: width 0.4s ease;
+}
+
+.resume-generation-task-message {
+  margin: 10px 0 0;
+  color: #667085;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.resume-generation-task-message.is-error {
+  color: #b54708;
+}
+
+.resume-generation-task-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
 .resume-score-cell {
@@ -2587,7 +2742,7 @@ a.soft-button {
     minmax(190px, 0.78fr)
     minmax(70px, 0.35fr)
     minmax(120px, 0.56fr)
-    292px;
+    260px;
   align-items: center;
 }
 
@@ -2701,15 +2856,18 @@ a.soft-button {
 }
 
 .resume-doc-row .row-actions {
+  display: grid;
+  grid-template-columns: repeat(7, 30px);
   justify-content: flex-end;
-  flex-wrap: nowrap;
-  gap: 8px;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
 }
 
 .resume-doc-row .row-actions button {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
+  width: 30px;
+  height: 30px;
+  min-width: 0;
   display: grid;
   place-items: center;
 }

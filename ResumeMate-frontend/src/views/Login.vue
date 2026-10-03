@@ -73,7 +73,7 @@
                 <span>记住账号</span>
               </label>
             </div>
-            <p class="login-hint">没有账号请先注册；登录只校验数据库中的真实用户。</p>
+            <!-- <p class="login-hint">没有账号请先注册；登录只校验数据库中的真实用户。</p> -->
             <p v-if="message" class="login-error" :class="{ success: !messageIsError }">{{ message }}</p>
             <button class="primary-button block login-submit" type="submit" :disabled="submitting">
               {{ submitting ? '登录中...' : '登 录' }}

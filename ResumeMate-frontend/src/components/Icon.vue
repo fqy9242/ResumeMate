@@ -32,6 +32,7 @@ const normalizedSize = computed(() => (Number.isFinite(Number(props.size)) ? `${
 const icons = {
   add: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
   user: '<path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/>',
   project: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h18"/><path d="M14 14h3"/><path d="M14 17h3"/>',
   brain:

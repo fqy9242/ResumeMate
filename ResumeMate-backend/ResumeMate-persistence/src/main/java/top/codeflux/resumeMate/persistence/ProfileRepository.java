@@ -68,6 +68,33 @@ public class ProfileRepository {
         return profiles.stream().findFirst();
     }
 
+    public Optional<StoredAvatar> findAvatarByUserId(String userId) {
+        String resolvedUserId = userId == null ? "" : userId.trim();
+        if (resolvedUserId.isBlank()) {
+            return Optional.empty();
+        }
+        return sql.query(
+                """
+                        SELECT pp.avatar_url, pp.avatar_storage_type, pp.avatar_storage_key, pp.avatar_content_type
+                        FROM personal_profile pp
+                        WHERE pp.user_id = ?
+                          AND EXISTS (
+                              SELECT 1
+                              FROM resume_document rd
+                              WHERE rd.user_id = pp.user_id
+                                AND rd.public_visible = 1
+                          )
+                        """,
+                (rs, rowNum) -> new StoredAvatar(
+                        rs.getString("avatar_url"),
+                        rs.getString("avatar_storage_type"),
+                        rs.getString("avatar_storage_key"),
+                        rs.getString("avatar_content_type")
+                ),
+                resolvedUserId
+        ).stream().findFirst();
+    }
+
     public PersonalProfile saveDefault(PersonalProfile profile) {
         String userId = CurrentUserContext.requiredUserId();
         int updated = sql.update(
@@ -166,5 +193,13 @@ public class ProfileRepository {
             );
         }
         return findEducationExperiences();
+    }
+
+    public record StoredAvatar(
+            String url,
+            String storageType,
+            String storageKey,
+            String contentType
+    ) {
     }
 }

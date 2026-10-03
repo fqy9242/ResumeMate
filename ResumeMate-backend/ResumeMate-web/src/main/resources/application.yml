@@ -32,30 +32,58 @@ spring:
       database: ${REDIS_DATABASE:0}
       timeout: ${REDIS_TIMEOUT:500ms}
   ai:
-    model:
-      chat: ${SPRING_AI_CHAT_MODEL:none}
     openai:
       base-url: ${OPENAI_BASE_URL:https://api.deepseek.com}
       api-key: ${OPENAI_API_KEY:}
       chat:
-        model: ${OPENAI_CHAT_MODEL:deepseek-v4-pro}
-        temperature: ${OPENAI_CHAT_TEMPERATURE:0.7}
+        timeout: ${OPENAI_CHAT_HTTP_TIMEOUT:960s}
+        max-retries: ${OPENAI_CHAT_MAX_RETRIES:0}
+        options:
+          model: ${OPENAI_CHAT_MODEL:deepseek-v4-pro}
+          max-tokens: ${OPENAI_MAX_TOKENS:8000}
+          temperature: ${OPENAI_CHAT_TEMPERATURE:0.7}
       embedding:
         base-url: ${OPENAI_BASE_URL:https://api.deepseek.com}
         api-key: ${OPENAI_API_KEY:}
+        timeout: ${OPENAI_EMBEDDING_HTTP_TIMEOUT:120s}
+        max-retries: ${OPENAI_EMBEDDING_MAX_RETRIES:1}
         options:
           model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+
+logging:
+  file:
+    name: ${RESUMEMATE_LOG_FILE:logs/resumemate.log}
+  level:
+    top.codeflux.resumeMate: INFO
 
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 
 resumemate:
-  notification:
-    email:
-      enabled: ${RESUMEMATE_NOTIFICATION_EMAIL_ENABLED:false}
-      from: ${RESUMEMATE_NOTIFICATION_EMAIL_FROM:}
-      subject-prefix: ${RESUMEMATE_NOTIFICATION_EMAIL_SUBJECT_PREFIX:ResumeMate}
+  points:
+    initial-balance: ${RESUMEMATE_POINTS_INITIAL_BALANCE:100}
+    cost:
+      jd-analysis: ${RESUMEMATE_POINTS_COST_JD_ANALYSIS:10}
+      match-analysis: ${RESUMEMATE_POINTS_COST_MATCH_ANALYSIS:10}
+      resume-optimization: ${RESUMEMATE_POINTS_COST_RESUME_OPTIMIZATION:8}
+      skill-extraction: ${RESUMEMATE_POINTS_COST_SKILL_EXTRACTION:5}
+      project-optimization: ${RESUMEMATE_POINTS_COST_PROJECT_OPTIMIZATION:5}
+      resume-review: ${RESUMEMATE_POINTS_COST_RESUME_REVIEW:8}
+      profile-diagnosis: ${RESUMEMATE_POINTS_COST_PROFILE_DIAGNOSIS:5}
+      profile-introduction: ${RESUMEMATE_POINTS_COST_PROFILE_INTRODUCTION:5}
+      help-assistant: ${RESUMEMATE_POINTS_COST_HELP_ASSISTANT:2}
+      related-jobs: ${RESUMEMATE_POINTS_COST_RELATED_JOBS:5}
+      resume-generation: ${RESUMEMATE_POINTS_COST_RESUME_GENERATION:20}
+      resume-guidance: ${RESUMEMATE_POINTS_COST_RESUME_GUIDANCE:5}
+    community:
+      daily-limit: ${RESUMEMATE_POINTS_COMMUNITY_DAILY_LIMIT:50}
+      like-reward: ${RESUMEMATE_POINTS_COMMUNITY_LIKE_REWARD:2}
+      favorite-reward: ${RESUMEMATE_POINTS_COMMUNITY_FAVORITE_REWARD:3}
+      comment-reward: ${RESUMEMATE_POINTS_COMMUNITY_COMMENT_REWARD:5}
+  ai:
+    request-timeout-seconds: ${RESUMEMATE_AI_REQUEST_TIMEOUT_SECONDS:300}
+    resume-generation-timeout-seconds: ${RESUMEMATE_AI_RESUME_GENERATION_TIMEOUT_SECONDS:900}
   share:
     public-base-url: ${RESUMEMATE_SHARE_PUBLIC_BASE_URL:}
   redis:
@@ -67,6 +95,7 @@ resumemate:
       enabled: ${RESUMEMATE_REDIS_MQ_ENABLED:true}
       community-notification-key: ${RESUMEMATE_REDIS_MQ_COMMUNITY_NOTIFICATION_KEY:mq:community-notifications}
       resume-review-key: ${RESUMEMATE_REDIS_MQ_RESUME_REVIEW_KEY:mq:resume-reviews}
+      resume-generation-key: ${RESUMEMATE_REDIS_MQ_RESUME_GENERATION_KEY:mq:resume-generations}
       poll-delay-ms: ${RESUMEMATE_REDIS_MQ_POLL_DELAY_MS:2000}
   rag:
     enabled: ${RESUMEMATE_RAG_ENABLED:true}

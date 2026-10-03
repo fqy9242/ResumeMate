@@ -361,20 +361,26 @@
       </div>
       <p v-if="skillMessage" class="save-feedback left">{{ skillMessage }}</p>
     </div>
+
+    <Points v-if="activeTab === 'points'" />
   </section>
 </template>
 
 <script setup>
 import Icon from '../components/Icon.vue'
+import Points from './Points.vue'
 import { api } from '../api'
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
-const activeTab = ref('profile')
+const route = useRoute()
+const activeTab = ref(route.query.tab === 'points' ? 'points' : 'profile')
 
 const tabs = [
   { key: 'profile', label: '个人信息', icon: 'user' },
   { key: 'projects', label: '项目经验', icon: 'project' },
   { key: 'skills', label: '技能特长', icon: 'brain' },
+  { key: 'points', label: '积分中心', icon: 'medal' },
 ]
 
 // 个人信息相关

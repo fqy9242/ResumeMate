@@ -2,6 +2,8 @@ package top.codeflux.resumeMate.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.domain.ResumeModels.CommunityCommentRequest;
 import top.codeflux.resumeMate.domain.ResumeModels.CommunityResume;
@@ -14,23 +16,28 @@ import java.util.List;
 @Service
 public class CommunityService {
 
+    private static final Logger log = LoggerFactory.getLogger(CommunityService.class);
+
     private static final TypeReference<List<CommunityResume>> COMMUNITY_RESUME_LIST_TYPE = new TypeReference<>() {
     };
 
     private final CommunityRepository communityRepository;
     private final CommunityNotificationQueue communityNotificationQueue;
     private final RedisSupportService redisSupportService;
+    private final PointService pointService;
     private final Duration cacheTtl;
 
     public CommunityService(
             CommunityRepository communityRepository,
             CommunityNotificationQueue communityNotificationQueue,
             RedisSupportService redisSupportService,
+            PointService pointService,
             @Value("${resumemate.redis.cache-ttl-seconds:60}") long cacheTtlSeconds
     ) {
         this.communityRepository = communityRepository;
         this.communityNotificationQueue = communityNotificationQueue;
         this.redisSupportService = redisSupportService;
+        this.pointService = pointService;
         this.cacheTtl = Duration.ofSeconds(Math.max(1, cacheTtlSeconds));
     }
 
@@ -59,9 +66,14 @@ public class CommunityService {
 
     public CommunityResume addComment(String resumeId, CommunityCommentRequest request) {
         String actorUserId = CurrentUserContext.requiredUserId();
-        CommunityResume resume = communityRepository.addComment(resumeId, request == null ? "" : request.content());
+        CommunityRepository.CommunityCommentChange change = communityRepository.addComment(
+                resumeId,
+                request == null ? "" : request.content()
+        );
+        CommunityResume resume = change.resume();
         invalidateCommunityCache();
         communityNotificationQueue.publish(resumeId, actorUserId, "COMMENT");
+        rewardCommunity(resume, actorUserId, "COMMENT", change.commentId());
         return resume;
     }
 
@@ -71,8 +83,17 @@ public class CommunityService {
         invalidateCommunityCache();
         if (change.created()) {
             communityNotificationQueue.publish(resumeId, actorUserId, type);
+            rewardCommunity(change.resume(), actorUserId, type, resumeId + ":" + actorUserId + ":" + type);
         }
         return change.resume();
+    }
+
+    private void rewardCommunity(CommunityResume resume, String actorUserId, String eventType, String referenceId) {
+        try {
+            pointService.rewardCommunityEvent(resume.ownerId(), actorUserId, eventType, referenceId);
+        } catch (RuntimeException error) {
+            log.warn("Failed to reward community event: {}", eventType, error);
+        }
     }
 
     private void invalidateCommunityCache() {

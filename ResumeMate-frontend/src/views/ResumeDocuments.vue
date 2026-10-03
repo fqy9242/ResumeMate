@@ -48,6 +48,44 @@
 
     <p v-if="documentMessage" class="save-feedback left" aria-live="polite">{{ documentMessage }}</p>
 
+    <article v-if="generationTasks.length" class="glass-card form-card resume-generation-task-panel">
+      <div class="section-inline-title">
+        <div>
+          <h2>简历生成任务</h2>
+          <p>生成窗口关闭后，任务仍会在后台继续。完成后可直接查看或下载。</p>
+        </div>
+        <button type="button" class="ghost-button compact" @click="loadGenerationTasks">刷新状态</button>
+      </div>
+      <div class="resume-generation-task-list">
+        <article v-for="task in generationTasks" :key="task.id" class="resume-generation-task-item">
+          <div class="resume-generation-task-head">
+            <div>
+              <strong>{{ task.targetRole || '未填写职位' }}</strong>
+              <span>{{ task.templateTitle || '默认模板' }} · {{ task.createdAt || '刚刚提交' }}</span>
+            </div>
+            <span class="resume-generation-task-status" :class="`is-${String(task.status || '').toLowerCase()}`">
+              {{ generationTaskStatusLabel(task.status) }}
+            </span>
+          </div>
+          <div class="resume-generation-task-meta">
+            <span>{{ generationTaskStageLabel(task.stage) }}</span>
+            <strong>{{ Math.max(0, Math.min(100, Number(task.progress || 0))) }}%</strong>
+          </div>
+          <div class="resume-generation-task-progress" role="progressbar" :aria-valuenow="task.progress || 0" aria-valuemin="0" aria-valuemax="100" aria-label="简历生成任务进度">
+            <span :style="{ width: `${Math.max(0, Math.min(100, Number(task.progress || 0)))}%` }"></span>
+          </div>
+          <p class="resume-generation-task-message" :class="{ 'is-error': task.status === 'FAILED' }">
+            {{ task.status === 'FAILED' ? (task.error || task.message || '任务执行失败，请重新生成。') : (task.message || '任务正在排队。') }}
+          </p>
+          <div v-if="task.status === 'COMPLETED' && task.resumeId" class="resume-generation-task-actions">
+            <button type="button" class="outline-button compact" @click="openGenerationTask(task)">
+              <Icon name="eye" :size="16" />查看简历
+            </button>
+          </div>
+        </article>
+      </div>
+    </article>
+
     <div class="resume-doc-table-head">
       <span>简历名称</span>
       <span>对应职位</span>
@@ -331,9 +369,11 @@ const uploadFile = ref(null)
 const uploading = ref(false)
 const uploadMessage = ref('')
 const uploadedPreview = ref(null)
+const generationTasks = ref([])
 const maxUploadBytes = 20 * 1024 * 1024
 let reviewPollTimer = null
 let relatedJobsProgressTimer = null
+let generationTaskTimer = null
 const uploadForm = ref({
   name: '',
   position: '',
@@ -408,6 +448,75 @@ const finishRelatedJobsProgress = async () => {
 
 const loadDocuments = async () => {
   documents.value = await api.getResumeDocuments()
+}
+
+const generationTaskStatusLabel = (status) => {
+  switch (String(status || '').toUpperCase()) {
+    case 'QUEUED':
+      return '排队中'
+    case 'PROCESSING':
+      return '生成中'
+    case 'COMPLETED':
+      return '已完成'
+    case 'FAILED':
+      return '生成失败'
+    default:
+      return '处理中'
+  }
+}
+
+const generationTaskStageLabel = (stage) => {
+  switch (String(stage || '').toLowerCase()) {
+    case 'content':
+      return '正在完善简历内容'
+    case 'pdf':
+      return '正在排版并生成 PDF'
+    case 'save':
+      return '正在保存简历'
+    case 'review':
+      return '正在进行 AI 评定'
+    default:
+      return '正在处理任务'
+  }
+}
+
+const loadGenerationTasks = async () => {
+  generationTasks.value = (await api.getResumeGenerationTasks()).slice(0, 6)
+}
+
+const refreshGenerationTasks = async () => {
+  try {
+    const previous = new Map(generationTasks.value.map((task) => [task.id, task.status]))
+    await loadGenerationTasks()
+    const completedTask = generationTasks.value.some((task) =>
+      task.status === 'COMPLETED' && ['QUEUED', 'PROCESSING'].includes(previous.get(task.id))
+    )
+    if (completedTask) {
+      await loadDocuments()
+      documentMessage.value = '后台简历生成已完成，列表已更新。'
+    }
+  } catch (error) {
+    console.warn('Failed to refresh resume generation tasks', error)
+  }
+}
+
+const openGenerationTask = async (task) => {
+  if (!task?.resumeId) return
+  let document = documents.value.find((item) => item.id === task.resumeId)
+  if (!document) {
+    try {
+      await loadDocuments()
+      document = documents.value.find((item) => item.id === task.resumeId)
+    } catch (error) {
+      documentMessage.value = error.message || '简历列表加载失败，请稍后重试。'
+      return
+    }
+  }
+  if (document) {
+    await preview(document)
+  } else {
+    documentMessage.value = '任务已完成，但暂未找到对应简历记录，请刷新页面后重试。'
+  }
 }
 
 const refreshPendingReviews = async () => {
@@ -730,11 +839,16 @@ const remove = async (document) => {
 onMounted(async () => {
   window.addEventListener('keydown', handleShareKeydown)
   reviewPollTimer = window.setInterval(refreshPendingReviews, 4000)
-  try {
-    await loadDocuments()
-  } catch (error) {
-    console.warn('Failed to load resume documents', error)
-    documentMessage.value = error.message || '简历列表加载失败，请确认后端服务已启动。'
+  generationTaskTimer = window.setInterval(refreshGenerationTasks, 4000)
+  const results = await Promise.allSettled([loadDocuments(), loadGenerationTasks()])
+  const documentResult = results[0]
+  const taskResult = results[1]
+  if (documentResult.status === 'rejected') {
+    console.warn('Failed to load resume documents', documentResult.reason)
+    documentMessage.value = documentResult.reason?.message || '简历列表加载失败，请确认后端服务已启动。'
+  } else if (taskResult.status === 'rejected') {
+    console.warn('Failed to load resume generation tasks', taskResult.reason)
+    documentMessage.value = '简历列表已加载，后台生成任务状态暂时无法获取，请稍后刷新。'
   }
 })
 
@@ -745,6 +859,9 @@ onBeforeUnmount(() => {
   }
   if (relatedJobsProgressTimer) {
     window.clearInterval(relatedJobsProgressTimer)
+  }
+  if (generationTaskTimer) {
+    window.clearInterval(generationTaskTimer)
   }
 })
 </script>

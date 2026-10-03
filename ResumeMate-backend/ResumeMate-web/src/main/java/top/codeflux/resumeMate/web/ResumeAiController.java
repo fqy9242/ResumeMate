@@ -23,10 +23,12 @@ import top.codeflux.resumeMate.domain.AiModels.ProfileIntroduction;
 import top.codeflux.resumeMate.domain.AiModels.ProfileIntroductionRequest;
 import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationGuidance;
 import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationGuidanceRequest;
+import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationTask;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJobResult;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
 import top.codeflux.resumeMate.service.ResumeAiService;
+import top.codeflux.resumeMate.service.ResumeGenerationService;
 
 import java.util.List;
 
@@ -35,9 +37,14 @@ import java.util.List;
 public class ResumeAiController {
 
     private final ResumeAiService resumeAiService;
+    private final ResumeGenerationService resumeGenerationService;
 
-    public ResumeAiController(ResumeAiService resumeAiService) {
+    public ResumeAiController(
+            ResumeAiService resumeAiService,
+            ResumeGenerationService resumeGenerationService
+    ) {
         this.resumeAiService = resumeAiService;
+        this.resumeGenerationService = resumeGenerationService;
     }
 
     @GetMapping("/jd/sample")
@@ -86,8 +93,18 @@ public class ResumeAiController {
     }
 
     @PostMapping("/resumes/generate")
-    public ApiResponse<ResumeDocumentData> generateResume(@RequestBody GenerateResumeRequest request) {
-        return ApiResponse.ok(resumeAiService.generateResume(request));
+    public ApiResponse<ResumeGenerationTask> generateResume(@RequestBody GenerateResumeRequest request) {
+        return ApiResponse.ok(resumeGenerationService.submit(request));
+    }
+
+    @GetMapping("/resumes/generation-tasks/{id}")
+    public ApiResponse<ResumeGenerationTask> getResumeGenerationTask(@PathVariable String id) {
+        return ApiResponse.ok(resumeGenerationService.get(id));
+    }
+
+    @GetMapping("/resumes/generation-tasks")
+    public ApiResponse<List<ResumeGenerationTask>> getResumeGenerationTasks() {
+        return ApiResponse.ok(resumeGenerationService.listRecent());
     }
 
     @PostMapping("/resumes/generation-guidance")

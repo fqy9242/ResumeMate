@@ -6,32 +6,47 @@ const apiUrl = (path) => `${API_BASE_URL}${path}`
 
 async function request(path, options = {}) {
   const token = getAuthToken()
-  const { headers = {}, ...fetchOptions } = options
-  const response = await fetch(apiUrl(path), {
-    ...fetchOptions,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-  })
+  const { headers = {}, timeoutMs, ...fetchOptions } = options
+  const controller = timeoutMs ? new AbortController() : null
+  const timeoutId = timeoutMs ? window.setTimeout(() => controller.abort(), timeoutMs) : null
+  try {
+    const response = await fetch(apiUrl(path), {
+      ...fetchOptions,
+      ...(controller ? { signal: controller.signal } : {}),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+    })
 
-  if (!response.ok) {
-    if (response.status === 401) {
-      expireAuthSession()
+    if (!response.ok) {
+      if (response.status === 401) {
+        expireAuthSession()
+      }
+      throw new Error(await readErrorMessage(response))
     }
-    throw new Error(await readErrorMessage(response))
-  }
 
-  const payload = await response.json()
-  if (!payload.success) {
-    throw new Error(payload.message || 'Request failed')
+    const payload = await response.json()
+    if (!payload.success) {
+      throw new Error(payload.message || 'Request failed')
+    }
+    return payload.data
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new Error(`请求超过 ${Math.round(timeoutMs / 1000)} 秒仍未完成，请检查后端日志和 AI 服务连接。`)
+    }
+    throw error
+  } finally {
+    if (timeoutId) {
+      window.clearTimeout(timeoutId)
+    }
   }
-  return payload.data
 }
 
-const post = (path, body) =>
+const post = (path, body, options = {}) =>
   request(path, {
+    ...options,
     method: 'POST',
     body: JSON.stringify(body),
   })
@@ -139,7 +154,7 @@ export function saveBlob(blob, filename) {
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export const api = {
@@ -147,6 +162,13 @@ export const api = {
   register: (payload) => post('/api/auth/register', payload),
   logout: () => post('/api/auth/logout', {}),
   getDashboard: () => request('/api/dashboard'),
+  getDashboardAnalytics: (filters = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(filters).filter(([, value]) => value !== undefined && value !== null && value !== ''),
+    )
+    return request(`/api/dashboard/analytics?${query.toString()}`)
+  },
+  getPointSummary: () => request('/api/points'),
   getProjects: () => request('/api/projects'),
   saveProject: (payload) => post('/api/projects', payload),
   optimizeProject: (id) => post(`/api/projects/${encodeURIComponent(id)}/optimize`, {}),
@@ -176,6 +198,8 @@ export const api = {
   getPublicResumeContactAccess: (id) => request(`/api/public/resume-documents/${encodeURIComponent(id)}/contact-access`),
   publicResumeDocumentThumbnailUrl: (id) =>
     apiUrl(`/api/public/resume-documents/${encodeURIComponent(id)}/thumbnail`),
+  publicUserAvatarUrl: (userId) =>
+    apiUrl(`/api/public/users/${encodeURIComponent(userId)}/avatar`),
   resumeDocumentFileUrl: (id, inline = false) =>
     apiUrl(`/api/resume-documents/${encodeURIComponent(id)}/download${inline ? '?inline=true' : ''}`),
   publicResumeDocumentFileUrl: (id, inline = false) =>
@@ -234,7 +258,9 @@ export const api = {
   writeProfileIntroduction: (payload) => post('/api/profile/introduction', payload),
   askHelpAssistant: (payload) => post('/api/help/assistant', payload),
   guideResumeGeneration: (payload) => post('/api/resumes/generation-guidance', payload),
-  generateResume: (payload) => post('/api/resumes/generate', payload),
+  generateResume: (payload) => post('/api/resumes/generate', payload, { timeoutMs: 15000 }),
+  getResumeGenerationTask: (id) => request(`/api/resumes/generation-tasks/${encodeURIComponent(id)}`),
+  getResumeGenerationTasks: () => request('/api/resumes/generation-tasks'),
   exportResumePdf: (payload) => requestBlob('/api/resumes/export/pdf', payload),
   saveProfile: (payload) =>
     request('/api/profile', {

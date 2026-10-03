@@ -100,7 +100,7 @@ public class CommunityRepository {
         return new CommunityReactionChange(findPublicResumeById(resumeId), created);
     }
 
-    public CommunityResume addComment(String resumeId, String content) {
+    public CommunityCommentChange addComment(String resumeId, String content) {
         String userId = CurrentUserContext.requiredUserId();
         ensurePublicResume(resumeId);
         String text = clean(content);
@@ -110,17 +110,18 @@ public class CommunityRepository {
         if (text.length() > 1000) {
             throw new IllegalArgumentException("评论内容不能超过 1000 字");
         }
+        String commentId = "comment-" + UUID.randomUUID();
         sql.update(
                 """
                         INSERT INTO community_resume_comment (id, resume_id, user_id, content)
                         VALUES (?, ?, ?, ?)
                         """,
-                "comment-" + UUID.randomUUID(),
+                commentId,
                 resumeId,
                 userId,
                 text
         );
-        return findPublicResumeById(resumeId);
+        return new CommunityCommentChange(findPublicResumeById(resumeId), commentId);
     }
 
     public List<CommunityComment> findComments(String resumeId) {
@@ -152,6 +153,9 @@ public class CommunityRepository {
     }
 
     public record CommunityReactionChange(CommunityResume resume, boolean created) {
+    }
+
+    public record CommunityCommentChange(CommunityResume resume, String commentId) {
     }
 
     private CommunityResume withComments(CommunityResume resume) {

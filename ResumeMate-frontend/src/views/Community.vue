@@ -89,8 +89,23 @@
 
           <div class="community-post-main">
             <div class="community-post-meta">
-              <span class="community-owner">{{ resume.ownerName || '匿名用户' }}</span>
-              <span>{{ resume.updatedAt || resume.createdAt || '刚刚更新' }}</span>
+              <div class="community-author">
+                <div class="community-author-avatar" aria-hidden="true">
+                  <img
+                    v-if="avatarUrlOf(resume) && !avatarFailed(resume.ownerId)"
+                    :src="avatarUrlOf(resume)"
+                    :alt="`${resume.ownerName || '匿名用户'}的头像`"
+                    loading="lazy"
+                    @error="markAvatarFailed(resume.ownerId)"
+                  />
+                  <span v-else>{{ avatarInitialOf(resume.ownerName) }}</span>
+                </div>
+                <div class="community-author-copy">
+                  <strong class="community-owner">{{ resume.ownerName || '匿名用户' }}</strong>
+                  <span>公开简历</span>
+                </div>
+              </div>
+              <time>{{ resume.updatedAt || resume.createdAt || '刚刚更新' }}</time>
             </div>
 
             <h2>{{ resume.name || '未命名简历' }}</h2>
@@ -150,6 +165,7 @@ const searchText = ref('')
 const sourceFilter = ref('all')
 const templateFilter = ref('all')
 const sortMode = ref('latest')
+const failedAvatarIds = ref(new Set())
 
 const templateOptions = computed(() => {
   const values = resumes.value
@@ -262,6 +278,20 @@ const skillPreview = (resume, limit = 5) => {
 const sourceOf = (resume) => (resume?.sourceType === 'uploaded' || !resume?.resume ? 'uploaded' : 'generated')
 
 const sourceLabel = (resume) => (sourceOf(resume) === 'uploaded' ? '用户上传' : '系统生成')
+
+const avatarUrlOf = (resume) => resume?.ownerId ? api.publicUserAvatarUrl(resume.ownerId) : ''
+
+const avatarFailed = (userId) => Boolean(userId && failedAvatarIds.value.has(userId))
+
+const markAvatarFailed = (userId) => {
+  if (!userId || failedAvatarIds.value.has(userId)) return
+  failedAvatarIds.value = new Set([...failedAvatarIds.value, userId])
+}
+
+const avatarInitialOf = (value) => {
+  const text = String(value || '匿').trim()
+  return text.slice(0, 1).toUpperCase()
+}
 
 const scoreOf = (resume) => numberOf(resume?.review?.score)
 
@@ -409,13 +439,12 @@ onMounted(loadResumes)
 
 .community-post-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-  gap: 22px;
+  gap: 18px;
 }
 
 .community-post-card {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
   min-width: 0;
   overflow: hidden;
   text-align: left;
@@ -437,7 +466,9 @@ onMounted(loadResumes)
 
 .community-thumb-wrap {
   position: relative;
-  padding: 18px 18px 0;
+  display: flex;
+  align-items: flex-start;
+  padding: 18px;
   background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
 }
 
@@ -448,7 +479,7 @@ onMounted(loadResumes)
 .source-badge {
   position: absolute;
   top: 28px;
-  right: 28px;
+  left: 28px;
   padding: 6px 10px;
   color: #0758d8;
   background: rgba(239, 246, 255, 0.92);
@@ -463,7 +494,7 @@ onMounted(loadResumes)
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  padding: 18px;
+  padding: 22px 24px 20px;
 }
 
 .community-post-meta {
@@ -472,14 +503,60 @@ onMounted(loadResumes)
   font-weight: 800;
 }
 
+.community-author {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+}
+
+.community-author-avatar {
+  display: grid;
+  flex: 0 0 38px;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  color: #0758d8;
+  background: #e8f1ff;
+  border: 1px solid #c7dcff;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.community-author-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.community-author-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.community-author-copy span {
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.community-post-meta time {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .community-owner {
   color: #0758d8;
 }
 
 .community-post-card h2 {
   display: -webkit-box;
-  min-height: 62px;
-  margin: 10px 0 8px;
+  min-height: 0;
+  margin: 18px 0 8px;
   overflow: hidden;
   color: #111827;
   font-size: 24px;
@@ -527,6 +604,7 @@ onMounted(loadResumes)
   flex-wrap: wrap;
   margin-top: auto;
   padding-top: 18px;
+  border-top: 1px solid #eef2f7;
 }
 
 .community-card-actions button,
@@ -593,6 +671,15 @@ onMounted(loadResumes)
 @media (max-width: 640px) {
   .community-post-grid {
     grid-template-columns: 1fr;
+  }
+
+  .community-post-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .community-thumb-wrap {
+    padding-bottom: 0;
   }
 
   .community-filter-row label,

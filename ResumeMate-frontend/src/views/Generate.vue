@@ -2,7 +2,7 @@
   <section class="page-container generation-page">
     <Teleport to="body">
       <Transition name="generation-guide">
-        <div v-if="guideOpen" class="generation-guide-overlay" role="presentation" @click.self="closeGuidance">
+        <div v-if="guideOpen" class="generation-guide-overlay" role="presentation">
       <section
         class="generation-guide-modal"
         :class="{ 'is-questioning': guideStatus === 'questions' }"
@@ -76,6 +76,119 @@
         </div>
       </Transition>
     </Teleport>
+    <Teleport to="body">
+      <Transition name="generation-progress">
+        <div v-if="generationOpen" class="generation-progress-overlay" role="presentation">
+          <section
+            class="generation-progress-modal"
+            role="dialog"
+            aria-modal="true"
+            :aria-busy="exporting"
+            aria-labelledby="generation-progress-title"
+          >
+            <header class="generation-progress-head">
+              <div class="generation-progress-title-wrap">
+                <div
+                  class="generation-progress-icon"
+                  :class="{
+                    'is-complete': generationStatus === 'success',
+                    'is-error': generationStatus === 'error',
+                  }"
+                >
+                  <Icon :name="generationStatus === 'success' ? 'check' : generationStatus === 'error' ? 'warning' : 'pdf'" :size="21" />
+                </div>
+                <div>
+                  <span class="generation-progress-eyebrow">简历生成</span>
+                  <h2 id="generation-progress-title">{{ generationTitle }}</h2>
+                  <p>{{ generationMessage }}</p>
+                </div>
+              </div>
+              <button
+                v-if="!exporting || generationTaskId"
+                type="button"
+                class="generation-guide-close"
+                title="关闭"
+                aria-label="关闭简历生成状态"
+                @click="closeGenerationProgress"
+              >
+                <Icon name="close" :size="18" />
+              </button>
+            </header>
+
+            <ol class="generation-progress-steps">
+              <li
+                v-for="step in generationSteps"
+                :key="step.key"
+                class="generation-progress-step"
+                :class="`is-${generationStepState(step.key)}`"
+              >
+                <span class="generation-progress-step-dot">
+                  <Icon v-if="generationStepState(step.key) === 'done'" name="check" :size="13" />
+                  <span v-else></span>
+                </span>
+                <span>{{ step.label }}</span>
+              </li>
+            </ol>
+
+            <div class="generation-progress-meter" :class="{ 'is-running': generationStatus === 'running' }" aria-label="简历生成进度">
+              <span :style="{ width: `${generationProgress}%` }"></span>
+            </div>
+
+            <p v-if="generationStatus === 'running'" class="generation-progress-hint" :class="{ 'is-warning': generationElapsedSeconds >= 45 }" aria-live="polite">
+              {{ generationWaitHint }}
+            </p>
+            <p v-else-if="generationStatus === 'error'" class="generation-progress-error" aria-live="assertive">
+              {{ generationError || '生成失败，请稍后重试。' }}
+            </p>
+            <div v-else class="generation-progress-result" aria-live="polite">
+              <p class="generation-progress-success">
+                {{ isGenerationScoreLow ? 'PDF 已生成，但 AI 评定显示仍有提升空间。' : 'PDF 已生成。若浏览器没有自动下载，请点击下方“下载 PDF”。' }}
+              </p>
+              <div v-if="generationReview" class="generation-review-summary" :class="{ 'is-low': isGenerationScoreLow }">
+                <strong>{{ generationReview.score }}<small>分</small></strong>
+                <div>
+                  <span>{{ isGenerationScoreLow ? '建议继续完善' : (generationReview.source === 'AI模型返回' ? 'AI 评定' : '规则评定') }}</span>
+                  <p>{{ generationReview.headline }}</p>
+                </div>
+              </div>
+              <ul v-if="isGenerationScoreLow && generationReview?.suggestions?.length" class="generation-review-suggestions">
+                <li v-for="suggestion in generationReview.suggestions.slice(0, 2)" :key="suggestion">{{ suggestion }}</li>
+              </ul>
+            </div>
+
+            <div v-if="generationStatus === 'error'" class="generation-progress-actions">
+              <button type="button" class="outline-button" @click="closeGenerationProgress">关闭</button>
+              <button v-if="generatedPdfBlob" type="button" class="outline-button" @click="downloadGeneratedPdf">
+                <Icon name="download" :size="16" />下载已生成 PDF
+              </button>
+              <button type="button" class="primary-button" @click="retryGenerate">
+                <Icon name="sync" :size="16" />重试生成
+              </button>
+            </div>
+            <div v-else-if="generationStatus === 'success'" class="generation-progress-actions">
+              <button type="button" class="outline-button" @click="closeGenerationProgress">完成</button>
+              <button v-if="isGenerationScoreLow" type="button" class="outline-button" @click="continueGenerationGuidance">
+                <Icon name="sparkle" :size="16" />继续挖掘生成
+              </button>
+              <button type="button" class="primary-button" @click="downloadGeneratedPdf">
+                <Icon name="download" :size="16" />下载 PDF
+              </button>
+            </div>
+          </section>
+        </div>
+      </Transition>
+    </Teleport>
+    <section v-if="generationTaskId && !generationOpen && generationStatus === 'running'" class="generation-background-task glass-card" aria-live="polite">
+      <span class="generation-background-task-spinner" aria-hidden="true"></span>
+      <div>
+        <strong>简历正在后台生成</strong>
+        <p>{{ generationTaskMessage || 'AI 正在完善简历内容' }} · {{ generationProgress }}%</p>
+      </div>
+      <div class="generation-background-task-actions">
+        <button type="button" class="outline-button compact" @click="generationOpen = true">查看进度</button>
+        <button type="button" class="ghost-button compact" @click="goToResumeDocuments">我的简历</button>
+      </div>
+    </section>
     <div class="generation-layout">
       <aside class="template-panel">
         <div class="page-heading compact-heading">
@@ -110,10 +223,12 @@ import ResumeDocument from '../components/ResumeDocument.vue'
 import TemplateCard from '../components/TemplateCard.vue'
 import { templates as fallbackTemplates, resumePreview as fallbackResumePreview } from '../data'
 import { api, saveBlob } from '../api'
-import { buildHistoryRecord, getSelectedTemplate, storeResume, storeSelectedTemplate } from '../resumeWorkflow'
-import { computed, onMounted, ref, watch } from 'vue'
+import { getSelectedTemplate, storeResume, storeSelectedTemplate } from '../resumeWorkflow'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 const templateDefinitions = new Map(fallbackTemplates.map((template) => [template.title, template]))
+const router = useRouter()
 
 const normalizeTemplates = (items) => {
   const incoming = Array.isArray(items) && items.length ? items : fallbackTemplates
@@ -143,6 +258,27 @@ const answerDrafts = ref({})
 const guidanceAnswers = ref([])
 const guideSubmitting = ref(false)
 const guideOpen = ref(false)
+const generationOpen = ref(false)
+const generationStatus = ref('idle')
+const generationStage = ref('content')
+const generationError = ref('')
+const generationElapsedSeconds = ref(0)
+const generationTaskId = ref('')
+const generationTaskProgress = ref(0)
+const generationTaskMessage = ref('')
+const generationArchiveId = ref('')
+const generatedPdfBlob = ref(null)
+const generatedPdfFilename = ref('resume.pdf')
+const generationReview = ref(null)
+const lowGenerationScoreThreshold = 70
+const generationSteps = [
+  { key: 'content', label: '完善简历内容' },
+  { key: 'pdf', label: '排版并生成 PDF' },
+  { key: 'save', label: '保存生成记录' },
+  { key: 'review', label: 'AI 评定简历' },
+]
+const generationStageOrder = generationSteps.map((step) => step.key)
+let generationTimer = null
 const activeTemplateTitle = computed(() => templates.value.find((template) => template.active)?.title || '')
 const previewResume = computed(() => ({
   ...resumePreview.value,
@@ -167,6 +303,100 @@ const generateButtonText = computed(() => {
   return exporting.value ? '正在生成 PDF...' : '生成并下载 PDF'
 })
 const guideBusy = computed(() => guideStatus.value === 'analyzing' || guideStatus.value === 'submitting')
+const generationProgress = computed(() => {
+  if (generationStatus.value === 'success') {
+    return 100
+  }
+  if (generationTaskId.value && generationStatus.value === 'running') {
+    return Math.max(3, Math.min(99, Number(generationTaskProgress.value || 0)))
+  }
+  if (generationStage.value === 'save') {
+    return 78
+  }
+  if (generationStage.value === 'review') {
+    return 92
+  }
+  if (generationStage.value === 'pdf') {
+    return 66
+  }
+  return 24
+})
+const generationTitle = computed(() => {
+  if (generationStatus.value === 'success') {
+    return isGenerationScoreLow.value ? '简历已生成，建议继续优化' : '简历生成完成'
+  }
+  if (generationStatus.value === 'error') {
+    return '简历生成失败'
+  }
+  if (generationStage.value === 'pdf') {
+    return '正在生成 PDF'
+  }
+  if (generationStage.value === 'save') {
+    return '正在保存简历'
+  }
+  if (generationStage.value === 'review') {
+    return '正在评定简历'
+  }
+  return '正在完善简历内容'
+})
+const generationMessage = computed(() => {
+  if (generationStatus.value === 'success') {
+    if (isGenerationScoreLow.value) {
+      return `本次 AI 评分为 ${generationReview.value.score} 分，你可以继续补充经历后重新生成。`
+    }
+    return '文件已经准备好，正在交给浏览器下载。'
+  }
+  if (generationStatus.value === 'error') {
+    return '本次生成没有完成，请查看下方原因后重试。'
+  }
+  if (generationTaskMessage.value) {
+    return generationTaskMessage.value
+  }
+  if (generationStage.value === 'pdf') {
+    return `正在使用“${activeTemplateTitle.value || '当前模板'}”排版并生成 PDF。`
+  }
+  if (generationStage.value === 'save') {
+    return '正在保存本次生成的简历和历史记录。'
+  }
+  if (generationStage.value === 'review') {
+    return '正在根据目标岗位分析简历匹配度，并整理优化建议。'
+  }
+  return '正在根据你的回答优化内容，AI 处理可能需要一点时间。'
+})
+const generationWaitHint = computed(() => {
+  const seconds = generationElapsedSeconds.value
+  if (generationTaskId.value) {
+    return `后台任务已运行 ${seconds} 秒，AI 复杂简历分析可能需要较长时间；你可以关闭此窗口，完成后到“我的简历”查看。`
+  }
+  if (generationStage.value === 'content' && seconds >= 90) {
+    return `已等待 ${seconds} 秒，AI 请求可能响应异常；请查看后端控制台中的 AI request 日志。`
+  }
+  if (generationStage.value === 'content' && seconds >= 45) {
+    return `已等待 ${seconds} 秒，AI 正在处理较长内容；如果继续无响应，请检查模型服务和网络。`
+  }
+  return `已等待 ${seconds} 秒，请保持页面打开，完成后会自动下载 PDF。`
+})
+const isGenerationScoreLow = computed(() => Number(generationReview.value?.score) < lowGenerationScoreThreshold)
+
+const goToResumeDocuments = () => {
+  router.push('/resumes')
+}
+
+const stopGenerationTimer = () => {
+  if (generationTimer) {
+    window.clearInterval(generationTimer)
+    generationTimer = null
+  }
+}
+
+const startGenerationTimer = () => {
+  stopGenerationTimer()
+  const startedAt = Date.now()
+  generationElapsedSeconds.value = 0
+  generationTimer = window.setInterval(() => {
+    generationElapsedSeconds.value = Math.floor((Date.now() - startedAt) / 1000)
+  }, 1000)
+}
 
 const resetGuidance = () => {
   guideStatus.value = 'idle'
@@ -175,6 +405,7 @@ const resetGuidance = () => {
   guideQuestions.value = []
   answerDrafts.value = {}
   guidanceAnswers.value = []
+  generationReview.value = null
   guideOpen.value = false
 }
 const resumeCompleteness = computed(() => {
@@ -212,18 +443,25 @@ const syncGuidanceAnswers = () => {
   guidanceAnswers.value = Array.from(answers.values())
 }
 
-const requestGuidance = async (submittingAnswers = false) => {
+const requestGuidance = async (submittingAnswers = false, currentResume = null, deepen = false) => {
   syncGuidanceAnswers()
   guideOpen.value = true
   guideSubmitting.value = submittingAnswers
   guideStatus.value = submittingAnswers ? 'submitting' : 'analyzing'
   guideMessage.value = submittingAnswers ? '正在根据你的回答继续分析…' : '正在分析已有资料…'
   try {
-    const result = await api.guideResumeGeneration({
+    const payload = {
       templateTitle: activeTemplateTitle.value,
       targetRole: targetRole.value.trim(),
       answers: guidanceAnswers.value,
-    })
+    }
+    if (currentResume) {
+      payload.currentResume = currentResume
+    }
+    if (deepen) {
+      payload.deepen = true
+    }
+    const result = await api.guideResumeGeneration(payload)
     guideStatus.value = result.status === 'READY' ? 'ready' : 'questions'
     guideMessage.value = result.message || ''
     guideProgress.value = Number(result.progress || 0)
@@ -250,13 +488,85 @@ const closeGuidance = () => {
   }
 }
 
+const closeGenerationProgress = () => {
+  generationOpen.value = false
+}
+
+const downloadGeneratedPdf = () => {
+  if (generatedPdfBlob.value) {
+    saveBlob(generatedPdfBlob.value, generatedPdfFilename.value)
+  }
+}
+
+const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+
+const waitForGenerationTask = async (taskId) => {
+  const deadline = Date.now() + 20 * 60 * 1000
+  while (Date.now() < deadline) {
+    const task = await api.getResumeGenerationTask(taskId)
+    generationTaskProgress.value = Number(task?.progress || 0)
+    generationTaskMessage.value = task?.message || ''
+    generationStage.value = ['content', 'pdf', 'save', 'review'].includes(task?.stage) ? task.stage : 'content'
+    if (task?.status === 'COMPLETED') {
+      if (!task.resumeId) {
+        throw new Error('后台任务已完成，但没有返回简历记录。')
+      }
+      const archive = await api.getResumeDocument(task.resumeId)
+      const generatedResume = archive?.resume
+      if (!generatedResume) {
+        throw new Error('简历已生成，但读取保存记录失败。')
+      }
+      const file = await api.downloadResumeDocument(task.resumeId)
+      generationArchiveId.value = task.resumeId
+      generationReview.value = archive.review || null
+      resumePreview.value = generatedResume
+      targetRole.value = generatedResume.title || targetRole.value
+      generatedPdfBlob.value = file.blob
+      generatedPdfFilename.value = file.filename || 'resume.pdf'
+      storeResume(generatedResume)
+      saveBlob(file.blob, generatedPdfFilename.value)
+      return task
+    }
+    if (task?.status === 'FAILED') {
+      throw new Error(task.error || task.message || '后台简历生成失败。')
+    }
+    await wait(1800)
+  }
+  throw new Error('后台任务等待超过 20 分钟，请到“我的简历”查看是否已经生成。')
+}
+
+const generationStepState = (stepKey) => {
+  if (generationStatus.value === 'success') {
+    return 'done'
+  }
+  const currentIndex = generationStageOrder.indexOf(generationStage.value)
+  const stepIndex = generationStageOrder.indexOf(stepKey)
+  if (stepIndex < currentIndex) {
+    return 'done'
+  }
+  if (stepIndex === currentIndex) {
+    return generationStatus.value === 'error' ? 'error' : 'active'
+  }
+  return 'pending'
+}
+
 const continueGuidance = async () => {
   syncGuidanceAnswers()
   if (!guidanceAnswers.value.length) {
     guideMessage.value = '请至少回答一个问题，再继续分析。'
     return
   }
-  await requestGuidance(true)
+  const isDeepening = isGenerationScoreLow.value
+  await requestGuidance(true, isDeepening ? resumePreview.value : null, isDeepening)
+}
+
+const continueGenerationGuidance = async () => {
+  if (!isGenerationScoreLow.value || !resumePreview.value) {
+    return
+  }
+  generationOpen.value = false
+  generationStatus.value = 'idle'
+  await requestGuidance(false, resumePreview.value, true)
 }
 
 const handleGenerate = async () => {
@@ -275,31 +585,51 @@ const handleGenerate = async () => {
 }
 
 const generate = async () => {
+  if (exporting.value) {
+    return
+  }
   try {
     exporting.value = true
+    generationOpen.value = true
+    generationStatus.value = 'running'
+    generationStage.value = 'content'
+    generationError.value = ''
+    generationTaskId.value = ''
+    generationTaskProgress.value = 0
+    generationTaskMessage.value = ''
+    generationArchiveId.value = ''
+    startGenerationTimer()
+    generatedPdfBlob.value = null
+    generatedPdfFilename.value = 'resume.pdf'
+    generationReview.value = null
     const activeTemplate = templates.value.find((template) => template.active)
     storeSelectedTemplate(activeTemplate?.title)
-    const generatedResume = await api.generateResume({
+    const generationTask = await api.generateResume({
       templateTitle: activeTemplate?.title,
       targetRole: targetRole.value.trim(),
       answers: guidanceAnswers.value,
     })
-    resumePreview.value = generatedResume
-    targetRole.value = generatedResume.title || targetRole.value
-    storeResume(generatedResume)
-    const { blob, filename } = await api.exportResumePdf({
-      resume: generatedResume,
-      templateTitle: activeTemplate?.title,
-    })
-    saveBlob(blob, filename)
-    await api.saveHistory(buildHistoryRecord(generatedResume, {
-      status: '已导出',
-      version: 'V1.0 • AI生成版',
-    }))
+    if (!generationTask?.id) {
+      throw new Error('后台生成任务创建失败。')
+    }
+    generationTaskId.value = generationTask.id
+    generationTaskProgress.value = Number(generationTask.progress || 0)
+    generationTaskMessage.value = generationTask.message || '任务已提交，等待后台处理。'
+    await waitForGenerationTask(generationTask.id)
+    generationStatus.value = 'success'
   } catch (error) {
+    generationStatus.value = 'error'
+    generationError.value = error.message || '生成失败，请稍后重试。'
     console.warn('Failed to generate resume', error)
   } finally {
+    stopGenerationTimer()
     exporting.value = false
+  }
+}
+
+const retryGenerate = async () => {
+  if (!exporting.value) {
+    await generate()
   }
 }
 
@@ -320,6 +650,8 @@ onMounted(async () => {
     console.warn('Failed to load generation data', error)
   }
 })
+
+onUnmounted(stopGenerationTimer)
 </script>
 
 <style scoped>
@@ -598,6 +930,325 @@ onMounted(async () => {
   font-size: 13px;
 }
 
+.generation-progress-enter-active,
+.generation-progress-leave-active {
+  transition: opacity 0.22s ease;
+}
+
+.generation-progress-enter-from,
+.generation-progress-leave-to {
+  opacity: 0;
+}
+
+.generation-progress-enter-active .generation-progress-modal,
+.generation-progress-leave-active .generation-progress-modal {
+  transition: transform 0.24s ease, opacity 0.24s ease;
+}
+
+.generation-progress-enter-from .generation-progress-modal,
+.generation-progress-leave-to .generation-progress-modal {
+  opacity: 0;
+  transform: translateY(14px) scale(0.98);
+}
+
+.generation-progress-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(4px);
+}
+
+.generation-progress-modal {
+  width: min(100%, 560px);
+  padding: 28px 30px 26px;
+  border: 1px solid #d8e3f4;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 26px 72px rgba(15, 23, 42, 0.25);
+}
+
+.generation-progress-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.generation-progress-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 14px;
+}
+
+.generation-progress-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 12px;
+  color: #0758d8;
+  background: #eaf2ff;
+  animation: generationProgressIconPulse 1.8s ease-in-out infinite;
+}
+
+.generation-progress-icon.is-complete {
+  color: #047857;
+  background: #e9f8f1;
+  animation: none;
+}
+
+.generation-progress-icon.is-error {
+  color: #b45309;
+  background: #fff6e8;
+  animation: none;
+}
+
+.generation-progress-eyebrow {
+  color: #0758d8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.generation-progress-head h2 {
+  margin: 5px 0 5px;
+  color: #17233a;
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+.generation-progress-head p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.generation-progress-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 26px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.generation-progress-step {
+  display: grid;
+  gap: 8px;
+  color: #98a4b5;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.generation-progress-step-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #d9e1ec;
+  border-radius: 50%;
+  color: #fff;
+  background: #fff;
+}
+
+.generation-progress-step-dot > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.generation-progress-step.is-active,
+.generation-progress-step.is-error {
+  color: #0758d8;
+}
+
+.generation-progress-step.is-active .generation-progress-step-dot {
+  border-color: #8db8f7;
+  background: #0758d8;
+  box-shadow: 0 0 0 5px rgba(7, 88, 216, 0.1);
+}
+
+.generation-progress-step.is-active .generation-progress-step-dot > span {
+  background: #fff;
+  animation: generationProgressDotPulse 1s ease-in-out infinite;
+}
+
+.generation-progress-step.is-error {
+  color: #b45309;
+}
+
+.generation-progress-step.is-error .generation-progress-step-dot {
+  border-color: #f2c27d;
+  background: #b45309;
+}
+
+.generation-progress-step.is-done {
+  color: #047857;
+}
+
+.generation-progress-step.is-done .generation-progress-step-dot {
+  border-color: #65c79d;
+  background: #047857;
+}
+
+.generation-progress-meter {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e7ebf1;
+}
+
+.generation-progress-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #0758d8, #08a9d9);
+  transition: width 0.35s ease;
+}
+
+.generation-progress-meter.is-running::after {
+  position: absolute;
+  top: 0;
+  left: -28%;
+  width: 28%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  content: '';
+  animation: generationProgressSweep 1.25s ease-in-out infinite;
+}
+
+.generation-progress-hint,
+.generation-progress-error,
+.generation-progress-success {
+  margin: 14px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.generation-progress-hint {
+  color: #7c899b;
+}
+
+.generation-progress-hint.is-warning {
+  color: #b45309;
+}
+
+.generation-progress-error {
+  overflow-wrap: anywhere;
+  color: #b45309;
+}
+
+.generation-progress-success {
+  color: #047857;
+}
+
+.generation-progress-result {
+  display: grid;
+  gap: 10px;
+}
+
+.generation-review-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #cdebdc;
+  border-radius: 10px;
+  background: #f4fcf7;
+}
+
+.generation-review-summary.is-low {
+  border-color: #f2d29d;
+  background: #fffaf1;
+}
+
+.generation-review-summary > strong {
+  color: #047857;
+  font-size: 25px;
+  line-height: 1;
+}
+
+.generation-review-summary.is-low > strong {
+  color: #b45309;
+}
+
+.generation-review-summary small {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.generation-review-summary div {
+  min-width: 0;
+}
+
+.generation-review-summary span {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.generation-review-summary p {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.generation-review-suggestions {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  color: #7c5a26;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.generation-progress-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.generation-progress-actions .primary-button,
+.generation-progress-actions .outline-button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.generation-progress-actions.is-single {
+  justify-content: flex-end;
+}
+
+@keyframes generationProgressIconPulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(7, 88, 216, 0); }
+  50% { box-shadow: 0 8px 24px rgba(7, 88, 216, 0.16); }
+}
+
+@keyframes generationProgressDotPulse {
+  0%, 100% { transform: scale(0.7); }
+  50% { transform: scale(1); }
+}
+
+@keyframes generationProgressSweep {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(460%); }
+}
+
 @keyframes generationGuideSpin {
   to { transform: rotate(360deg); }
 }
@@ -627,14 +1278,24 @@ onMounted(async () => {
   .generation-guide-enter-active,
   .generation-guide-leave-active,
   .generation-guide-enter-active .generation-guide-modal,
-  .generation-guide-leave-active .generation-guide-modal {
+  .generation-guide-leave-active .generation-guide-modal,
+  .generation-progress-enter-active,
+  .generation-progress-leave-active,
+  .generation-progress-enter-active .generation-progress-modal,
+  .generation-progress-leave-active .generation-progress-modal {
     transition: none;
   }
 
   .generation-guide-track.is-busy::after,
   .generation-guide-loading,
   .generation-guide-question,
-  .generation-guide-spinner {
+  .generation-guide-spinner,
+  .generation-progress-icon,
+  .generation-progress-step.is-active .generation-progress-step-dot > span {
+    animation: none;
+  }
+
+  .generation-progress-meter.is-running::after {
     animation: none;
   }
 }
@@ -654,6 +1315,39 @@ onMounted(async () => {
   }
 
   .generation-guide-modal.is-questioning {
+    width: 100%;
+  }
+
+  .generation-progress-overlay {
+    align-items: end;
+    padding: 12px;
+  }
+
+  .generation-progress-modal {
+    width: 100%;
+    padding: 22px 18px 20px;
+    border-radius: 12px;
+  }
+
+  .generation-progress-steps {
+    gap: 8px;
+  }
+
+  .generation-progress-step {
+    font-size: 11px;
+  }
+
+  .generation-progress-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .generation-progress-actions.is-single {
+    grid-template-columns: 1fr;
+  }
+
+  .generation-progress-actions .primary-button,
+  .generation-progress-actions .outline-button {
     width: 100%;
   }
 

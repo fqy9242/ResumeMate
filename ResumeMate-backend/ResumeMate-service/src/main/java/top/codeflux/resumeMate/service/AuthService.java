@@ -35,16 +35,19 @@ public class AuthService {
 
     private final UserAccountRepository userAccountRepository;
     private final RedisSupportService redisSupportService;
+    private final PointService pointService;
     private final long tokenTtlMinutes;
     private final Map<String, AuthSession> sessions = new ConcurrentHashMap<>();
 
     public AuthService(
             UserAccountRepository userAccountRepository,
             RedisSupportService redisSupportService,
+            PointService pointService,
             @Value("${resumemate.auth.token-ttl-minutes:${RESUMEMATE_AUTH_TOKEN_TTL_MINUTES:720}}") long tokenTtlMinutes
     ) {
         this.userAccountRepository = userAccountRepository;
         this.redisSupportService = redisSupportService;
+        this.pointService = pointService;
         this.tokenTtlMinutes = Math.max(1, tokenTtlMinutes);
     }
 
@@ -52,7 +55,9 @@ public class AuthService {
         String normalizedUsername = normalizeUsername(candidateUsername);
         Optional<UserAccount> userAccount = userAccountRepository.findByUsername(normalizedUsername);
         if (userAccount.isPresent() && verifyPassword(candidatePassword, userAccount.get().passwordHash())) {
-            return issueSession(userAccount.get());
+            AuthSession session = issueSession(userAccount.get());
+            pointService.tryRewardTaskForUser(userAccount.get().id(), "DAILY_LOGIN");
+            return session;
         }
         throw new IllegalArgumentException("账号或密码错误");
     }

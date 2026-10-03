@@ -3,6 +3,9 @@ package top.codeflux.resumeMate.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.domain.AiModels.AdviceStep;
@@ -27,6 +30,7 @@ import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationAnswer;
 import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationGuidance;
 import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationGuidanceRequest;
 import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationQuestion;
+import top.codeflux.resumeMate.domain.AiModels.ResumeGenerationResult;
 import top.codeflux.resumeMate.domain.ResumeModels.Education;
 import top.codeflux.resumeMate.domain.ResumeModels.EducationExperience;
 import top.codeflux.resumeMate.domain.ResumeModels.PersonalProfile;
@@ -39,24 +43,27 @@ import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeReview;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillGroup;
 import top.codeflux.resumeMate.domain.ResumeModels.SkillItem;
+import top.codeflux.resumeMate.domain.ResumeModels.WorkItem;
 import top.codeflux.resumeMate.persistence.CurrentUserContext;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.ProxySelector;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 
 @Service
 public class ResumeAiService {
+
+    private static final Logger log = LoggerFactory.getLogger(ResumeAiService.class);
 
     private static final List<String> KEYWORD_CANDIDATES = List.of(
             "Java", "Spring Boot", "Spring Cloud", "Spring MVC", "Spring Security", "MyBatis", "MyBatis-Plus",
@@ -84,12 +91,15 @@ public class ResumeAiService {
     private final BossJobCrawlerService bossJobCrawlerService;
     private final ResumeRagService resumeRagService;
     private final RedisSupportService redisSupportService;
+    private final PointService pointService;
     private final Duration relatedJobsCacheTtl;
     private final ObjectMapper objectMapper;
-    private final HttpClient httpClient;
-    private final String openAiBaseUrl;
+    private final ChatClient chatClient;
     private final String openAiApiKey;
     private final String openAiModel;
+    private final int openAiMaxTokens;
+    private final int aiRequestTimeoutSeconds;
+    private final int resumeGenerationTimeoutSeconds;
 
     private record JobSearchAggregation(
             List<RelatedJob> jobs,
@@ -109,9 +119,13 @@ public class ResumeAiService {
             BossJobCrawlerService bossJobCrawlerService,
             ResumeRagService resumeRagService,
             RedisSupportService redisSupportService,
-            @Value("${spring.ai.openai.base-url:https://api.openai.com}") String openAiBaseUrl,
+            PointService pointService,
+            ChatClient.Builder chatClientBuilder,
             @Value("${spring.ai.openai.api-key:}") String openAiApiKey,
-            @Value("${spring.ai.openai.chat.model:gpt-5-mini}") String openAiModel,
+            @Value("${spring.ai.openai.chat.options.model:gpt-4o-mini}") String openAiModel,
+            @Value("${spring.ai.openai.chat.options.max-tokens:8000}") int openAiMaxTokens,
+            @Value("${resumemate.ai.request-timeout-seconds:300}") int aiRequestTimeoutSeconds,
+            @Value("${resumemate.ai.resume-generation-timeout-seconds:900}") int resumeGenerationTimeoutSeconds,
             @Value("${resumemate.redis.related-jobs-ttl-seconds:600}") long relatedJobsTtlSeconds
     ) {
         this.resumeDataService = resumeDataService;
@@ -119,15 +133,15 @@ public class ResumeAiService {
         this.bossJobCrawlerService = bossJobCrawlerService;
         this.resumeRagService = resumeRagService;
         this.redisSupportService = redisSupportService;
+        this.pointService = pointService;
         this.relatedJobsCacheTtl = Duration.ofSeconds(Math.max(1, relatedJobsTtlSeconds));
         this.objectMapper = new ObjectMapper();
-        this.openAiBaseUrl = openAiBaseUrl;
+        this.chatClient = chatClientBuilder.build();
         this.openAiApiKey = openAiApiKey;
         this.openAiModel = openAiModel;
-        HttpClient.Builder httpClientBuilder = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(20));
-        proxySelectorFromEnvironment().ifPresent(httpClientBuilder::proxy);
-        this.httpClient = httpClientBuilder.build();
+        this.openAiMaxTokens = Math.max(512, openAiMaxTokens);
+        this.aiRequestTimeoutSeconds = Math.max(60, aiRequestTimeoutSeconds);
+        this.resumeGenerationTimeoutSeconds = Math.max(60, resumeGenerationTimeoutSeconds);
     }
 
     public HelpAssistantAnswer answerHelpQuestion(HelpAssistantRequest request) {
@@ -140,6 +154,7 @@ public class ResumeAiService {
                     false
             );
         }
+        spendPoints("HELP_ASSISTANT", "AI 帮助中心问答");
         String ragContext = resumeRagService.retrieveContext("ResumeMate 帮助中心\n" + question, 5);
         List<String> references = ragReferences(ragContext);
         if (hasText(openAiApiKey)) {
@@ -160,6 +175,7 @@ public class ResumeAiService {
         if (rawText.isBlank()) {
             return emptyJdAnalysis();
         }
+        spendPoints("JD_ANALYSIS", "岗位 JD 分析");
         resumeRagService.rememberJobDescription(
                 request == null ? "" : request.title(),
                 request == null ? "" : request.company(),
@@ -206,6 +222,7 @@ public class ResumeAiService {
                     new AdviceStep("补充目标JD", "粘贴岗位职责和任职要求后，匹配结果会基于所选简历重新计算。")
             );
         }
+        spendPoints("MATCH_ANALYSIS", "岗位匹配分析");
 
         List<String> jdKeywords = extractKeywords(jdText + " " + targetRole);
         String resumeText = reviewTextOf(archive);
@@ -280,6 +297,9 @@ public class ResumeAiService {
             resumeText = resumeText(resume);
         }
         String resolvedRole = choose(targetRole, resume == null ? "" : resume.title());
+        if (hasText(resumeText)) {
+            spendPoints("RESUME_OPTIMIZATION", "简历优化建议");
+        }
         if (hasText(openAiApiKey) && hasText(resumeText)) {
             try {
                 return optimizeResumeWithAi(resolvedRole, resumeText);
@@ -299,6 +319,7 @@ public class ResumeAiService {
         if (!hasText(resumeText)) {
             return List.of();
         }
+        spendPoints("SKILL_EXTRACTION", "专业技能提取");
         if (hasText(openAiApiKey)) {
             try {
                 return extractSkillsWithAi(targetRole, resumeText);
@@ -317,6 +338,7 @@ public class ResumeAiService {
                 .filter(item -> id.equals(clean(item.id())))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("项目不存在: " + id));
+        spendPoints("PROJECT_OPTIMIZATION", "项目经历优化");
         if (hasText(openAiApiKey)) {
             try {
                 return optimizeProjectWithAi(project);
@@ -335,7 +357,7 @@ public class ResumeAiService {
                 "targetRole", safe(targetRole),
                 "resumeText", compactForPrompt(resumeText, 9000)
         ));
-        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 60)));
+        JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<OptimizeSuggestion> suggestions = new ArrayList<>();
         root.path("suggestions").forEach(item -> {
             String tag = choose(item.path("tag").asText(), "简历表达");
@@ -420,7 +442,7 @@ public class ResumeAiService {
                 "targetRole", safe(targetRole),
                 "resumeText", compactForPrompt(resumeText, 8000)
         ));
-        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 45)));
+        JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<SkillItem> skills = new ArrayList<>();
         root.path("skills").forEach(item -> {
             String name = clean(item.path("name").asText());
@@ -447,7 +469,7 @@ public class ResumeAiService {
                 "responsibilities", String.join("；", safeList(project.responsibilities())),
                 "highlights", String.join("；", safeList(project.highlights()))
         ));
-        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 60)));
+        JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         String description = choose(root.path("description").asText(), project.description());
         List<String> responsibilities = textList(root.path("responsibilities"), 6);
         List<String> highlights = textList(root.path("highlights"), 6);
@@ -529,6 +551,7 @@ public class ResumeAiService {
                     List.of("缺少可分析的简历内容。")
             );
         }
+        spendPoints("RESUME_REVIEW", "简历 AI 评分");
         ResumeArchive archive = resumeDataService.getResumeArchive(id);
         String resumeText = reviewTextOf(archive);
         ResumeReview review;
@@ -573,6 +596,7 @@ public class ResumeAiService {
         if (cached.isPresent()) {
             return cached.get();
         }
+        spendPoints("RELATED_JOBS", "相关岗位搜索与推荐");
         String resumeText = reviewTextOf(archive);
         JobKeywordPlan keywordPlan = recommendJobKeywords(archive, resumeText);
         JobSearchAggregation aggregation = searchJobsByKeywords(keywordPlan, searchLimit);
@@ -647,8 +671,7 @@ public class ResumeAiService {
                 "position", safe(archive.position()),
                 "resumeText", compactForPrompt(resumeText, 7000)
         ));
-        String content = callChatCompletion(systemPrompt, userPrompt, 45);
-        JsonNode root = objectMapper.readTree(stripJsonFence(content));
+        JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<String> keywords = new ArrayList<>();
         root.path("keywords").forEach(item -> {
             String keyword = item.isTextual() ? item.asText() : item.path("keyword").asText();
@@ -768,6 +791,7 @@ public class ResumeAiService {
         PersonalProfile profile = request == null || request.profile() == null
                 ? resumeDataService.getProfile()
                 : request.profile();
+        spendPoints("PROFILE_DIAGNOSIS", "个人资料 AI 诊断");
         if (hasText(openAiApiKey)) {
             try {
                 return diagnoseProfileWithAi(profile);
@@ -785,6 +809,7 @@ public class ResumeAiService {
         PersonalProfile profile = request == null || request.profile() == null
                 ? resumeDataService.getProfile()
                 : request.profile();
+        spendPoints("PROFILE_INTRODUCTION", "AI 撰写个人简介");
         if (hasText(openAiApiKey)) {
             try {
                 return writeProfileIntroductionWithAi(profile);
@@ -798,60 +823,110 @@ public class ResumeAiService {
         return localProfileIntroduction(profile, "未配置AI密钥，已根据当前资料生成。");
     }
 
-    public ResumeDocumentData generateResume(GenerateResumeRequest request) {
+    public ResumeGenerationResult generateResume(GenerateResumeRequest request) {
+        return generateResume(request, progress -> {
+        });
+    }
+
+    public ResumeGenerationResult generateResume(
+            GenerateResumeRequest request,
+            Consumer<ResumeGenerationProgress> progressListener
+    ) {
+        long startedAt = System.nanoTime();
         String targetRole = clean(request == null ? "" : request.targetRole());
         String templateTitle = clean(request == null ? "" : request.templateTitle());
-        ResumeDocumentData resume = resumeDataService.buildResumeFromCurrentData(targetRole);
         List<ResumeGenerationAnswer> answers = safeList(request == null ? null : request.answers());
-        if (!answers.isEmpty()) {
-            try {
-                resume = enrichResumeWithGuidance(resume, targetRole, answers);
-            } catch (RuntimeException | IOException | InterruptedException error) {
-                if (error instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                }
-                resume = appendGuidanceNotes(resume, answers);
+        reportProgress(progressListener, new ResumeGenerationProgress("content", 8, "正在读取你的个人资料、教育经历、项目和技能。"));
+        log.info("Resume generation started: role={}, template={}, answers={}, aiConfigured={}",
+                targetRole, templateTitle, answers.size(), hasText(openAiApiKey));
+        log.info("Resume source data loading started: role={}", targetRole);
+        ResumeDocumentData resume = resumeDataService.buildResumeFromCurrentData(targetRole);
+        reportProgress(progressListener, new ResumeGenerationProgress("content", 18, "资料读取完成，正在准备 AI 优化内容。"));
+        log.info("Resume source data loading completed: role={}, elapsedMs={}", targetRole, elapsedMillis(startedAt));
+        try {
+            reportProgress(progressListener, new ResumeGenerationProgress("content", 25, "AI 正在分析岗位要求并重写简历内容，这一步可能需要较长时间。"));
+            log.info("Resume content optimization started: role={}", targetRole);
+            resume = enrichResumeWithGuidance(resume, targetRole, answers);
+            reportProgress(progressListener, new ResumeGenerationProgress("content", 58, "AI 内容优化完成，正在排版简历。"));
+            log.info("Resume content optimization completed: role={}, elapsedMs={}", targetRole, elapsedMillis(startedAt));
+        } catch (RuntimeException | IOException | InterruptedException error) {
+            if (error instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
             }
+            log.error("Resume content optimization failed: role={}, elapsedMs={}, reason={}",
+                    targetRole, elapsedMillis(startedAt), safeErrorMessage(error), error);
+            throw new IllegalStateException(
+                    "AI简历优化失败：" + safeErrorMessage(error)
+                            + "。本次没有使用未经优化的原始资料，请检查AI配置或稍后重试。",
+                    error
+            );
         }
+        reportProgress(progressListener, new ResumeGenerationProgress("pdf", 72, "正在生成 PDF 并保存到你的简历库。"));
         ResumeDocumentData saved = resumeDataService.saveGeneratedResume(resume);
-        resumeDataService.archiveGeneratedResume(saved, templateTitle, targetRole);
-        return saved;
+        ResumeArchive archive = resumeDataService.archiveGeneratedResume(saved, templateTitle, targetRole);
+        reportProgress(progressListener, new ResumeGenerationProgress("save", 88, "PDF 已保存，正在进行岗位匹配评定。"));
+        log.info("Resume generation archived: archiveId={}, role={}, elapsedMs={}",
+                archive.id(), targetRole, elapsedMillis(startedAt));
+        return new ResumeGenerationResult(saved, null, archive.id());
+    }
+
+    public record ResumeGenerationProgress(String stage, int progress, String message) {
+    }
+
+    private void reportProgress(Consumer<ResumeGenerationProgress> listener, ResumeGenerationProgress progress) {
+        if (listener == null || progress == null) {
+            return;
+        }
+        try {
+            listener.accept(progress);
+        } catch (RuntimeException error) {
+            log.warn("Resume generation progress update failed: {}", error.getMessage());
+        }
     }
 
     public ResumeGenerationGuidance guideResumeGeneration(ResumeGenerationGuidanceRequest request) {
         String targetRole = clean(request == null ? "" : request.targetRole());
-        ResumeDocumentData resume = resumeDataService.buildResumeFromCurrentData(targetRole);
+        ResumeDocumentData resume = request != null && request.currentResume() != null
+                ? request.currentResume()
+                : resumeDataService.buildResumeFromCurrentData(targetRole);
         List<ResumeGenerationAnswer> answers = safeList(request == null ? null : request.answers());
+        boolean deepen = request != null && Boolean.TRUE.equals(request.deepen());
+        spendPoints("RESUME_GUIDANCE", deepen ? "AI 深度引导补充简历信息" : "AI 简历生成引导");
         if (hasText(openAiApiKey)) {
             try {
-                return guideResumeGenerationWithAi(resume, targetRole, answers);
+                return guideResumeGenerationWithAi(resume, targetRole, answers, deepen);
             } catch (RuntimeException | IOException | InterruptedException error) {
                 if (error instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
-                return localResumeGenerationGuidance(resume, targetRole, answers,
+                return localResumeGenerationGuidance(resume, targetRole, answers, deepen,
                         "AI暂时不可用，先用当前资料完成引导。你补充的内容仍会用于本次简历生成。");
             }
         }
-        return localResumeGenerationGuidance(resume, targetRole, answers,
+        return localResumeGenerationGuidance(resume, targetRole, answers, deepen,
                 "当前未配置AI密钥，先根据简历完整度进行引导。你补充的内容仍会用于本次简历生成。");
     }
 
     private ResumeGenerationGuidance guideResumeGenerationWithAi(
             ResumeDocumentData resume,
             String targetRole,
-            List<ResumeGenerationAnswer> answers
+            List<ResumeGenerationAnswer> answers,
+            boolean deepen
     ) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("resume-generation-guidance-system.txt");
         String userPrompt = promptTemplateService.render("resume-generation-guidance-user.txt", Map.of(
                 "targetRole", safe(targetRole),
                 "resumeText", compactForPrompt(resumeText(resume), 9000),
                 "answers", compactForPrompt(generationAnswersText(answers), 7000),
-                "progress", String.valueOf(resumeCompleteness(resume))
+                "progress", String.valueOf(resumeCompleteness(resume)),
+                "deepeningMode", deepen ? "是。上一版评分偏低，本轮必须继续挖掘新的项目证据、技术深度或量化成果，除非确实没有可补充事实，否则不要直接返回 READY。" : "否。资料足够时可以直接返回 READY。"
         ));
-        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 60)));
+        JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         boolean ready = root.path("ready").asBoolean(false);
         List<ResumeGenerationQuestion> questions = generationQuestions(root.path("questions"));
+        if (deepen && ready && questions.isEmpty()) {
+            throw new IOException("深度挖掘模式需要继续获取新的经历证据");
+        }
         if (!ready && questions.isEmpty()) {
             throw new IOException("OpenAI response has no usable generation questions");
         }
@@ -868,11 +943,14 @@ public class ResumeAiService {
             ResumeDocumentData resume,
             String targetRole,
             List<ResumeGenerationAnswer> answers,
+            boolean deepen,
             String message
     ) {
         int answeredCount = safeList(answers).stream().filter(answer -> hasText(answer == null ? "" : answer.answer())).toList().size();
-        int progress = Math.max(resumeCompleteness(resume), Math.min(95, answeredCount * 18));
-        if (isResumeReady(resume) || answeredCount >= 3) {
+        int progress = deepen
+                ? Math.min(95, Math.max(resumeCompleteness(resume), answeredCount * 18))
+                : Math.max(resumeCompleteness(resume), Math.min(95, answeredCount * 18));
+        if (!deepen && (isResumeReady(resume) || answeredCount >= 3)) {
             return new ResumeGenerationGuidance(
                     "READY",
                     "本地规则返回",
@@ -885,7 +963,27 @@ public class ResumeAiService {
                 .filter(answer -> answer != null && hasText(answer.answer()))
                 .map(ResumeGenerationAnswer::questionId)
                 .collect(java.util.stream.Collectors.toSet());
+        if (deepen && answeredIds.containsAll(Set.of("impact-proof", "technical-depth", "role-contribution"))) {
+            return new ResumeGenerationGuidance(
+                    "READY",
+                    "本地规则返回",
+                    "已经完成一轮深度挖掘，可以重新生成简历。",
+                    List.of(),
+                    Math.max(progress, 90)
+            );
+        }
         List<ResumeGenerationQuestion> questions = new ArrayList<>();
+        if (deepen) {
+            addGenerationQuestion(questions, answeredIds, "impact-proof", "量化成果",
+                    "这段经历最终带来了什么变化？请尽量描述数量、耗时、性能、效率、覆盖范围或用户反馈；没有数字也可以说明前后差异。",
+                    "只描述真实观察到的结果，不确定的数字不要猜。", "例如：处理时间从……变为……，或让……流程减少了……步骤。");
+            addGenerationQuestion(questions, answeredIds, "technical-depth", "技术深度",
+                    "在这段经历中，你亲自解决过最棘手的技术问题是什么？当时为什么选择这个方案，具体如何落地？",
+                    "请说明问题、技术选择和你的实际操作，不要只罗列技术名词。", "例如：遇到……问题，我通过……定位并采用……解决。");
+            addGenerationQuestion(questions, answeredIds, "role-contribution", "个人贡献",
+                    "如果把这段经历拆开，你本人独立完成了哪些部分？哪些部分是与他人协作完成的？",
+                    "突出你的具体贡献，避免只描述团队做了什么。", "例如：我独立负责……，并与……协作完成……。");
+        }
         if (safeList(resume.projects()).isEmpty() && safeList(resume.work()).isEmpty()) {
             addGenerationQuestion(questions, answeredIds, "project-evidence", "项目经历",
                     "请挑一个与你想投递岗位最相关的项目，说明项目要解决什么问题、你负责什么、用了哪些技术、最后结果如何？",
@@ -901,16 +999,22 @@ public class ResumeAiService {
                     "围绕「" + choose(targetRole, "目标岗位") + "」，你真正使用过哪些技术或工具？分别在哪个场景中用过？",
                     "只填写真实使用过的技术，不需要罗列没有实践的关键词。", "例如：在……项目中使用过……，主要用于……");
         }
-        if (questions.size() < 3) {
+        if (questions.size() < 5) {
             addGenerationQuestion(questions, answeredIds, "collaboration-result", "协作成果",
                     "有没有一次你和同学、同事或其他成员协作完成任务的经历？你具体承担了什么，结果怎样？",
                     "可以是课程设计、实习任务、社团项目或个人项目。", "例如：我负责……，和……协作，最终……");
+        }
+        if (questions.size() < 5) {
+            addGenerationQuestion(questions, answeredIds, "skill-scenario", "技术栈场景",
+                    "请从最熟悉的一项语言或技术说起：你实际使用过哪些框架、组件或工具？在哪个项目中解决了什么问题？",
+                    "不要只写技术名称，请说明语言、框架、使用场景和你亲自完成的部分。",
+                    "例如：使用 Python 的 Flask/FastAPI 开发……接口，负责……并解决了……问题。");
         }
         return new ResumeGenerationGuidance(
                 "QUESTIONS",
                 "本地规则返回",
                 message.trim(),
-                List.copyOf(questions.stream().limit(3).toList()),
+                List.copyOf(questions.stream().limit(5).toList()),
                 progress
         );
     }
@@ -946,7 +1050,7 @@ public class ResumeAiService {
                 }
             });
         }
-        return List.copyOf(questions.stream().limit(3).toList());
+        return List.copyOf(questions.stream().limit(5).toList());
     }
 
     private ResumeDocumentData enrichResumeWithGuidance(
@@ -955,7 +1059,7 @@ public class ResumeAiService {
             List<ResumeGenerationAnswer> answers
     ) throws IOException, InterruptedException {
         if (!hasText(openAiApiKey)) {
-            return appendGuidanceNotes(current, answers);
+            throw new IOException("未配置OPENAI_API_KEY，无法进行AI内容优化");
         }
         String systemPrompt = promptTemplateService.load("resume-generation-enhancement-system.txt");
         String userPrompt = promptTemplateService.render("resume-generation-enhancement-user.txt", Map.of(
@@ -964,22 +1068,151 @@ public class ResumeAiService {
                 "resumeText", compactForPrompt(resumeText(current), 9000),
                 "answers", compactForPrompt(generationAnswersText(answers), 8000)
         ));
-        JsonNode root = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 75)));
+        JsonNode root = callJsonCompletion(systemPrompt, userPrompt, resumeGenerationTimeoutSeconds);
         JsonNode resumeNode = root.has("resume") ? root.path("resume") : root;
-        ResumeDocumentData enhanced = objectMapper.treeToValue(resumeNode, ResumeDocumentData.class);
+        ResumeDocumentData enhanced = parseResumeEnhancement(current, resumeNode, targetRole);
         if (enhanced == null) {
-            throw new IOException("OpenAI response has no usable resume");
+            throw new IOException("AI返回中没有可用的简历优化内容");
         }
-        return mergeGuidedResume(current, enhanced, targetRole);
+        ResumeDocumentData merged = mergeGuidedResume(current, enhanced, targetRole);
+        if (!hasMeaningfulEnhancement(current, merged, answers)) {
+            throw new IOException("AI返回的简历没有产生有效优化，已停止生成");
+        }
+        return merged;
+    }
+
+    private ResumeDocumentData parseResumeEnhancement(
+            ResumeDocumentData current,
+            JsonNode node,
+            String targetRole
+    ) throws IOException {
+        if (node == null || !node.isObject()) {
+            throw new IOException("AI返回的简历优化内容不是对象");
+        }
+        // 兼容旧格式，同时优先使用只返回变更字段的紧凑格式，降低模型输出耗时。
+        if (node.has("contacts") || node.has("education") || node.has("educations")) {
+            ResumeDocumentData fullResume = objectMapper.treeToValue(node, ResumeDocumentData.class);
+            return fullResume == null ? null : fullResume;
+        }
+        String summary = choose(node.path("summary").asText(), current.summary());
+        List<String> skills = node.has("skills")
+                ? textList(node.path("skills"), 12)
+                : safeList(current.skills());
+        List<ProjectItem> projects = mergeProjectPatches(current.projects(), node.path("projects"), node.path("newProjects"));
+        List<WorkItem> work = mergeWorkPatches(current.work(), node.path("work"), node.path("newWork"));
+        if (!hasText(summary) && skills.isEmpty() && projects.isEmpty() && work.isEmpty()) {
+            throw new IOException("AI返回中没有可用的简历优化字段");
+        }
+        return new ResumeDocumentData(
+                current.name(),
+                choose(targetRole, current.title()),
+                safeList(current.contacts()),
+                summary,
+                skills,
+                projects,
+                work,
+                current.education(),
+                safeList(current.educations()),
+                current.photoUrl(),
+                current.photoStorageKey()
+        );
+    }
+
+    private List<ProjectItem> mergeProjectPatches(
+            List<ProjectItem> current,
+            JsonNode patches,
+            JsonNode newProjects
+    ) {
+        List<ProjectItem> merged = new ArrayList<>(safeList(current));
+        if (patches != null && patches.isArray()) {
+            patches.forEach(item -> {
+                int index = item.path("index").canConvertToInt() ? item.path("index").asInt(-1) : -1;
+                List<String> bullets = textList(item.path("bullets"), 5);
+                if (index >= 0 && index < merged.size()) {
+                    ProjectItem existing = merged.get(index);
+                    merged.set(index, new ProjectItem(
+                            choose(item.path("name").asText(), existing.name()),
+                            choose(item.path("role").asText(), existing.role()),
+                            choose(item.path("period").asText(), existing.period()),
+                            bullets.isEmpty() ? safeList(existing.bullets()) : bullets
+                    ));
+                }
+            });
+        }
+        addNewProjects(merged, newProjects);
+        return List.copyOf(merged);
+    }
+
+    private void addNewProjects(List<ProjectItem> projects, JsonNode newProjects) {
+        if (newProjects == null || !newProjects.isArray()) {
+            return;
+        }
+        newProjects.forEach(item -> {
+            String name = clean(item.path("name").asText());
+            List<String> bullets = textList(item.path("bullets"), 5);
+            if (hasText(name) && !bullets.isEmpty()) {
+                projects.add(new ProjectItem(
+                        name,
+                        clean(item.path("role").asText()),
+                        clean(item.path("period").asText()),
+                        bullets
+                ));
+            }
+        });
+    }
+
+    private List<WorkItem> mergeWorkPatches(
+            List<WorkItem> current,
+            JsonNode patches,
+            JsonNode newWork
+    ) {
+        List<WorkItem> merged = new ArrayList<>(safeList(current));
+        if (patches != null && patches.isArray()) {
+            patches.forEach(item -> {
+                int index = item.path("index").canConvertToInt() ? item.path("index").asInt(-1) : -1;
+                List<String> bullets = textList(item.path("bullets"), 5);
+                if (index >= 0 && index < merged.size()) {
+                    WorkItem existing = merged.get(index);
+                    merged.set(index, new WorkItem(
+                            choose(item.path("company").asText(), existing.company()),
+                            choose(item.path("period").asText(), existing.period()),
+                            choose(item.path("role").asText(), existing.role()),
+                            bullets.isEmpty() ? safeList(existing.bullets()) : bullets
+                    ));
+                }
+            });
+        }
+        addNewWork(merged, newWork);
+        return List.copyOf(merged);
+    }
+
+    private void addNewWork(List<WorkItem> work, JsonNode newWork) {
+        if (newWork == null || !newWork.isArray()) {
+            return;
+        }
+        newWork.forEach(item -> {
+            String company = clean(item.path("company").asText());
+            String role = clean(item.path("role").asText());
+            List<String> bullets = textList(item.path("bullets"), 5);
+            if ((hasText(company) || hasText(role)) && !bullets.isEmpty()) {
+                work.add(new WorkItem(
+                        company,
+                        clean(item.path("period").asText()),
+                        role,
+                        bullets
+                ));
+            }
+        });
     }
 
     private ResumeDocumentData mergeGuidedResume(ResumeDocumentData current, ResumeDocumentData enhanced, String targetRole) {
+        List<String> skills = safeList(enhanced.skills()).isEmpty() ? safeList(current.skills()) : safeList(enhanced.skills());
         return new ResumeDocumentData(
                 choose(enhanced.name(), current.name()),
                 choose(targetRole, choose(enhanced.title(), current.title())),
                 safeList(current.contacts()),
                 choose(enhanced.summary(), current.summary()),
-                safeList(enhanced.skills()).isEmpty() ? safeList(current.skills()) : safeList(enhanced.skills()),
+                normalizeSkillExpressions(skills),
                 safeList(enhanced.projects()).isEmpty() ? safeList(current.projects()) : safeList(enhanced.projects()),
                 safeList(enhanced.work()).isEmpty() ? safeList(current.work()) : safeList(enhanced.work()),
                 hasEducationContent(enhanced.education()) ? enhanced.education() : current.education(),
@@ -989,27 +1222,104 @@ public class ResumeAiService {
         );
     }
 
+    private List<String> normalizeSkillExpressions(List<String> skills) {
+        List<String> values = new ArrayList<>(new LinkedHashSet<>(safeList(skills).stream()
+                .map(this::clean)
+                .filter(this::hasText)
+                .toList()));
+        values = combineSkillFamily(values, "Python", List.of("Flask", "FastAPI", "Django"));
+        values = combineSkillFamily(values, "Java", List.of(
+                "Spring Boot", "Spring Cloud", "Spring MVC", "Spring Security", "MyBatis", "MyBatis-Plus", "JPA", "Hibernate"
+        ));
+        values = combineSkillFamily(values, "JavaScript", List.of("Vue", "Vue.js", "Vue 3", "React", "TypeScript", "Node.js"));
+        values = combineSkillFamily(values, "Go", List.of("Gin", "GORM", "Go-Zero"));
+        return List.copyOf(values);
+    }
+
+    private List<String> combineSkillFamily(List<String> skills, String language, List<String> relatedSkills) {
+        int languageIndex = -1;
+        for (int index = 0; index < skills.size(); index++) {
+            if (sameSkill(skills.get(index), language)) {
+                languageIndex = index;
+                break;
+            }
+        }
+        if (languageIndex < 0) {
+            return skills;
+        }
+
+        List<String> matched = new ArrayList<>();
+        for (String skill : skills) {
+            for (String relatedSkill : relatedSkills) {
+                if (sameSkill(skill, relatedSkill) && matched.stream().noneMatch(item -> sameSkill(item, relatedSkill))) {
+                    matched.add(relatedSkill);
+                    break;
+                }
+            }
+        }
+        if (matched.isEmpty()) {
+            return skills;
+        }
+
+        String combined = language + "（" + String.join("、", matched) + "）";
+        List<String> normalized = new ArrayList<>();
+        for (int index = 0; index < skills.size(); index++) {
+            String skill = skills.get(index);
+            if (index == languageIndex) {
+                normalized.add(combined);
+            } else if (relatedSkills.stream().noneMatch(relatedSkill -> sameSkill(skill, relatedSkill))) {
+                normalized.add(skill);
+            }
+        }
+        return normalized;
+    }
+
+    private boolean sameSkill(String first, String second) {
+        return clean(first).toLowerCase(Locale.ROOT).replaceAll("[\\s._/-]+", "")
+                .equals(clean(second).toLowerCase(Locale.ROOT).replaceAll("[\\s._/-]+", ""));
+    }
+
     private boolean hasEducationContent(Education education) {
         return education != null && (hasText(education.school()) || hasText(education.major()) || hasText(education.period()));
     }
 
-    private ResumeDocumentData appendGuidanceNotes(ResumeDocumentData resume, List<ResumeGenerationAnswer> answers) {
-        String notes = safeList(answers).stream()
-                .filter(answer -> answer != null && hasText(answer.answer()))
-                .map(answer -> answer.answer().trim())
-                .filter(this::hasText)
-                .reduce((first, second) -> first + "\n" + second)
-                .orElse("");
-        if (!hasText(notes)) {
-            return resume;
+    private boolean hasMeaningfulEnhancement(
+            ResumeDocumentData current,
+            ResumeDocumentData enhanced,
+            List<ResumeGenerationAnswer> answers
+    ) {
+        boolean contentChanged = !sameText(current.summary(), enhanced.summary())
+                || !safeList(current.skills()).equals(safeList(enhanced.skills()))
+                || !safeList(current.projects()).equals(safeList(enhanced.projects()))
+                || !safeList(current.work()).equals(safeList(enhanced.work()))
+                || !sameEducation(current.education(), enhanced.education())
+                || !safeList(current.educations()).equals(safeList(enhanced.educations()));
+        if (!contentChanged) {
+            return false;
         }
-        String summary = clean(resume.summary());
-        String merged = hasText(summary) ? summary + "\n\n补充经历：" + notes : "补充经历：" + notes;
-        return new ResumeDocumentData(
-                resume.name(), resume.title(), safeList(resume.contacts()), compactForAnswer(merged, 1800),
-                safeList(resume.skills()), safeList(resume.projects()), safeList(resume.work()), resume.education(),
-                safeList(resume.educations()), resume.photoUrl(), resume.photoStorageKey()
-        );
+        String enhancedText = resumeText(enhanced);
+        return safeList(answers).stream()
+                .filter(answer -> answer != null && hasText(answer.answer()))
+                .map(ResumeGenerationAnswer::answer)
+                .map(String::trim)
+                .filter(answer -> answer.length() >= 24)
+                .noneMatch(answer -> containsIgnoreCase(enhancedText, answer));
+    }
+
+    private boolean sameText(String first, String second) {
+        return clean(first).replaceAll("\\s+", "").equals(clean(second).replaceAll("\\s+", ""));
+    }
+
+    private boolean sameEducation(Education first, Education second) {
+        if (first == second) {
+            return true;
+        }
+        if (first == null || second == null) {
+            return false;
+        }
+        return sameText(first.school(), second.school())
+                && sameText(first.major(), second.major())
+                && sameText(first.period(), second.period());
     }
 
     private String generationAnswersText(List<ResumeGenerationAnswer> answers) {
@@ -1051,7 +1361,7 @@ public class ResumeAiService {
                 "question", question,
                 "ragContext", compactForPrompt(ragContext, 5000)
         ));
-        String answer = compactForAnswer(callChatCompletion(systemPrompt, userPrompt, 45), 600);
+        String answer = compactForAnswer(callChatCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds), 600);
         if (!hasText(answer)) {
             throw new IOException("OpenAI response content is empty");
         }
@@ -1105,8 +1415,7 @@ public class ResumeAiService {
                 "company", safe(request.company()),
                 "rawDescription", safe(request.rawDescription())
         ));
-        String content = callChatCompletion(systemPrompt, userPrompt, 45);
-        JsonNode analysis = objectMapper.readTree(stripJsonFence(content));
+        JsonNode analysis = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<JdSkill> skills = parseJdSkills(analysis.path("skills"));
         List<String> keywords = textList(analysis.path("keywords"), 12);
         if (keywords.isEmpty()) {
@@ -1536,8 +1845,7 @@ public class ResumeAiService {
                 "resumeText", compactForPrompt(resumeText, 9000),
                 "ragContext", compactForPrompt(ragContext, 5000)
         ));
-        String content = callChatCompletion(systemPrompt, userPrompt, 60);
-        JsonNode node = objectMapper.readTree(stripJsonFence(content));
+        JsonNode node = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         int score = clamp(node.path("score").canConvertToInt() ? node.path("score").asInt() : 0, 0, 100);
         List<String> strengths = textList(node.path("strengths"), 6);
         List<String> suggestions = textList(node.path("suggestions"), 8);
@@ -1689,8 +1997,7 @@ public class ResumeAiService {
                 "education", safe(profile.education()),
                 "introduction", safe(profile.introduction())
         ));
-        String content = callChatCompletion(systemPrompt, userPrompt, 45);
-        JsonNode diagnosis = objectMapper.readTree(stripJsonFence(content));
+        JsonNode diagnosis = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<String> tips = new ArrayList<>();
         diagnosis.path("tips").forEach(item -> {
             if (hasText(item.asText())) {
@@ -1713,7 +2020,7 @@ public class ResumeAiService {
                 "projects", compactForPrompt(projectContext(), 3200),
                 "skills", compactForPrompt(skillContext(), 1800)
         ));
-        JsonNode generation = objectMapper.readTree(stripJsonFence(callChatCompletion(systemPrompt, userPrompt, 45)));
+        JsonNode generation = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         String introduction = compactForAnswer(generation.path("introduction").asText(), 360);
         if (!hasText(introduction)) {
             throw new IOException("AI response introduction is empty");
@@ -1817,68 +2124,77 @@ public class ResumeAiService {
         }
     }
 
-    private String callChatCompletion(String systemPrompt, String userPrompt, int timeoutSeconds) throws IOException, InterruptedException {
-        Map<String, Object> payload = Map.of(
-                "model", openAiModel,
-                "messages", List.of(
-                        Map.of("role", "system", "content", systemPrompt),
-                        Map.of("role", "user", "content", userPrompt)
-                )
-        );
-        HttpRequest httpRequest = HttpRequest.newBuilder()
-                .uri(URI.create(chatCompletionsUrl()))
-                .timeout(Duration.ofSeconds(timeoutSeconds))
-                .header("Authorization", "Bearer " + openAiApiKey)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
-                .build();
-        HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IOException("OpenAI request failed: HTTP " + response.statusCode() + " " + compact(response.body()));
-        }
-        String content = objectMapper.readTree(response.body())
-                .path("choices")
-                .path(0)
-                .path("message")
-                .path("content")
-                .asText();
-        if (!hasText(content)) {
-            throw new IOException("OpenAI response content is empty");
-        }
-        return content;
-    }
-
-    private String chatCompletionsUrl() {
-        String base = openAiBaseUrl.endsWith("/") ? openAiBaseUrl.substring(0, openAiBaseUrl.length() - 1) : openAiBaseUrl;
-        return base.endsWith("/v1") ? base + "/chat/completions" : base + "/v1/chat/completions";
-    }
-
-    private java.util.Optional<ProxySelector> proxySelectorFromEnvironment() {
-        String proxy = firstPresent(
-                System.getenv("HTTPS_PROXY"),
-                System.getenv("https_proxy"),
-                System.getenv("HTTP_PROXY"),
-                System.getenv("http_proxy")
-        );
-        if (!hasText(proxy)) {
-            return java.util.Optional.empty();
-        }
+    private JsonNode callJsonCompletion(String systemPrompt, String userPrompt, int timeoutSeconds)
+            throws IOException, InterruptedException {
+        String content = callChatCompletion(systemPrompt, userPrompt, timeoutSeconds, true);
         try {
-            URI proxyUri = URI.create(proxy.contains("://") ? proxy : "http://" + proxy);
-            int port = proxyUri.getPort() > 0 ? proxyUri.getPort() : 80;
-            return java.util.Optional.of(ProxySelector.of(new InetSocketAddress(proxyUri.getHost(), port)));
-        } catch (IllegalArgumentException error) {
-            return java.util.Optional.empty();
+            return readJsonResponse(content);
+        } catch (IOException parseError) {
+            log.warn("Spring AI returned invalid structured output, retrying with JSON repair: {}",
+                    compact(parseError.getMessage()));
+            String repairSystem = "你是严格的 JSON 修复器。只输出一个完整、合法的 JSON 对象，不要输出 Markdown、解释或代码块。";
+            String repairUser = "请修复下面被截断或格式不完整的 AI 输出。保留已有字段和内容，无法恢复的字段使用空数组、空字符串或 0。\n\n"
+                    + compactForPrompt(content, 18000);
+            String repaired = callChatCompletion(repairSystem, repairUser, timeoutSeconds, true);
+            return readJsonResponse(repaired);
         }
     }
 
-    private String firstPresent(String... values) {
-        for (String value : values) {
-            if (hasText(value)) {
-                return value;
+    private String callChatCompletion(String systemPrompt, String userPrompt, int timeoutSeconds)
+            throws IOException, InterruptedException {
+        return callChatCompletion(systemPrompt, userPrompt, timeoutSeconds, false);
+    }
+
+    private String callChatCompletion(String systemPrompt, String userPrompt, int timeoutSeconds, boolean jsonOutput)
+            throws IOException, InterruptedException {
+        long startedAt = System.nanoTime();
+        log.info("Spring AI request started: model={}, structured={}, timeoutSeconds={}, promptChars={}",
+                openAiModel, jsonOutput, timeoutSeconds,
+                safe(systemPrompt).length() + safe(userPrompt).length());
+        var responseFuture = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            var request = chatClient.prompt()
+                    .system(systemPrompt)
+                    .user(userPrompt);
+            return request.call().content();
+        });
+        try {
+            String content = responseFuture.get(timeoutSeconds, TimeUnit.SECONDS);
+            log.info("Spring AI request returned: elapsedMs={}, responseChars={}",
+                    elapsedMillis(startedAt), content == null ? 0 : content.length());
+            if (!hasText(content)) {
+                throw new IOException("Spring AI response content is empty");
             }
+            return content;
+        } catch (TimeoutException error) {
+            responseFuture.cancel(true);
+            IOException timeout = new IOException("AI request timed out after " + timeoutSeconds + " seconds", error);
+            log.error("Spring AI request failed: elapsedMs={}, reason={}", elapsedMillis(startedAt), timeout.getMessage(), timeout);
+            throw timeout;
+        } catch (ExecutionException error) {
+            Throwable cause = error.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                log.error("Spring AI request failed: elapsedMs={}, reason={}",
+                        elapsedMillis(startedAt), safeErrorMessage(runtimeException), runtimeException);
+                throw runtimeException;
+            }
+            IOException requestFailure = new IOException("Spring AI request failed", cause);
+            log.error("Spring AI request failed: elapsedMs={}, reason={}",
+                    elapsedMillis(startedAt), requestFailure.getMessage(), requestFailure);
+            throw requestFailure;
+        } catch (InterruptedException error) {
+            responseFuture.cancel(true);
+            Thread.currentThread().interrupt();
+            log.error("Spring AI request interrupted: elapsedMs={}", elapsedMillis(startedAt), error);
+            throw error;
+        } catch (IOException error) {
+            log.error("Spring AI request failed: elapsedMs={}, reason={}",
+                    elapsedMillis(startedAt), safeErrorMessage(error), error);
+            throw error;
         }
-        return "";
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return Duration.ofNanos(Math.max(0, System.nanoTime() - startedAt)).toMillis();
     }
 
     private String stripJsonFence(String value) {
@@ -1888,6 +2204,69 @@ public class ResumeAiService {
             text = text.replaceFirst("\\s*```$", "");
         }
         return text;
+    }
+
+    private JsonNode readJsonResponse(String value) throws IOException {
+        String json = stripJsonFence(value);
+        try {
+            return objectMapper.readTree(json);
+        } catch (IOException originalError) {
+            String repaired = escapeJsonControlCharacters(json);
+            if (repaired.equals(json)) {
+                throw originalError;
+            }
+            try {
+                return objectMapper.readTree(repaired);
+            } catch (IOException repairedError) {
+                throw new IOException("AI返回JSON无法解析：" + compact(repairedError.getMessage()), repairedError);
+            }
+        }
+    }
+
+    private String escapeJsonControlCharacters(String json) {
+        StringBuilder repaired = new StringBuilder(json.length() + 32);
+        boolean inString = false;
+        boolean escaped = false;
+        for (int index = 0; index < json.length(); index++) {
+            char current = json.charAt(index);
+            if (!inString) {
+                repaired.append(current);
+                if (current == '"') {
+                    inString = true;
+                }
+                continue;
+            }
+            if (escaped) {
+                repaired.append(current);
+                escaped = false;
+                continue;
+            }
+            if (current == '\\') {
+                repaired.append(current);
+                escaped = true;
+                continue;
+            }
+            if (current == '"') {
+                repaired.append(current);
+                inString = false;
+                continue;
+            }
+            if (current < 0x20) {
+                switch (current) {
+                    case '\n' -> repaired.append("\\n");
+                    case '\r' -> repaired.append("\\r");
+                    case '\t' -> repaired.append("\\t");
+                    default -> repaired.append(String.format("\\u%04x", (int) current));
+                }
+            } else {
+                repaired.append(current);
+            }
+        }
+        return repaired.toString();
+    }
+
+    private void spendPoints(String featureCode, String description) {
+        pointService.spend(featureCode, description, UUID.randomUUID().toString());
     }
 
     private String choose(String candidate, String fallback) {
@@ -1907,6 +2286,14 @@ public class ResumeAiService {
     }
 
     private String safeErrorMessage(Throwable error) {
+        Throwable rootCause = error;
+        for (int depth = 0; depth < 8 && rootCause.getCause() != null; depth++) {
+            rootCause = rootCause.getCause();
+        }
+        String rootMessage = rootCause.getMessage();
+        if (hasText(rootMessage) && containsIgnoreCase(rootMessage, "timeout")) {
+            return "AI底层HTTP请求超时（Spring AI OpenAI客户端读取响应超时）";
+        }
         String message = error.getMessage();
         if (!hasText(message)) {
             message = error.getClass().getSimpleName();
