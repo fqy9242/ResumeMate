@@ -2,9 +2,11 @@ package top.codeflux.resumeMate.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
+import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Service
@@ -16,6 +18,7 @@ public class ResumeRagPromptService {
 
     private final ResumeRagService resumeRagService;
     private final PromptTemplateService promptTemplateService;
+    private final PromptTemplate advisorPromptTemplate;
 
     public ResumeRagPromptService(
             ResumeRagService resumeRagService,
@@ -23,6 +26,7 @@ public class ResumeRagPromptService {
     ) {
         this.resumeRagService = resumeRagService;
         this.promptTemplateService = promptTemplateService;
+        this.advisorPromptTemplate = new PromptTemplate(promptTemplateService.load("rag-advisor-user.txt"));
     }
 
     public RenderedRagPrompt render(
@@ -40,14 +44,21 @@ public class ResumeRagPromptService {
             int contextLimit,
             int maxContextLength
     ) {
-        String context = resumeRagService.retrieveContext(compact(retrievalQuery, 12000), contextLimit);
-        String promptContext = compact(context, Math.max(500, maxContextLength));
-        Map<String, String> values = new LinkedHashMap<>(variables == null ? Map.of() : variables);
-        values.put("ragContext", promptContext);
-        String content = promptTemplateService.render(templateName, values);
-        log.info("RAG prompt rendered: template={}, augmented={}, contextChars={}",
-                templateName, !promptContext.isBlank(), promptContext.length());
-        return new RenderedRagPrompt(content, promptContext, !promptContext.isBlank());
+        String content = promptTemplateService.render(templateName, variables == null ? Map.of() : variables);
+        String retrievalHint = compact(retrievalQuery, Math.max(500, maxContextLength));
+        if (!retrievalHint.isBlank()) {
+            content = "知识检索主题：" + retrievalHint + "\n\n" + content;
+        }
+        Advisor advisor = null;
+        if (resumeRagService.isEnabled()) {
+            advisor = QuestionAnswerAdvisor.builder(resumeRagService.vectorStore())
+                    .searchRequest(resumeRagService.advisorSearchRequest(contextLimit))
+                    .promptTemplate(advisorPromptTemplate)
+                    .build();
+        }
+        log.info("Spring AI RAG advisor prepared: template={}, advisor={}, topK={}",
+                templateName, advisor == null ? "disabled" : "QuestionAnswerAdvisor", contextLimit);
+        return new RenderedRagPrompt(content, advisor, advisor != null);
     }
 
     private String compact(String value, int maxLength) {
@@ -55,6 +66,6 @@ public class ResumeRagPromptService {
         return text.length() > maxLength ? text.substring(0, maxLength) : text;
     }
 
-    public record RenderedRagPrompt(String content, String context, boolean augmented) {
+    public record RenderedRagPrompt(String content, Advisor advisor, boolean augmented) {
     }
 }

@@ -13,9 +13,6 @@
 - 关键词覆盖率：{{baselineKeywordScore}}
 - 初步缺失项：{{baselineMissingSkills}}
 
-知识库检索参考（只用于岗位生态与评价方法，不得把参考经历、技能或成果算作用户证据）：
-{{ragContext}}
-
 请严格返回以下 JSON：
 {
   "skillScore": 0到100的整数,

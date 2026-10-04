@@ -107,6 +107,30 @@ public class ResumeRagRepository {
         );
     }
 
+    public List<ResumeKnowledgeChunk> findAll(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 10000));
+        return sql.query(
+                """
+                        SELECT id, user_id, scope, source_type, source_key, title, content, embedding_json, metadata_json
+                        FROM resume_rag_chunk
+                        ORDER BY updated_at ASC
+                        LIMIT ?
+                        """,
+                rowMapper,
+                safeLimit
+        );
+    }
+
+    public List<String> findSourceIds(String userId, String sourceType, String sourceKey) {
+        return sql.query(
+                "SELECT id FROM resume_rag_chunk WHERE user_id = ? AND source_type = ? AND source_key = ?",
+                (rs, rowNum) -> rs.getString("id"),
+                clean(userId, SYSTEM_USER_ID),
+                clean(sourceType, ""),
+                clean(sourceKey, "")
+        );
+    }
+
     public List<ResumeKnowledgeChunk> findWithoutEmbedding(int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 1000));
         return sql.query(

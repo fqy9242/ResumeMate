@@ -1,5 +1,2 @@
 用户问题：
 {{question}}
-
-系统参考资料：
-{{ragContext}}

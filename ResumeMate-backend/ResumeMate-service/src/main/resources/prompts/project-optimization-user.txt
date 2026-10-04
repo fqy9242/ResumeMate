@@ -6,7 +6,4 @@
 核心职责：{{responsibilities}}
 项目亮点：{{highlights}}
 
-知识库检索参考（只参考项目表述结构，不得补造技术、职责、数字或结果）：
-{{ragContext}}
-
 请严格返回 JSON 对象。

@@ -1,11 +1,15 @@
 package top.codeflux.resumeMate.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.SimpleVectorStore;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.DependsOn;
@@ -25,12 +29,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -41,24 +43,24 @@ public class ResumeRagService {
     private static final String SYSTEM_EXAMPLES_RESOURCE = "rag/resume-examples.md";
     private static final String SYSTEM_HELP_RESOURCE = "rag/help-center.md";
     private static final int MAX_INGEST_CHUNKS = 8;
-    private static final long REMOTE_EMBEDDING_RETRY_DELAY_MILLIS = 5 * 60 * 1000L;
+    private static final int MAX_INDEX_CHUNKS = 10000;
+    private static final TypeReference<Map<String, Object>> METADATA_TYPE = new TypeReference<>() {
+    };
 
     private final ResumeRagRepository resumeRagRepository;
-    private final ObjectProvider<EmbeddingModel> embeddingModelProvider;
     private final ResumeTextExtractionService textExtractionService;
     private final ObjectMapper objectMapper;
     private final TokenTextSplitter textSplitter;
+    private final ResumeRagEmbeddingModel embeddingModel;
+    private final VectorStore vectorStore;
     private final boolean enabled;
     private final boolean autoSeed;
     private final boolean autoImport;
     private final String importPath;
     private final int topK;
-    private final int maxCandidates;
+    private final int maxIndexChunks;
     private final int maxImportFiles;
-    private final boolean remoteEmbeddingEnabled;
-    private final boolean localEmbeddingFallbackEnabled;
-    private final int localEmbeddingDimensions;
-    private volatile long remoteEmbeddingRetryAfter;
+    private final double similarityThreshold;
 
     public ResumeRagService(
             ResumeRagRepository resumeRagRepository,
@@ -73,23 +75,30 @@ public class ResumeRagService {
             @Value("${resumemate.rag.max-import-files:80}") int maxImportFiles,
             @Value("${resumemate.rag.remote-embedding-enabled:false}") boolean remoteEmbeddingEnabled,
             @Value("${resumemate.rag.local-embedding-fallback-enabled:true}") boolean localEmbeddingFallbackEnabled,
-            @Value("${resumemate.rag.local-embedding-dimensions:384}") int localEmbeddingDimensions
+            @Value("${resumemate.rag.local-embedding-dimensions:384}") int localEmbeddingDimensions,
+            @Value("${resumemate.rag.remote-embedding-dimensions:1536}") int remoteEmbeddingDimensions,
+            @Value("${resumemate.rag.similarity-threshold:0.10}") double similarityThreshold
     ) {
         this.resumeRagRepository = resumeRagRepository;
-        this.embeddingModelProvider = embeddingModelProvider;
         this.textExtractionService = textExtractionService;
         this.objectMapper = new ObjectMapper();
-        this.textSplitter = new TokenTextSplitter();
+        this.textSplitter = TokenTextSplitter.builder().build();
         this.enabled = enabled;
         this.autoSeed = autoSeed;
         this.autoImport = autoImport;
         this.importPath = clean(importPath);
         this.topK = Math.max(1, Math.min(topK, 8));
-        this.maxCandidates = Math.max(20, Math.min(maxCandidates, 500));
+        this.maxIndexChunks = Math.min(MAX_INDEX_CHUNKS, Math.max(500, maxCandidates * 50));
         this.maxImportFiles = Math.max(1, Math.min(maxImportFiles, 500));
-        this.remoteEmbeddingEnabled = remoteEmbeddingEnabled;
-        this.localEmbeddingFallbackEnabled = localEmbeddingFallbackEnabled;
-        this.localEmbeddingDimensions = Math.max(128, Math.min(localEmbeddingDimensions, 2048));
+        this.similarityThreshold = Math.max(0, Math.min(similarityThreshold, 1));
+        this.embeddingModel = new ResumeRagEmbeddingModel(
+                embeddingModelProvider.getIfAvailable(),
+                remoteEmbeddingEnabled,
+                localEmbeddingFallbackEnabled,
+                Math.max(128, Math.min(localEmbeddingDimensions, 2048)),
+                Math.max(128, Math.min(remoteEmbeddingDimensions, 4096))
+        );
+        this.vectorStore = SimpleVectorStore.builder(this.embeddingModel).build();
     }
 
     @PostConstruct
@@ -97,6 +106,7 @@ public class ResumeRagService {
         seedSystemExamples();
         importKnowledgeFolder();
         backfillMissingEmbeddings();
+        rebuildVectorIndex();
     }
 
     public void seedSystemExamples() {
@@ -148,16 +158,34 @@ public class ResumeRagService {
         List<ResumeKnowledgeChunk> chunks = resumeRagRepository.findWithoutEmbedding(500);
         int updated = 0;
         for (ResumeKnowledgeChunk chunk : chunks) {
-            List<Double> embedding = embed(chunk.content());
+            List<Double> embedding = embeddingModel.embedAsList(chunk.content());
             if (!embedding.isEmpty()) {
                 resumeRagRepository.updateEmbedding(chunk.id(), embedding);
+                embeddingModel.remember(chunk.content(), embedding);
                 updated++;
             }
         }
         if (!chunks.isEmpty()) {
             log.info("RAG embedding backfill completed: candidates={}, updated={}, dimensions={}",
-                    chunks.size(), updated, updated == 0 ? 0 : localEmbeddingDimensions);
+                    chunks.size(), updated, updated == 0 ? 0 : embeddingModel.dimensions());
         }
+    }
+
+    private void rebuildVectorIndex() {
+        if (!enabled) {
+            return;
+        }
+        List<ResumeKnowledgeChunk> chunks = resumeRagRepository.findAll(maxIndexChunks);
+        if (chunks.isEmpty()) {
+            log.info("Spring AI vector index initialized: documents=0");
+            return;
+        }
+        for (ResumeKnowledgeChunk chunk : chunks) {
+            embeddingModel.remember(chunk.content(), chunk.embedding());
+        }
+        vectorStore.add(chunks.stream().map(this::toDocument).toList());
+        log.info("Spring AI vector index initialized: documents={}, dimensions={}",
+                chunks.size(), embeddingModel.dimensions());
     }
 
     public void rememberResumeArchive(ResumeArchive archive, String resumeText) {
@@ -177,7 +205,7 @@ public class ResumeRagService {
             return;
         }
         try {
-            resumeRagRepository.deleteSource(userId, "resume-archive", sourceKey);
+            deleteKnowledgeSource(userId, "resume-archive", sourceKey);
             List<String> chunks = splitText(content).stream().limit(MAX_INGEST_CHUNKS).toList();
             for (int i = 0; i < chunks.size(); i++) {
                 String title = choose(archive.position(), choose(archive.name(), "用户简历")) + " #" + (i + 1);
@@ -204,7 +232,7 @@ public class ResumeRagService {
         String userId = CurrentUserContext.currentUserId().orElse("");
         String sourceKey = clean(resumeDocumentId);
         if (!userId.isBlank() && !sourceKey.isBlank()) {
-            resumeRagRepository.deleteSource(userId, "resume-archive", sourceKey);
+            deleteKnowledgeSource(userId, "resume-archive", sourceKey);
         }
     }
 
@@ -227,7 +255,7 @@ public class ResumeRagService {
                 %s
                 """.formatted(resolvedTitle, resolvedCompany, jdText);
         try {
-            resumeRagRepository.deleteSource(userId, "job-description", sourceKey);
+            deleteKnowledgeSource(userId, "job-description", sourceKey);
             List<String> chunks = splitText(content).stream().limit(MAX_INGEST_CHUNKS).toList();
             for (int i = 0; i < chunks.size(); i++) {
                 upsertKnowledge(
@@ -295,7 +323,7 @@ public class ResumeRagService {
                 return;
             }
             String sourceKey = stableSourceKey(file.toAbsolutePath().normalize().toString());
-            resumeRagRepository.deleteSource(ResumeRagRepository.SYSTEM_USER_ID, "import-file", sourceKey);
+            deleteKnowledgeSource(ResumeRagRepository.SYSTEM_USER_ID, "import-file", sourceKey);
             List<String> chunks = splitText(text).stream().limit(MAX_INGEST_CHUNKS).toList();
             for (int i = 0; i < chunks.size(); i++) {
                 upsertKnowledge(
@@ -325,46 +353,53 @@ public class ResumeRagService {
         if (!enabled || clean(query).isBlank()) {
             return "";
         }
-        List<ResumeKnowledgeChunk> chunks = retrieveChunks(query, limit);
-        if (chunks.isEmpty()) {
+        List<Document> documents = retrieveDocuments(query, limit);
+        if (documents.isEmpty()) {
             return "";
         }
         StringBuilder builder = new StringBuilder();
         builder.append("以下内容来自 ResumeMate RAG 知识库，仅可参考结构、表达方式和量化思路，禁止复制不存在的经历或数据。\n");
-        for (int i = 0; i < chunks.size(); i++) {
-            ResumeKnowledgeChunk chunk = chunks.get(i);
+        for (int i = 0; i < documents.size(); i++) {
+            Document document = documents.get(i);
+            Map<String, Object> metadata = document.getMetadata();
+            String scope = clean(String.valueOf(metadata.getOrDefault("scope", "")));
+            String sourceType = clean(String.valueOf(metadata.getOrDefault("sourceType", "")));
+            String title = clean(String.valueOf(metadata.getOrDefault("title", "")));
             builder.append("\n【参考").append(i + 1).append("｜")
-                    .append("system".equals(chunk.scope()) ? "系统样例" : sourceLabel(chunk.sourceType()))
-                    .append("｜").append(clean(chunk.title())).append("】\n")
-                    .append(compact(chunk.content(), 900)).append('\n');
+                    .append("system".equals(scope) ? "系统样例" : sourceLabel(sourceType))
+                    .append("｜").append(title).append("】\n")
+                    .append(compact(document.getText(), 900)).append('\n');
         }
         return builder.toString();
     }
 
-    private List<ResumeKnowledgeChunk> retrieveChunks(String query, int limit) {
-        String userId = CurrentUserContext.currentUserId().orElse("");
-        List<ResumeKnowledgeChunk> candidates = resumeRagRepository.findVisible(userId, maxCandidates);
-        if (candidates.isEmpty()) {
-            log.info("RAG retrieval completed: candidates=0, selected=0, vectorDimensions=0");
+    List<Document> retrieveDocuments(String query, int limit) {
+        if (!enabled || clean(query).isBlank()) {
             return List.of();
         }
-        List<Double> queryEmbedding = embed(query);
         int safeLimit = Math.max(1, Math.min(limit, topK));
-        List<ResumeKnowledgeChunk> selected = candidates.stream()
-                .map(chunk -> new ScoredChunk(chunk, score(query, queryEmbedding, chunk)))
-                .filter(item -> item.score() > 0)
-                .sorted(Comparator.comparingDouble(ScoredChunk::score).reversed())
-                .limit(safeLimit)
-                .map(ScoredChunk::chunk)
-                .toList();
-        long vectorCandidates = candidates.stream()
-                .filter(chunk -> chunk.embedding() != null
-                        && !chunk.embedding().isEmpty()
-                        && chunk.embedding().size() == queryEmbedding.size())
-                .count();
-        log.info("RAG retrieval completed: candidates={}, vectorCandidates={}, selected={}, vectorDimensions={}",
-                candidates.size(), vectorCandidates, selected.size(), queryEmbedding.size());
-        return selected;
+        List<Document> documents = vectorStore.similaritySearch(searchRequest(query, safeLimit));
+        log.info("Spring AI VectorStore retrieval completed: selected={}, topK={}, dimensions={}, userScoped={}",
+                documents.size(), safeLimit, embeddingModel.dimensions(),
+                CurrentUserContext.currentUserId().filter(value -> !value.isBlank()).isPresent());
+        return documents;
+    }
+
+    SearchRequest advisorSearchRequest(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, topK));
+        return SearchRequest.builder()
+                .topK(safeLimit)
+                .similarityThreshold(similarityThreshold)
+                .filterExpression(visibilityFilter())
+                .build();
+    }
+
+    VectorStore vectorStore() {
+        return vectorStore;
+    }
+
+    boolean isEnabled() {
+        return enabled;
     }
 
     private void upsertKnowledge(String userId, String scope, String sourceType, String sourceKey, String title, String content, Map<String, Object> metadata) {
@@ -373,7 +408,8 @@ public class ResumeRagService {
             return;
         }
         String id = stableId(userId + ":" + scope + ":" + sourceType + ":" + sourceKey + ":" + title);
-        resumeRagRepository.upsert(new ResumeKnowledgeChunk(
+        List<Double> embedding = embeddingModel.embedAsList(text);
+        ResumeKnowledgeChunk chunk = new ResumeKnowledgeChunk(
                 id,
                 userId,
                 scope,
@@ -381,135 +417,26 @@ public class ResumeRagService {
                 sourceKey,
                 title,
                 text,
-                embed(text),
+                embedding,
                 writeJson(metadata)
-        ));
+        );
+        resumeRagRepository.upsert(chunk);
+        embeddingModel.remember(text, embedding);
+        vectorStore.add(List.of(toDocument(chunk)));
     }
 
-    private List<Double> embed(String text) {
-        String source = clean(text);
-        if (source.isBlank()) {
-            return List.of();
-        }
-
-        if (remoteEmbeddingEnabled && System.currentTimeMillis() >= remoteEmbeddingRetryAfter) {
-            EmbeddingModel embeddingModel = embeddingModelProvider.getIfAvailable();
-            if (embeddingModel != null) {
-                try {
-                    float[] values = embeddingModel.embed(source);
-                    if (values != null && values.length > 0) {
-                        List<Double> result = new ArrayList<>(values.length);
-                        for (float value : values) {
-                            result.add((double) value);
-                        }
-                        return List.copyOf(result);
-                    }
-                } catch (RuntimeException error) {
-                    remoteEmbeddingRetryAfter = System.currentTimeMillis() + REMOTE_EMBEDDING_RETRY_DELAY_MILLIS;
-                    log.warn("Spring AI remote embedding failed; using local vector fallback for five minutes: {}",
-                            clean(error.getMessage()));
-                }
-            }
-        }
-        return localEmbeddingFallbackEnabled ? localEmbedding(source) : List.of();
+    private SearchRequest searchRequest(String query, int limit) {
+        return SearchRequest.from(advisorSearchRequest(limit))
+                .query(compact(query, 12000))
+                .build();
     }
 
-    private List<Double> localEmbedding(String text) {
-        double[] vector = new double[localEmbeddingDimensions];
-        Set<String> features = tokens(text);
-        if (features.isEmpty()) {
-            features = Set.of(compact(text, 128));
+    private String visibilityFilter() {
+        String userId = CurrentUserContext.currentUserId().orElse("");
+        if (userId.isBlank()) {
+            return "scope == 'system'";
         }
-        for (String feature : features) {
-            int firstHash = stableHash(feature, 0x45d9f3b);
-            int secondHash = stableHash(feature, 0x119de1f3);
-            double weight = 1.0 + Math.min(feature.length(), 12) / 12.0;
-            vector[Math.floorMod(firstHash, vector.length)] += (firstHash & 1) == 0 ? weight : -weight;
-            vector[Math.floorMod(secondHash, vector.length)] += (secondHash & 1) == 0 ? weight * 0.5 : -weight * 0.5;
-        }
-        double norm = 0;
-        for (double value : vector) {
-            norm += value * value;
-        }
-        if (norm == 0) {
-            return List.of();
-        }
-        double scale = Math.sqrt(norm);
-        List<Double> result = new ArrayList<>(vector.length);
-        for (double value : vector) {
-            result.add(value / scale);
-        }
-        return List.copyOf(result);
-    }
-
-    private int stableHash(String value, int seed) {
-        int hash = seed;
-        for (int i = 0; i < value.length(); i++) {
-            hash = (hash ^ value.charAt(i)) * 0x01000193;
-        }
-        return hash;
-    }
-
-    private double score(String query, List<Double> queryEmbedding, ResumeKnowledgeChunk chunk) {
-        double lexical = lexicalScore(query, chunk.title() + "\n" + chunk.content());
-        if (!queryEmbedding.isEmpty() && chunk.embedding() != null && queryEmbedding.size() == chunk.embedding().size()) {
-            return Math.max(0, cosine(queryEmbedding, chunk.embedding())) * 0.82 + lexical * 0.18;
-        }
-        return lexical;
-    }
-
-    private double cosine(List<Double> left, List<Double> right) {
-        double dot = 0;
-        double leftNorm = 0;
-        double rightNorm = 0;
-        for (int i = 0; i < left.size(); i++) {
-            double a = left.get(i);
-            double b = right.get(i);
-            dot += a * b;
-            leftNorm += a * a;
-            rightNorm += b * b;
-        }
-        if (leftNorm == 0 || rightNorm == 0) {
-            return 0;
-        }
-        return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
-    }
-
-    private double lexicalScore(String query, String content) {
-        Set<String> tokens = tokens(query);
-        if (tokens.isEmpty()) {
-            return 0;
-        }
-        String source = clean(content).toLowerCase(Locale.ROOT);
-        long matched = tokens.stream().filter(source::contains).count();
-        return matched == 0 ? 0 : matched / (double) tokens.size();
-    }
-
-    private Set<String> tokens(String value) {
-        Set<String> tokens = new LinkedHashSet<>();
-        for (String token : clean(value).toLowerCase(Locale.ROOT).split("[^\\p{IsHan}a-z0-9+#.]+")) {
-            String text = token.trim();
-            if (text.length() >= 2) {
-                tokens.add(text);
-                addChineseNgrams(tokens, text);
-            }
-        }
-        return tokens;
-    }
-
-    private void addChineseNgrams(Set<String> tokens, String text) {
-        if (text.codePoints().noneMatch(codePoint -> Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN)) {
-            return;
-        }
-        int[] codePoints = text.codePoints().toArray();
-        for (int n = 2; n <= 3; n++) {
-            if (codePoints.length < n) {
-                continue;
-            }
-            for (int i = 0; i <= codePoints.length - n && tokens.size() < 240; i++) {
-                tokens.add(new String(codePoints, i, n));
-            }
-        }
+        return "scope == 'system' || userId == '" + filterLiteral(userId) + "'";
     }
 
     private List<String> splitText(String content) {
@@ -614,6 +541,41 @@ public class ResumeRagService {
         return sections;
     }
 
+    private Document toDocument(ResumeKnowledgeChunk chunk) {
+        Map<String, Object> metadata = new LinkedHashMap<>(readMetadata(chunk.metadata()));
+        metadata.put("userId", choose(chunk.userId(), ResumeRagRepository.SYSTEM_USER_ID));
+        metadata.put("scope", choose(chunk.scope(), ResumeRagRepository.SYSTEM_SCOPE));
+        metadata.put("sourceType", clean(chunk.sourceType()));
+        metadata.put("sourceKey", clean(chunk.sourceKey()));
+        metadata.put("title", clean(chunk.title()));
+        return new Document(chunk.id(), clean(chunk.content()), metadata);
+    }
+
+    private Map<String, Object> readMetadata(String value) {
+        String json = clean(value);
+        if (json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> metadata = objectMapper.readValue(json, METADATA_TYPE);
+            return metadata == null ? Map.of() : metadata;
+        } catch (JsonProcessingException error) {
+            return Map.of();
+        }
+    }
+
+    private void deleteKnowledgeSource(String userId, String sourceType, String sourceKey) {
+        List<String> ids = resumeRagRepository.findSourceIds(userId, sourceType, sourceKey);
+        resumeRagRepository.deleteSource(userId, sourceType, sourceKey);
+        if (!ids.isEmpty()) {
+            vectorStore.delete(ids);
+        }
+    }
+
+    private String filterLiteral(String value) {
+        return clean(value).replace("\\", "\\\\").replace("'", "\\'");
+    }
+
     private String writeJson(Map<String, Object> value) {
         try {
             return objectMapper.writeValueAsString(value == null ? Map.of() : value);
@@ -686,8 +648,5 @@ public class ResumeRagService {
     }
 
     private record SystemKnowledgeResource(String path, String sourceType, String sourceKeyPrefix) {
-    }
-
-    private record ScoredChunk(ResumeKnowledgeChunk chunk, double score) {
     }
 }

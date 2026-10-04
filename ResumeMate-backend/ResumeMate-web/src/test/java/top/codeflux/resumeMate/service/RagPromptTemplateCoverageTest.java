@@ -13,7 +13,7 @@ class RagPromptTemplateCoverageTest {
     private final PromptTemplateService promptTemplateService = new PromptTemplateService();
 
     @Test
-    void everyResumeIntelligencePromptAcceptsRetrievedKnowledge() {
+    void businessPromptsDoNotManuallySpliceRagContext() {
         List<String> ragPrompts = List.of(
                 "help-assistant-user.txt",
                 "jd-analysis-user.txt",
@@ -31,8 +31,13 @@ class RagPromptTemplateCoverageTest {
 
         assertThat(ragPrompts)
                 .allSatisfy(filename -> assertThat(promptTemplateService.load(filename))
-                        .as("RAG placeholder in %s", filename)
-                        .contains("{{ragContext}}"));
+                        .as("No manual RAG placeholder in %s", filename)
+                        .doesNotContain("{{ragContext}}"));
+
+        assertThat(promptTemplateService.load("rag-advisor-user.txt"))
+                .contains("{query}")
+                .contains("{question_answer_context}")
+                .contains("禁止写成用户事实");
     }
 
     @Test

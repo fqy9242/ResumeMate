@@ -45,7 +45,9 @@ class ResumeRagServiceTest {
                 80,
                 false,
                 true,
-                384
+                384,
+                1536,
+                0.0
         );
         CurrentUserContext.setUserId("user-rag-test");
 
@@ -59,5 +61,45 @@ class ResumeRagServiceTest {
         verify(repository, atLeastOnce()).upsert(captor.capture());
         assertThat(captor.getAllValues())
                 .allSatisfy(chunk -> assertThat(chunk.embedding()).isNotEmpty());
+    }
+
+    @Test
+    void keepsPrivateKnowledgeIsolatedByCurrentUser() {
+        ResumeRagRepository repository = mock(ResumeRagRepository.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<EmbeddingModel> embeddingModelProvider = mock(ObjectProvider.class);
+        ResumeTextExtractionService textExtractionService = mock(ResumeTextExtractionService.class);
+        when(embeddingModelProvider.getIfAvailable()).thenReturn(null);
+
+        ResumeRagService service = new ResumeRagService(
+                repository,
+                embeddingModelProvider,
+                textExtractionService,
+                true,
+                false,
+                false,
+                "rag-knowledge",
+                4,
+                160,
+                80,
+                false,
+                true,
+                384,
+                1536,
+                0.0
+        );
+
+        CurrentUserContext.setUserId("user-one");
+        service.rememberJobDescription("Java后端", "甲公司", "Spring Boot Redis 订单系统");
+        CurrentUserContext.setUserId("user-two");
+        service.rememberJobDescription("Python开发", "乙公司", "Flask Pandas 数据分析平台");
+
+        CurrentUserContext.setUserId("user-one");
+        String context = service.retrieveContext("Spring Boot 订单系统", 4);
+
+        assertThat(context)
+                .contains("甲公司")
+                .doesNotContain("乙公司")
+                .doesNotContain("Flask Pandas");
     }
 }

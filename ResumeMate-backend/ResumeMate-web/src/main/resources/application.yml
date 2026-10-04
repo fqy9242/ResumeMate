@@ -55,6 +55,7 @@ logging:
     name: ${RESUMEMATE_LOG_FILE:logs/resumemate.log}
   level:
     top.codeflux.resumeMate: INFO
+    org.springframework.ai.vectorstore.SimpleVectorStore: WARN
 
 mybatis-plus:
   configuration:
@@ -106,8 +107,10 @@ resumemate:
     max-import-files: ${RESUMEMATE_RAG_MAX_IMPORT_FILES:80}
     top-k: ${RESUMEMATE_RAG_TOP_K:4}
     max-candidates: ${RESUMEMATE_RAG_MAX_CANDIDATES:160}
-    # 使用独立 Embedding 服务时开启；未开启或调用失败时使用本地向量，保证检索链路可用。
+    similarity-threshold: ${RESUMEMATE_RAG_SIMILARITY_THRESHOLD:0.10}
+    # 配置兼容 OpenAI 的 Embedding 接口后可开启；不可用时使用同维度本地向量，保证演示稳定。
     remote-embedding-enabled: ${RESUMEMATE_RAG_REMOTE_EMBEDDING_ENABLED:false}
+    remote-embedding-dimensions: ${RESUMEMATE_RAG_REMOTE_EMBEDDING_DIMENSIONS:1536}
     local-embedding-fallback-enabled: ${RESUMEMATE_RAG_LOCAL_EMBEDDING_FALLBACK_ENABLED:true}
     local-embedding-dimensions: ${RESUMEMATE_RAG_LOCAL_EMBEDDING_DIMENSIONS:384}
   upload:

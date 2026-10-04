@@ -9,9 +9,6 @@
 学历：{{education}}
 自我介绍：{{introduction}}
 
-知识库检索参考（只用于判断资料完整度和表达方式，不得补造用户经历）：
-{{ragContext}}
-
 请严格返回以下 JSON 结构：
 {
   "headline": "一句话总体判断",
