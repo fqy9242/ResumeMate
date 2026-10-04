@@ -107,6 +107,32 @@ public class ResumeRagRepository {
         );
     }
 
+    public List<ResumeKnowledgeChunk> findWithoutEmbedding(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 1000));
+        return sql.query(
+                """
+                        SELECT id, user_id, scope, source_type, source_key, title, content, embedding_json, metadata_json
+                        FROM resume_rag_chunk
+                        WHERE embedding_json IS NULL OR JSON_LENGTH(embedding_json) = 0
+                        ORDER BY updated_at ASC
+                        LIMIT ?
+                        """,
+                rowMapper,
+                safeLimit
+        );
+    }
+
+    public void updateEmbedding(String id, List<Double> embedding) {
+        if (id == null || id.isBlank() || embedding == null || embedding.isEmpty()) {
+            return;
+        }
+        sql.update(
+                "UPDATE resume_rag_chunk SET embedding_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                JsonSupport.write(embedding),
+                id.trim()
+        );
+    }
+
     public int countSystemChunks() {
         Integer count = sql.queryForObject(
                 "SELECT COUNT(*) FROM resume_rag_chunk WHERE scope = ?",

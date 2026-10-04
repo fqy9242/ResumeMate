@@ -90,6 +90,7 @@ public class ResumeAiService {
     private final PromptTemplateService promptTemplateService;
     private final BossJobCrawlerService bossJobCrawlerService;
     private final ResumeRagService resumeRagService;
+    private final ResumeRagPromptService resumeRagPromptService;
     private final RedisSupportService redisSupportService;
     private final PointService pointService;
     private final Duration relatedJobsCacheTtl;
@@ -118,6 +119,7 @@ public class ResumeAiService {
             PromptTemplateService promptTemplateService,
             BossJobCrawlerService bossJobCrawlerService,
             ResumeRagService resumeRagService,
+            ResumeRagPromptService resumeRagPromptService,
             RedisSupportService redisSupportService,
             PointService pointService,
             ChatClient.Builder chatClientBuilder,
@@ -132,6 +134,7 @@ public class ResumeAiService {
         this.promptTemplateService = promptTemplateService;
         this.bossJobCrawlerService = bossJobCrawlerService;
         this.resumeRagService = resumeRagService;
+        this.resumeRagPromptService = resumeRagPromptService;
         this.redisSupportService = redisSupportService;
         this.pointService = pointService;
         this.relatedJobsCacheTtl = Duration.ofSeconds(Math.max(1, relatedJobsTtlSeconds));
@@ -155,11 +158,18 @@ public class ResumeAiService {
             );
         }
         spendPoints("HELP_ASSISTANT", "AI 帮助中心问答");
-        String ragContext = resumeRagService.retrieveContext("ResumeMate 帮助中心\n" + question, 5);
+        ResumeRagPromptService.RenderedRagPrompt ragPrompt = resumeRagPromptService.render(
+                "help-assistant-user.txt",
+                Map.of("question", question),
+                "ResumeMate 帮助中心\n" + question,
+                5,
+                5000
+        );
+        String ragContext = ragPrompt.context();
         List<String> references = ragReferences(ragContext);
         if (hasText(openAiApiKey)) {
             try {
-                return answerHelpQuestionWithAi(question, ragContext, references);
+                return answerHelpQuestionWithAi(ragPrompt.content(), ragContext, references);
             } catch (RuntimeException | IOException | InterruptedException error) {
                 if (error instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
@@ -353,10 +363,14 @@ public class ResumeAiService {
 
     private List<OptimizeSuggestion> optimizeResumeWithAi(String targetRole, String resumeText) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("resume-optimization-system.txt");
-        String userPrompt = promptTemplateService.render("resume-optimization-user.txt", Map.of(
-                "targetRole", safe(targetRole),
-                "resumeText", compactForPrompt(resumeText, 9000)
-        ));
+        String userPrompt = resumeRagPromptService.render(
+                "resume-optimization-user.txt",
+                Map.of(
+                        "targetRole", safe(targetRole),
+                        "resumeText", compactForPrompt(resumeText, 9000)
+                ),
+                "简历优化\n" + safe(targetRole) + "\n" + resumeText
+        ).content();
         JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<OptimizeSuggestion> suggestions = new ArrayList<>();
         root.path("suggestions").forEach(item -> {
@@ -438,10 +452,14 @@ public class ResumeAiService {
 
     private List<SkillItem> extractSkillsWithAi(String targetRole, String resumeText) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("skill-extraction-system.txt");
-        String userPrompt = promptTemplateService.render("skill-extraction-user.txt", Map.of(
-                "targetRole", safe(targetRole),
-                "resumeText", compactForPrompt(resumeText, 8000)
-        ));
+        String userPrompt = resumeRagPromptService.render(
+                "skill-extraction-user.txt",
+                Map.of(
+                        "targetRole", safe(targetRole),
+                        "resumeText", compactForPrompt(resumeText, 8000)
+                ),
+                "专业技能提取\n" + safe(targetRole) + "\n" + resumeText
+        ).content();
         JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<SkillItem> skills = new ArrayList<>();
         root.path("skills").forEach(item -> {
@@ -460,15 +478,23 @@ public class ResumeAiService {
 
     private ProjectExperience optimizeProjectWithAi(ProjectExperience project) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("project-optimization-system.txt");
-        String userPrompt = promptTemplateService.render("project-optimization-user.txt", Map.of(
-                "name", safe(project.name()),
-                "role", safe(project.role()),
-                "period", safe(project.period()),
-                "tags", String.join("、", safeList(project.tags())),
-                "description", safe(project.description()),
-                "responsibilities", String.join("；", safeList(project.responsibilities())),
-                "highlights", String.join("；", safeList(project.highlights()))
-        ));
+        String projectText = safe(project.name()) + "\n" + safe(project.role()) + "\n"
+                + String.join(" ", safeList(project.tags())) + "\n" + safe(project.description()) + "\n"
+                + String.join(" ", safeList(project.responsibilities())) + "\n"
+                + String.join(" ", safeList(project.highlights()));
+        String userPrompt = resumeRagPromptService.render(
+                "project-optimization-user.txt",
+                Map.of(
+                        "name", safe(project.name()),
+                        "role", safe(project.role()),
+                        "period", safe(project.period()),
+                        "tags", String.join("、", safeList(project.tags())),
+                        "description", safe(project.description()),
+                        "responsibilities", String.join("；", safeList(project.responsibilities())),
+                        "highlights", String.join("；", safeList(project.highlights()))
+                ),
+                "项目经历优化\n" + projectText
+        ).content();
         JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         String description = choose(root.path("description").asText(), project.description());
         List<String> responsibilities = textList(root.path("responsibilities"), 6);
@@ -666,11 +692,15 @@ public class ResumeAiService {
 
     private List<String> recommendJobKeywordsWithAi(ResumeArchive archive, String resumeText) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("job-keyword-recommendation-system.txt");
-        String userPrompt = promptTemplateService.render("job-keyword-recommendation-user.txt", Map.of(
-                "resumeName", safe(archive.name()),
-                "position", safe(archive.position()),
-                "resumeText", compactForPrompt(resumeText, 7000)
-        ));
+        String userPrompt = resumeRagPromptService.render(
+                "job-keyword-recommendation-user.txt",
+                Map.of(
+                        "resumeName", safe(archive.name()),
+                        "position", safe(archive.position()),
+                        "resumeText", compactForPrompt(resumeText, 7000)
+                ),
+                "岗位推荐\n" + safe(archive.position()) + "\n" + resumeText
+        ).content();
         JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<String> keywords = new ArrayList<>();
         root.path("keywords").forEach(item -> {
@@ -914,13 +944,19 @@ public class ResumeAiService {
             boolean deepen
     ) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("resume-generation-guidance-system.txt");
-        String userPrompt = promptTemplateService.render("resume-generation-guidance-user.txt", Map.of(
-                "targetRole", safe(targetRole),
-                "resumeText", compactForPrompt(resumeText(resume), 9000),
-                "answers", compactForPrompt(generationAnswersText(answers), 7000),
-                "progress", String.valueOf(resumeCompleteness(resume)),
-                "deepeningMode", deepen ? "是。上一版评分偏低，本轮必须继续挖掘新的项目证据、技术深度或量化成果，除非确实没有可补充事实，否则不要直接返回 READY。" : "否。资料足够时可以直接返回 READY。"
-        ));
+        String currentResumeText = resumeText(resume);
+        String answerText = generationAnswersText(answers);
+        String userPrompt = resumeRagPromptService.render(
+                "resume-generation-guidance-user.txt",
+                Map.of(
+                        "targetRole", safe(targetRole),
+                        "resumeText", compactForPrompt(currentResumeText, 9000),
+                        "answers", compactForPrompt(answerText, 7000),
+                        "progress", String.valueOf(resumeCompleteness(resume)),
+                        "deepeningMode", deepen ? "是。上一版评分偏低，本轮必须继续挖掘新的项目证据、技术深度或量化成果，除非确实没有可补充事实，否则不要直接返回 READY。" : "否。资料足够时可以直接返回 READY。"
+                ),
+                "简历生成引导\n" + safe(targetRole) + "\n" + currentResumeText + "\n" + answerText
+        ).content();
         JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         boolean ready = root.path("ready").asBoolean(false);
         List<ResumeGenerationQuestion> questions = generationQuestions(root.path("questions"));
@@ -1062,12 +1098,20 @@ public class ResumeAiService {
             throw new IOException("未配置OPENAI_API_KEY，无法进行AI内容优化");
         }
         String systemPrompt = promptTemplateService.load("resume-generation-enhancement-system.txt");
-        String userPrompt = promptTemplateService.render("resume-generation-enhancement-user.txt", Map.of(
-                "targetRole", safe(targetRole),
-                "currentResume", compactForPrompt(objectMapper.writeValueAsString(current), 10000),
-                "resumeText", compactForPrompt(resumeText(current), 9000),
-                "answers", compactForPrompt(generationAnswersText(answers), 8000)
-        ));
+        String currentResumeText = resumeText(current);
+        String answerText = generationAnswersText(answers);
+        String userPrompt = resumeRagPromptService.render(
+                "resume-generation-enhancement-user.txt",
+                Map.of(
+                        "targetRole", safe(targetRole),
+                        "currentResume", compactForPrompt(objectMapper.writeValueAsString(current), 10000),
+                        "resumeText", compactForPrompt(currentResumeText, 9000),
+                        "answers", compactForPrompt(answerText, 8000)
+                ),
+                "简历生成与岗位适配\n" + safe(targetRole) + "\n" + currentResumeText + "\n" + answerText,
+                4,
+                5000
+        ).content();
         JsonNode root = callJsonCompletion(systemPrompt, userPrompt, resumeGenerationTimeoutSeconds);
         JsonNode resumeNode = root.has("resume") ? root.path("resume") : root;
         ResumeDocumentData enhanced = parseResumeEnhancement(current, resumeNode, targetRole);
@@ -1355,12 +1399,8 @@ public class ResumeAiService {
         return Math.round(completed * 100.0f / total);
     }
 
-    private HelpAssistantAnswer answerHelpQuestionWithAi(String question, String ragContext, List<String> references) throws IOException, InterruptedException {
+    private HelpAssistantAnswer answerHelpQuestionWithAi(String userPrompt, String ragContext, List<String> references) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("help-assistant-system.txt");
-        String userPrompt = promptTemplateService.render("help-assistant-user.txt", Map.of(
-                "question", question,
-                "ragContext", compactForPrompt(ragContext, 5000)
-        ));
         String answer = compactForAnswer(callChatCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds), 600);
         if (!hasText(answer)) {
             throw new IOException("OpenAI response content is empty");
@@ -1410,11 +1450,17 @@ public class ResumeAiService {
 
     private JdAnalysis analyzeJdWithAi(JdAnalysisRequest request) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("jd-analysis-system.txt");
-        String userPrompt = promptTemplateService.render("jd-analysis-user.txt", Map.of(
-                "title", safe(request.title()),
-                "company", safe(request.company()),
-                "rawDescription", safe(request.rawDescription())
-        ));
+        String userPrompt = resumeRagPromptService.render(
+                "jd-analysis-user.txt",
+                Map.of(
+                        "title", safe(request.title()),
+                        "company", safe(request.company()),
+                        "rawDescription", safe(request.rawDescription())
+                ),
+                "岗位JD分析\n" + safe(request.title()) + "\n" + safe(request.rawDescription()),
+                4,
+                5000
+        ).content();
         JsonNode analysis = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<JdSkill> skills = parseJdSkills(analysis.path("skills"));
         List<String> keywords = textList(analysis.path("keywords"), 12);
@@ -1838,13 +1884,17 @@ public class ResumeAiService {
 
     private ResumeReview reviewResumeWithAi(ResumeArchive archive, String resumeText) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("resume-review-system.txt");
-        String ragContext = resumeRagService.retrieveContext(archive.position() + "\n" + resumeText);
-        String userPrompt = promptTemplateService.render("resume-review-user.txt", Map.of(
-                "resumeName", safe(archive.name()),
-                "position", safe(archive.position()),
-                "resumeText", compactForPrompt(resumeText, 9000),
-                "ragContext", compactForPrompt(ragContext, 5000)
-        ));
+        String userPrompt = resumeRagPromptService.render(
+                "resume-review-user.txt",
+                Map.of(
+                        "resumeName", safe(archive.name()),
+                        "position", safe(archive.position()),
+                        "resumeText", compactForPrompt(resumeText, 9000)
+                ),
+                "简历评分\n" + safe(archive.position()) + "\n" + resumeText,
+                4,
+                5000
+        ).content();
         JsonNode node = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         int score = clamp(node.path("score").canConvertToInt() ? node.path("score").asInt() : 0, 0, 100);
         List<String> strengths = textList(node.path("strengths"), 6);
@@ -1988,15 +2038,21 @@ public class ResumeAiService {
 
     private ProfileDiagnosis diagnoseProfileWithAi(PersonalProfile profile) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("profile-diagnosis-system.txt");
-        String userPrompt = promptTemplateService.render("profile-diagnosis-user.txt", Map.of(
-                "name", safe(profile.name()),
-                "gender", safe(profile.gender()),
-                "birthDate", safe(profile.birthDate()),
-                "phone", safe(profile.phone()),
-                "email", safe(profile.email()),
-                "education", safe(profile.education()),
-                "introduction", safe(profile.introduction())
-        ));
+        String profileQuery = safe(profile.education()) + "\n" + safe(profile.targetRole()) + "\n"
+                + safe(profile.introduction()) + "\n" + projectContext() + "\n" + skillContext();
+        String userPrompt = resumeRagPromptService.render(
+                "profile-diagnosis-user.txt",
+                Map.of(
+                        "name", safe(profile.name()),
+                        "gender", safe(profile.gender()),
+                        "birthDate", safe(profile.birthDate()),
+                        "phone", safe(profile.phone()),
+                        "email", safe(profile.email()),
+                        "education", safe(profile.education()),
+                        "introduction", safe(profile.introduction())
+                ),
+                "个人资料诊断\n" + profileQuery
+        ).content();
         JsonNode diagnosis = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<String> tips = new ArrayList<>();
         diagnosis.path("tips").forEach(item -> {
@@ -2013,13 +2069,21 @@ public class ResumeAiService {
 
     private ProfileIntroduction writeProfileIntroductionWithAi(PersonalProfile profile) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("profile-introduction-system.txt");
-        String userPrompt = promptTemplateService.render("profile-introduction-user.txt", Map.of(
-                "education", safe(profile.education()),
-                "introduction", safe(profile.introduction()),
-                "educations", compactForPrompt(educationContext(), 2400),
-                "projects", compactForPrompt(projectContext(), 3200),
-                "skills", compactForPrompt(skillContext(), 1800)
-        ));
+        String educations = educationContext();
+        String projects = projectContext();
+        String skills = skillContext();
+        String userPrompt = resumeRagPromptService.render(
+                "profile-introduction-user.txt",
+                Map.of(
+                        "education", safe(profile.education()),
+                        "introduction", safe(profile.introduction()),
+                        "educations", compactForPrompt(educations, 2400),
+                        "projects", compactForPrompt(projects, 3200),
+                        "skills", compactForPrompt(skills, 1800)
+                ),
+                "个人简介撰写\n" + safe(profile.targetRole()) + "\n" + safe(profile.introduction())
+                        + "\n" + educations + "\n" + projects + "\n" + skills
+        ).content();
         JsonNode generation = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         String introduction = compactForAnswer(generation.path("introduction").asText(), 360);
         if (!hasText(introduction)) {

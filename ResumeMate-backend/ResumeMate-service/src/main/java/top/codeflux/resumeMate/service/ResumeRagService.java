@@ -11,6 +11,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeKnowledgeChunk;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJob;
@@ -35,9 +37,11 @@ import java.util.UUID;
 @DependsOn("databaseSchemaInitializer")
 public class ResumeRagService {
 
+    private static final Logger log = LoggerFactory.getLogger(ResumeRagService.class);
     private static final String SYSTEM_EXAMPLES_RESOURCE = "rag/resume-examples.md";
     private static final String SYSTEM_HELP_RESOURCE = "rag/help-center.md";
     private static final int MAX_INGEST_CHUNKS = 8;
+    private static final long REMOTE_EMBEDDING_RETRY_DELAY_MILLIS = 5 * 60 * 1000L;
 
     private final ResumeRagRepository resumeRagRepository;
     private final ObjectProvider<EmbeddingModel> embeddingModelProvider;
@@ -51,6 +55,10 @@ public class ResumeRagService {
     private final int topK;
     private final int maxCandidates;
     private final int maxImportFiles;
+    private final boolean remoteEmbeddingEnabled;
+    private final boolean localEmbeddingFallbackEnabled;
+    private final int localEmbeddingDimensions;
+    private volatile long remoteEmbeddingRetryAfter;
 
     public ResumeRagService(
             ResumeRagRepository resumeRagRepository,
@@ -62,7 +70,10 @@ public class ResumeRagService {
             @Value("${resumemate.rag.import-path:rag-knowledge}") String importPath,
             @Value("${resumemate.rag.top-k:4}") int topK,
             @Value("${resumemate.rag.max-candidates:160}") int maxCandidates,
-            @Value("${resumemate.rag.max-import-files:80}") int maxImportFiles
+            @Value("${resumemate.rag.max-import-files:80}") int maxImportFiles,
+            @Value("${resumemate.rag.remote-embedding-enabled:false}") boolean remoteEmbeddingEnabled,
+            @Value("${resumemate.rag.local-embedding-fallback-enabled:true}") boolean localEmbeddingFallbackEnabled,
+            @Value("${resumemate.rag.local-embedding-dimensions:384}") int localEmbeddingDimensions
     ) {
         this.resumeRagRepository = resumeRagRepository;
         this.embeddingModelProvider = embeddingModelProvider;
@@ -76,9 +87,18 @@ public class ResumeRagService {
         this.topK = Math.max(1, Math.min(topK, 8));
         this.maxCandidates = Math.max(20, Math.min(maxCandidates, 500));
         this.maxImportFiles = Math.max(1, Math.min(maxImportFiles, 500));
+        this.remoteEmbeddingEnabled = remoteEmbeddingEnabled;
+        this.localEmbeddingFallbackEnabled = localEmbeddingFallbackEnabled;
+        this.localEmbeddingDimensions = Math.max(128, Math.min(localEmbeddingDimensions, 2048));
     }
 
     @PostConstruct
+    public void initializeKnowledgeBase() {
+        seedSystemExamples();
+        importKnowledgeFolder();
+        backfillMissingEmbeddings();
+    }
+
     public void seedSystemExamples() {
         if (!enabled || !autoSeed) {
             return;
@@ -103,12 +123,11 @@ public class ResumeRagService {
                     );
                 }
             }
-        } catch (RuntimeException | IOException ignored) {
-            // RAG is an enhancement; startup must not depend on external embedding availability.
+        } catch (RuntimeException | IOException error) {
+            log.warn("RAG system knowledge seeding failed: {}", clean(error.getMessage()));
         }
     }
 
-    @PostConstruct
     public void importKnowledgeFolder() {
         if (!enabled || !autoImport) {
             return;
@@ -117,8 +136,27 @@ public class ResumeRagService {
             for (Path directory : importDirectories()) {
                 importDirectory(directory);
             }
-        } catch (RuntimeException | IOException ignored) {
-            // Folder import is optional; startup must not fail because of local files or embeddings.
+        } catch (RuntimeException | IOException error) {
+            log.warn("RAG knowledge folder import failed: {}", clean(error.getMessage()));
+        }
+    }
+
+    public void backfillMissingEmbeddings() {
+        if (!enabled) {
+            return;
+        }
+        List<ResumeKnowledgeChunk> chunks = resumeRagRepository.findWithoutEmbedding(500);
+        int updated = 0;
+        for (ResumeKnowledgeChunk chunk : chunks) {
+            List<Double> embedding = embed(chunk.content());
+            if (!embedding.isEmpty()) {
+                resumeRagRepository.updateEmbedding(chunk.id(), embedding);
+                updated++;
+            }
+        }
+        if (!chunks.isEmpty()) {
+            log.info("RAG embedding backfill completed: candidates={}, updated={}, dimensions={}",
+                    chunks.size(), updated, updated == 0 ? 0 : localEmbeddingDimensions);
         }
     }
 
@@ -157,8 +195,8 @@ public class ResumeRagService {
                         )
                 );
             }
-        } catch (RuntimeException ignored) {
-            // Do not block resume save/upload when RAG ingestion fails.
+        } catch (RuntimeException error) {
+            log.warn("RAG resume ingestion failed: resumeId={}, reason={}", sourceKey, clean(error.getMessage()));
         }
     }
 
@@ -206,7 +244,8 @@ public class ResumeRagService {
                         )
                 );
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException error) {
+            log.warn("RAG JD ingestion failed: title={}, reason={}", resolvedTitle, clean(error.getMessage()));
         }
     }
 
@@ -239,7 +278,8 @@ public class ResumeRagService {
                         )
                 );
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException error) {
+            log.warn("RAG related-job ingestion failed: keyword={}, reason={}", clean(result.keyword()), clean(error.getMessage()));
         }
     }
 
@@ -272,7 +312,8 @@ public class ResumeRagService {
                         )
                 );
             }
-        } catch (RuntimeException | IOException ignored) {
+        } catch (RuntimeException | IOException error) {
+            log.warn("RAG file ingestion failed: file={}, reason={}", file.getFileName(), clean(error.getMessage()));
         }
     }
 
@@ -304,17 +345,26 @@ public class ResumeRagService {
         String userId = CurrentUserContext.currentUserId().orElse("");
         List<ResumeKnowledgeChunk> candidates = resumeRagRepository.findVisible(userId, maxCandidates);
         if (candidates.isEmpty()) {
+            log.info("RAG retrieval completed: candidates=0, selected=0, vectorDimensions=0");
             return List.of();
         }
         List<Double> queryEmbedding = embed(query);
         int safeLimit = Math.max(1, Math.min(limit, topK));
-        return candidates.stream()
+        List<ResumeKnowledgeChunk> selected = candidates.stream()
                 .map(chunk -> new ScoredChunk(chunk, score(query, queryEmbedding, chunk)))
                 .filter(item -> item.score() > 0)
                 .sorted(Comparator.comparingDouble(ScoredChunk::score).reversed())
                 .limit(safeLimit)
                 .map(ScoredChunk::chunk)
                 .toList();
+        long vectorCandidates = candidates.stream()
+                .filter(chunk -> chunk.embedding() != null
+                        && !chunk.embedding().isEmpty()
+                        && chunk.embedding().size() == queryEmbedding.size())
+                .count();
+        log.info("RAG retrieval completed: candidates={}, vectorCandidates={}, selected={}, vectorDimensions={}",
+                candidates.size(), vectorCandidates, selected.size(), queryEmbedding.size());
+        return selected;
     }
 
     private void upsertKnowledge(String userId, String scope, String sourceType, String sourceKey, String title, String content, Map<String, Object> metadata) {
@@ -337,27 +387,75 @@ public class ResumeRagService {
     }
 
     private List<Double> embed(String text) {
-        EmbeddingModel embeddingModel = embeddingModelProvider.getIfAvailable();
-        if (embeddingModel == null || clean(text).isBlank()) {
+        String source = clean(text);
+        if (source.isBlank()) {
             return List.of();
         }
-        try {
-            float[] values = embeddingModel.embed(text);
-            List<Double> result = new ArrayList<>(values.length);
-            for (float value : values) {
-                result.add((double) value);
+
+        if (remoteEmbeddingEnabled && System.currentTimeMillis() >= remoteEmbeddingRetryAfter) {
+            EmbeddingModel embeddingModel = embeddingModelProvider.getIfAvailable();
+            if (embeddingModel != null) {
+                try {
+                    float[] values = embeddingModel.embed(source);
+                    if (values != null && values.length > 0) {
+                        List<Double> result = new ArrayList<>(values.length);
+                        for (float value : values) {
+                            result.add((double) value);
+                        }
+                        return List.copyOf(result);
+                    }
+                } catch (RuntimeException error) {
+                    remoteEmbeddingRetryAfter = System.currentTimeMillis() + REMOTE_EMBEDDING_RETRY_DELAY_MILLIS;
+                    log.warn("Spring AI remote embedding failed; using local vector fallback for five minutes: {}",
+                            clean(error.getMessage()));
+                }
             }
-            return result;
-        } catch (RuntimeException error) {
+        }
+        return localEmbeddingFallbackEnabled ? localEmbedding(source) : List.of();
+    }
+
+    private List<Double> localEmbedding(String text) {
+        double[] vector = new double[localEmbeddingDimensions];
+        Set<String> features = tokens(text);
+        if (features.isEmpty()) {
+            features = Set.of(compact(text, 128));
+        }
+        for (String feature : features) {
+            int firstHash = stableHash(feature, 0x45d9f3b);
+            int secondHash = stableHash(feature, 0x119de1f3);
+            double weight = 1.0 + Math.min(feature.length(), 12) / 12.0;
+            vector[Math.floorMod(firstHash, vector.length)] += (firstHash & 1) == 0 ? weight : -weight;
+            vector[Math.floorMod(secondHash, vector.length)] += (secondHash & 1) == 0 ? weight * 0.5 : -weight * 0.5;
+        }
+        double norm = 0;
+        for (double value : vector) {
+            norm += value * value;
+        }
+        if (norm == 0) {
             return List.of();
         }
+        double scale = Math.sqrt(norm);
+        List<Double> result = new ArrayList<>(vector.length);
+        for (double value : vector) {
+            result.add(value / scale);
+        }
+        return List.copyOf(result);
+    }
+
+    private int stableHash(String value, int seed) {
+        int hash = seed;
+        for (int i = 0; i < value.length(); i++) {
+            hash = (hash ^ value.charAt(i)) * 0x01000193;
+        }
+        return hash;
     }
 
     private double score(String query, List<Double> queryEmbedding, ResumeKnowledgeChunk chunk) {
+        double lexical = lexicalScore(query, chunk.title() + "\n" + chunk.content());
         if (!queryEmbedding.isEmpty() && chunk.embedding() != null && queryEmbedding.size() == chunk.embedding().size()) {
-            return cosine(queryEmbedding, chunk.embedding());
+            return Math.max(0, cosine(queryEmbedding, chunk.embedding())) * 0.82 + lexical * 0.18;
         }
-        return lexicalScore(query, chunk.title() + "\n" + chunk.content());
+        return lexical;
     }
 
     private double cosine(List<Double> left, List<Double> right) {
