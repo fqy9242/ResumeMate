@@ -2342,9 +2342,11 @@ public class ResumeAiService {
         } catch (IOException parseError) {
             log.warn("Spring AI returned invalid structured output, retrying with JSON repair: {}",
                     compact(parseError.getMessage()));
-            String repairSystem = "你是严格的 JSON 修复器。只输出一个完整、合法的 JSON 对象，不要输出 Markdown、解释或代码块。";
-            String repairUser = "请修复下面被截断或格式不完整的 AI 输出。保留已有字段和内容，无法恢复的字段使用空数组、空字符串或 0。\n\n"
-                    + compactForPrompt(content, 18000);
+            String repairSystem = promptTemplateService.load("json-repair-system.txt");
+            String repairUser = promptTemplateService.render(
+                    "json-repair-user.txt",
+                    Map.of("invalidResponse", compactForPrompt(content, 18000))
+            );
             String repaired = callChatCompletion(repairSystem, repairUser, timeoutSeconds, true);
             return readJsonResponse(repaired);
         }

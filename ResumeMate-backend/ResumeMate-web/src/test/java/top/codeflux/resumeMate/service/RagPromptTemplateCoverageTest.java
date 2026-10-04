@@ -2,7 +2,9 @@ package top.codeflux.resumeMate.service;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,5 +33,20 @@ class RagPromptTemplateCoverageTest {
                 .allSatisfy(filename -> assertThat(promptTemplateService.load(filename))
                         .as("RAG placeholder in %s", filename)
                         .contains("{{ragContext}}"));
+    }
+
+    @Test
+    void jsonRepairPromptIsLoadedFromMaintainedTemplates() {
+        assertThat(promptTemplateService.load("json-repair-system.txt"))
+                .contains("JSON")
+                .contains("只输出");
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("invalidResponse", "{\"template\": \"{{candidate}}\", \"score\": 80");
+        values.put("candidate", "不应替换用户内容");
+        assertThat(promptTemplateService.render(
+                "json-repair-user.txt",
+                values
+        )).contains("{{candidate}}")
+                .contains("\"score\": 80");
     }
 }

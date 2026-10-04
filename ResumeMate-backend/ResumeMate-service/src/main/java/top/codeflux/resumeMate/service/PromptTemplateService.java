@@ -26,17 +26,20 @@ public class PromptTemplateService {
     }
 
     public String render(String filename, Map<String, String> variables) {
-        String rendered = load(filename);
-        for (Map.Entry<String, String> entry : variables.entrySet()) {
-            rendered = rendered.replace("{{" + entry.getKey() + "}}", safe(entry.getValue()));
+        String template = load(filename);
+        Matcher placeholders = UNRESOLVED_VARIABLE.matcher(template);
+        StringBuffer rendered = new StringBuffer(template.length());
+        while (placeholders.find()) {
+            String variable = placeholders.group(1);
+            if (!variables.containsKey(variable)) {
+                throw new IllegalArgumentException(
+                        "Missing prompt variable '" + variable + "' for template " + filename
+                );
+            }
+            placeholders.appendReplacement(rendered, Matcher.quoteReplacement(safe(variables.get(variable))));
         }
-        Matcher unresolved = UNRESOLVED_VARIABLE.matcher(rendered);
-        if (unresolved.find()) {
-            throw new IllegalArgumentException(
-                    "Missing prompt variable '" + unresolved.group(1) + "' for template " + filename
-            );
-        }
-        return rendered;
+        placeholders.appendTail(rendered);
+        return rendered.toString();
     }
 
     private String safe(String value) {
