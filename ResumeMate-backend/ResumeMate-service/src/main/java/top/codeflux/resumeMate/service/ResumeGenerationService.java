@@ -1,6 +1,7 @@
 package top.codeflux.resumeMate.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import top.codeflux.resumeMate.domain.AiModels.GenerateResumeRequest;
@@ -28,18 +29,20 @@ public class ResumeGenerationService {
         this.pointService = pointService;
     }
 
+    @Transactional
     public ResumeGenerationTask submit(GenerateResumeRequest request) {
+        if (request == null || request.targetRole() == null || request.targetRole().isBlank()) {
+            throw new IllegalArgumentException("请填写本次投递职位");
+        }
+        if (request.targetRole().length() > 160 || (request.templateTitle() != null && request.templateTitle().length() > 80)) {
+            throw new IllegalArgumentException("岗位或模板名称过长");
+        }
         String taskId = "generation-" + UUID.randomUUID();
         String userId = CurrentUserContext.requiredUserId();
         pointService.spend("RESUME_GENERATION", "AI 生成简历", taskId);
-        try {
-            ResumeGenerationTask task = taskRepository.create(taskId, request);
-            dispatchAfterCommit(task.id(), userId);
-            return task;
-        } catch (RuntimeException error) {
-            pointService.refund("RESUME_GENERATION", taskId, "简历生成任务提交失败，积分已退回");
-            throw error;
-        }
+        ResumeGenerationTask task = taskRepository.create(taskId, request);
+        dispatchAfterCommit(task.id(), userId);
+        return task;
     }
 
     public ResumeGenerationTask get(String taskId) {

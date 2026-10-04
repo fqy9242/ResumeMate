@@ -266,9 +266,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../api'
+import { pollGenerationTask } from '../generationTasks.js'
 import DashboardChart from '../components/DashboardChart.vue'
 import Icon from '../components/Icon.vue'
 import { quickActions as fallbackActions } from '../data'
@@ -530,22 +531,18 @@ const handleQuickAction = async (action) => {
   await analyzeCurrentResume()
 }
 
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
+
 const waitForGenerationTask = async (taskId) => {
-  const deadline = Date.now() + 20 * 60 * 1000
-  while (Date.now() < deadline) {
-    const task = await api.getResumeGenerationTask(taskId)
-    analysisMessage.value = task?.message || '后台正在生成简历，请稍候...'
-    if (task?.status === 'COMPLETED') {
-      if (!task.resumeId) throw new Error('后台任务已完成，但没有返回简历记录。')
-      const archive = await api.getResumeDocument(task.resumeId)
-      return archive?.resume
-    }
-    if (task?.status === 'FAILED') {
-      throw new Error(task.error || task.message || '后台简历生成失败。')
-    }
-    await new Promise((resolve) => window.setTimeout(resolve, 1800))
-  }
-  throw new Error('后台任务等待超过 20 分钟，请到“我的简历”查看结果。')
+  const task = await pollGenerationTask(taskId, {
+    getTask: api.getResumeGenerationTask,
+    shouldContinue: () => !disposed,
+    onUpdate: (current) => { analysisMessage.value = current?.message || '后台正在生成简历，请稍候...' },
+    onTransientError: () => { analysisMessage.value = '进度读取暂时中断，正在重连；也可以到“我的简历”查看。' },
+  })
+  const archive = await api.getResumeDocument(task.resumeId)
+  return archive?.resume
 }
 
 const analyzeCurrentResume = async () => {

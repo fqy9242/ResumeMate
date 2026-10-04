@@ -699,6 +699,8 @@ public class ResumeAiService {
     }
 
     ResumeReview reviewResumeInBackground(String resumeDocumentId) {
+        ResumeReview existing = resumeDataService.getResumeArchive(resumeDocumentId).review();
+        if (isCompletedReview(existing)) return existing;
         return reviewResume(resumeDocumentId, false);
     }
 
@@ -738,7 +740,7 @@ public class ResumeAiService {
     }
 
     private boolean isCompletedReview(ResumeReview review) {
-        if (review == null || review.score() <= 0) {
+        if (review == null || review.score() < 0 || clean(review.source()).isBlank()) {
             return false;
         }
         String source = clean(review.source());

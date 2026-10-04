@@ -25,6 +25,7 @@ public class CommunityService {
     private final CommunityNotificationQueue communityNotificationQueue;
     private final RedisSupportService redisSupportService;
     private final PointService pointService;
+    private final ResumePublicPrivacyService privacyService;
     private final Duration cacheTtl;
 
     public CommunityService(
@@ -32,28 +33,31 @@ public class CommunityService {
             CommunityNotificationQueue communityNotificationQueue,
             RedisSupportService redisSupportService,
             PointService pointService,
+            ResumePublicPrivacyService privacyService,
             @Value("${resumemate.redis.cache-ttl-seconds:60}") long cacheTtlSeconds
     ) {
         this.communityRepository = communityRepository;
         this.communityNotificationQueue = communityNotificationQueue;
         this.redisSupportService = redisSupportService;
         this.pointService = pointService;
+        this.privacyService = privacyService;
         this.cacheTtl = Duration.ofSeconds(Math.max(1, cacheTtlSeconds));
     }
 
     public List<CommunityResume> getPublicResumes() {
         String userId = CurrentUserContext.requiredUserId();
-        String key = "community:public-resumes:" + userId;
+        String key = "community:public-resumes:v2:" + userId;
         return redisSupportService.getJson(key, COMMUNITY_RESUME_LIST_TYPE)
                 .orElseGet(() -> {
-                    List<CommunityResume> resumes = communityRepository.findPublicResumes();
+                    List<CommunityResume> resumes = communityRepository.findPublicResumes().stream()
+                            .map(privacyService::redactCommunityResume).toList();
                     redisSupportService.setJson(key, resumes, cacheTtl);
                     return resumes;
                 });
     }
 
     public CommunityResume getPublicResume(String resumeId) {
-        return communityRepository.findPublicResumeById(resumeId);
+        return privacyService.redactCommunityResume(communityRepository.findPublicResumeById(resumeId));
     }
 
     public CommunityResume toggleLike(String resumeId) {
@@ -74,7 +78,7 @@ public class CommunityService {
         invalidateCommunityCache();
         communityNotificationQueue.publish(resumeId, actorUserId, "COMMENT");
         rewardCommunity(resume, actorUserId, "COMMENT", change.commentId());
-        return resume;
+        return privacyService.redactCommunityResume(resume);
     }
 
     private CommunityResume toggleReaction(String resumeId, String type) {
@@ -85,7 +89,7 @@ public class CommunityService {
             communityNotificationQueue.publish(resumeId, actorUserId, type);
             rewardCommunity(change.resume(), actorUserId, type, resumeId + ":" + actorUserId + ":" + type);
         }
-        return change.resume();
+        return privacyService.redactCommunityResume(change.resume());
     }
 
     private void rewardCommunity(CommunityResume resume, String actorUserId, String eventType, String referenceId) {

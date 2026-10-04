@@ -2,6 +2,7 @@ package top.codeflux.resumeMate.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -24,6 +25,9 @@ public class AuthInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
+        }
+        if (request.getRequestURI().startsWith("/api/public/resume-documents/")) {
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
         }
         Optional<AuthService.AuthSession> session = authService.resolveSession(request.getHeader("Authorization"));
         if (session.isPresent()) {

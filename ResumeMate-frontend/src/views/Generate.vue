@@ -140,7 +140,9 @@
             <p v-else-if="generationStatus === 'error'" class="generation-progress-error" aria-live="assertive">
               {{ generationError || '生成失败，请稍后重试。' }}
             </p>
-            <div v-else class="generation-progress-result" aria-live="polite">
+            <p v-else-if="generationStatus === 'pending'" class="generation-progress-hint" aria-live="polite">{{ generationError }}</p>
+            <div v-else-if="generationStatus === 'success'" class="generation-progress-result" aria-live="polite">
+              <p v-if="generationError" class="generation-progress-hint">{{ generationError }}</p>
               <p class="generation-progress-success">
                 {{ isGenerationScoreLow ? 'PDF 已生成，但 AI 评定显示仍有提升空间。' : 'PDF 已生成。若浏览器没有自动下载，请点击下方“下载 PDF”。' }}
               </p>
@@ -173,6 +175,10 @@
               <button type="button" class="primary-button" @click="downloadGeneratedPdf">
                 <Icon name="download" :size="16" />下载 PDF
               </button>
+            </div>
+            <div v-else-if="generationStatus === 'pending'" class="generation-progress-actions">
+              <button type="button" class="outline-button" @click="closeGenerationProgress">关闭</button>
+              <button type="button" class="primary-button" @click="goToResumeDocuments"><Icon name="eye" :size="16" />查看后台任务</button>
             </div>
           </section>
         </div>
@@ -223,6 +229,7 @@ import ResumeDocument from '../components/ResumeDocument.vue'
 import TemplateCard from '../components/TemplateCard.vue'
 import { templates as fallbackTemplates, resumePreview as fallbackResumePreview } from '../data'
 import { api, saveBlob } from '../api'
+import { GenerationPendingError, pollGenerationTask } from '../generationTasks.js'
 import { getSelectedTemplate, storeResume, storeSelectedTemplate } from '../resumeWorkflow'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -322,6 +329,7 @@ const generationProgress = computed(() => {
   return 24
 })
 const generationTitle = computed(() => {
+  if (generationStatus.value === 'pending') return '任务已提交，请继续查看后台进度'
   if (generationStatus.value === 'success') {
     return isGenerationScoreLow.value ? '简历已生成，建议继续优化' : '简历生成完成'
   }
@@ -340,6 +348,7 @@ const generationTitle = computed(() => {
   return '正在完善简历内容'
 })
 const generationMessage = computed(() => {
+  if (generationStatus.value === 'pending') return '暂时无法读取进度，后台任务不会因此取消，也不需要重复提交。'
   if (generationStatus.value === 'success') {
     if (isGenerationScoreLow.value) {
       return `本次 AI 评分为 ${generationReview.value.score} 分，你可以继续补充经历后重新生成。`
@@ -438,6 +447,8 @@ const syncGuidanceAnswers = () => {
         question: question.question,
         answer,
       })
+    } else {
+      answers.delete(question.id)
     }
   })
   guidanceAnswers.value = Array.from(answers.values())
@@ -492,47 +503,51 @@ const closeGenerationProgress = () => {
   generationOpen.value = false
 }
 
-const downloadGeneratedPdf = () => {
-  if (generatedPdfBlob.value) {
+const downloadGeneratedPdf = async () => {
+  try {
+    if (!generatedPdfBlob.value && generationArchiveId.value) {
+      const file = await api.downloadResumeDocument(generationArchiveId.value)
+      generatedPdfBlob.value = file.blob
+      generatedPdfFilename.value = file.filename || 'resume.pdf'
+    }
+    if (!generatedPdfBlob.value) return
     saveBlob(generatedPdfBlob.value, generatedPdfFilename.value)
+    generationError.value = ''
+  } catch (error) {
+    generationError.value = `简历已保存，但下载未完成：${error.message || '请到“我的简历”重试下载。'}`
   }
 }
 
-const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+let disposed = false
 
 const waitForGenerationTask = async (taskId) => {
-  const deadline = Date.now() + 20 * 60 * 1000
-  while (Date.now() < deadline) {
-    const task = await api.getResumeGenerationTask(taskId)
-    generationTaskProgress.value = Number(task?.progress || 0)
-    generationTaskMessage.value = task?.message || ''
-    generationStage.value = ['content', 'pdf', 'save', 'review'].includes(task?.stage) ? task.stage : 'content'
-    if (task?.status === 'COMPLETED') {
-      if (!task.resumeId) {
-        throw new Error('后台任务已完成，但没有返回简历记录。')
-      }
-      const archive = await api.getResumeDocument(task.resumeId)
-      const generatedResume = archive?.resume
-      if (!generatedResume) {
-        throw new Error('简历已生成，但读取保存记录失败。')
-      }
-      const file = await api.downloadResumeDocument(task.resumeId)
-      generationArchiveId.value = task.resumeId
-      generationReview.value = archive.review || null
-      resumePreview.value = generatedResume
-      targetRole.value = generatedResume.title || targetRole.value
-      generatedPdfBlob.value = file.blob
-      generatedPdfFilename.value = file.filename || 'resume.pdf'
-      storeResume(generatedResume)
-      saveBlob(file.blob, generatedPdfFilename.value)
-      return task
-    }
-    if (task?.status === 'FAILED') {
-      throw new Error(task.error || task.message || '后台简历生成失败。')
-    }
-    await wait(1800)
-  }
-  throw new Error('后台任务等待超过 20 分钟，请到“我的简历”查看是否已经生成。')
+  const task = await pollGenerationTask(taskId, {
+    getTask: api.getResumeGenerationTask,
+    shouldContinue: () => !disposed,
+    onUpdate: (current) => {
+      generationTaskProgress.value = Number(current?.progress || 0)
+      generationTaskMessage.value = current?.message || ''
+      generationStage.value = ['content', 'pdf', 'save', 'review'].includes(current?.stage) ? current.stage : 'content'
+    },
+    onTransientError: () => {
+      generationTaskMessage.value = '进度读取暂时中断，正在自动重连。后台任务会继续处理。'
+    },
+  })
+  generationArchiveId.value = task.resumeId
+  const archive = await api.getResumeDocument(task.resumeId)
+  if (disposed) throw new GenerationPendingError(taskId)
+  const generatedResume = archive?.resume
+  if (!generatedResume) throw new Error('简历已生成，但读取保存记录失败。')
+  generationReview.value = archive.review || null
+  resumePreview.value = generatedResume
+  targetRole.value = generatedResume.title || targetRole.value
+  storeResume(generatedResume)
+  const file = await api.downloadResumeDocument(task.resumeId)
+  if (disposed) throw new GenerationPendingError(taskId)
+  generatedPdfBlob.value = file.blob
+  generatedPdfFilename.value = file.filename || 'resume.pdf'
+  saveBlob(file.blob, generatedPdfFilename.value)
+  return task
 }
 
 const generationStepState = (stepKey) => {
@@ -618,8 +633,10 @@ const generate = async () => {
     await waitForGenerationTask(generationTask.id)
     generationStatus.value = 'success'
   } catch (error) {
-    generationStatus.value = 'error'
-    generationError.value = error.message || '生成失败，请稍后重试。'
+    generationStatus.value = generationArchiveId.value ? 'success' : error instanceof GenerationPendingError ? 'pending' : 'error'
+    generationError.value = generationArchiveId.value
+      ? `简历已生成并保存，但读取或下载暂时失败：${error.message}。可以重试下载或到“我的简历”查看。`
+      : error.message || '生成失败，请稍后重试。'
     console.warn('Failed to generate resume', error)
   } finally {
     stopGenerationTimer()
@@ -634,7 +651,7 @@ const retryGenerate = async () => {
 }
 
 watch(targetRole, (nextRole, previousRole) => {
-  if (nextRole !== previousRole && (guideStatus.value !== 'idle' || guideMessage.value)) {
+  if (!exporting.value && nextRole !== previousRole && (guideStatus.value !== 'idle' || guideMessage.value)) {
     resetGuidance()
   }
 })
@@ -651,7 +668,10 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(stopGenerationTimer)
+onUnmounted(() => {
+  disposed = true
+  stopGenerationTimer()
+})
 </script>
 
 <style scoped>

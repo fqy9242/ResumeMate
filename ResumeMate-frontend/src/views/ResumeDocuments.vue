@@ -480,8 +480,15 @@ const generationTaskStageLabel = (stage) => {
   }
 }
 
-const loadGenerationTasks = async () => {
-  generationTasks.value = (await api.getResumeGenerationTasks()).slice(0, 6)
+let generationTasksRequest = null
+const loadGenerationTasks = () => {
+  if (generationTasksRequest) return generationTasksRequest
+  generationTasksRequest = api.getResumeGenerationTasks().then((tasks) => {
+    const pending = tasks.filter((task) => ['QUEUED', 'PROCESSING'].includes(task.status))
+    const finished = tasks.filter((task) => !['QUEUED', 'PROCESSING'].includes(task.status)).slice(0, 6)
+    generationTasks.value = [...pending, ...finished]
+  }).finally(() => { generationTasksRequest = null })
+  return generationTasksRequest
 }
 
 const refreshGenerationTasks = async () => {
@@ -519,9 +526,11 @@ const openGenerationTask = async (task) => {
   }
 }
 
+let reviewRefreshPending = false
 const refreshPendingReviews = async () => {
   const pendingIds = new Set(documents.value.filter(isReviewPending).map((document) => document.id))
-  if (!pendingIds.size) return
+  if (!pendingIds.size || reviewRefreshPending) return
+  reviewRefreshPending = true
   try {
     const latestDocuments = await api.getResumeDocuments()
     documents.value = latestDocuments
@@ -531,6 +540,8 @@ const refreshPendingReviews = async () => {
     }
   } catch (error) {
     console.warn('Failed to refresh pending resume reviews', error)
+  } finally {
+    reviewRefreshPending = false
   }
 }
 

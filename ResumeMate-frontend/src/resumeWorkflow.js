@@ -1,10 +1,36 @@
+import { getAuthSession } from './auth.js'
+
 export const GENERATED_RESUME_KEY = 'resumemate.generatedResume'
 export const OPTIMIZE_SUGGESTIONS_KEY = 'resumemate.optimizeSuggestions'
 export const SELECTED_TEMPLATE_KEY = 'resumemate.selectedTemplate'
 export const JD_TEXT_KEY = 'resumemate.jdText'
 
+function scopedKey(key) {
+  const userId = getAuthSession()?.userId
+  return userId ? `${key}.${userId}` : null
+}
+
+function readDraft(key) {
+  const userKey = scopedKey(key)
+  try {
+    return userKey ? sessionStorage.getItem(userKey) : null
+  } catch {
+    return null
+  }
+}
+
+function writeDraft(key, value) {
+  const userKey = scopedKey(key)
+  if (!userKey) return
+  try {
+    sessionStorage.setItem(userKey, value)
+  } catch {
+    console.warn('Resume draft could not be cached; saved server data is unaffected')
+  }
+}
+
 export function getStoredResume() {
-  const value = sessionStorage.getItem(GENERATED_RESUME_KEY)
+  const value = readDraft(GENERATED_RESUME_KEY)
   if (!value) {
     return null
   }
@@ -12,33 +38,32 @@ export function getStoredResume() {
   try {
     return JSON.parse(value)
   } catch {
-    sessionStorage.removeItem(GENERATED_RESUME_KEY)
     return null
   }
 }
 
 export function storeResume(resume) {
-  sessionStorage.setItem(GENERATED_RESUME_KEY, JSON.stringify(resume))
+  writeDraft(GENERATED_RESUME_KEY, JSON.stringify(resume))
 }
 
 export function getSelectedTemplate() {
-  return sessionStorage.getItem(SELECTED_TEMPLATE_KEY) || ''
+  return readDraft(SELECTED_TEMPLATE_KEY) || ''
 }
 
 export function storeSelectedTemplate(templateTitle) {
-  sessionStorage.setItem(SELECTED_TEMPLATE_KEY, templateTitle || '')
+  writeDraft(SELECTED_TEMPLATE_KEY, templateTitle || '')
 }
 
 export function getStoredJdText() {
-  return sessionStorage.getItem(JD_TEXT_KEY) || ''
+  return readDraft(JD_TEXT_KEY) || ''
 }
 
 export function storeJdText(value) {
-  sessionStorage.setItem(JD_TEXT_KEY, value || '')
+  writeDraft(JD_TEXT_KEY, value || '')
 }
 
 export function getStoredOptimizeSuggestions() {
-  const value = sessionStorage.getItem(OPTIMIZE_SUGGESTIONS_KEY)
+  const value = readDraft(OPTIMIZE_SUGGESTIONS_KEY)
   if (!value) {
     return null
   }
@@ -46,13 +71,12 @@ export function getStoredOptimizeSuggestions() {
   try {
     return JSON.parse(value)
   } catch {
-    sessionStorage.removeItem(OPTIMIZE_SUGGESTIONS_KEY)
     return null
   }
 }
 
 export function storeOptimizeSuggestions(suggestions) {
-  sessionStorage.setItem(OPTIMIZE_SUGGESTIONS_KEY, JSON.stringify(suggestions || []))
+  writeDraft(OPTIMIZE_SUGGESTIONS_KEY, JSON.stringify(suggestions || []))
 }
 
 export function buildHistoryRecord(resume, overrides = {}) {

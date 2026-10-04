@@ -1,5 +1,7 @@
 package top.codeflux.resumeMate.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.domain.DashboardData;
 import top.codeflux.resumeMate.domain.DashboardStat;
@@ -34,16 +36,11 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Service
 public class ResumeDataService {
 
-    private static final Pattern MOBILE_PHONE_PATTERN = Pattern.compile("(?<!\\d)(1[3-9]\\d)\\d{4}(\\d{4})(?!\\d)");
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("([A-Za-z0-9._%+-]{1,3})[A-Za-z0-9._%+-]*(@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
-    private static final Pattern ID_CARD_PATTERN = Pattern.compile("(?<![0-9Xx])(\\d{6})\\d{8}(\\d{3}[0-9Xx])(?![0-9Xx])");
-    private static final Pattern IM_ACCOUNT_PATTERN = Pattern.compile("(?i)(QQ|微信|Wechat|WeChat|wx|WX)[:：\\s]*([A-Za-z0-9_-]{4,})");
+    private static final Logger LOGGER = LoggerFactory.getLogger(ResumeDataService.class);
 
     private final ProfileRepository profileRepository;
     private final ProjectRepository projectRepository;
@@ -60,6 +57,7 @@ public class ResumeDataService {
     private final RedisSupportService redisSupportService;
     private final ResumeContactAccessService resumeContactAccessService;
     private final PointService pointService;
+    private final ResumePublicPrivacyService privacyService;
 
     public ResumeDataService(
             ProfileRepository profileRepository,
@@ -76,7 +74,8 @@ public class ResumeDataService {
             ResumeThumbnailService resumeThumbnailService,
             RedisSupportService redisSupportService,
             ResumeContactAccessService resumeContactAccessService,
-            PointService pointService
+            PointService pointService,
+            ResumePublicPrivacyService privacyService
     ) {
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
@@ -93,6 +92,7 @@ public class ResumeDataService {
         this.redisSupportService = redisSupportService;
         this.resumeContactAccessService = resumeContactAccessService;
         this.pointService = pointService;
+        this.privacyService = privacyService;
     }
 
     public DashboardData getDashboard() {
@@ -201,8 +201,7 @@ public class ResumeDataService {
         byte[] pdf = pdfExportService.exportResume(sanitizedResume, clean(templateTitle));
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
         storePdfThumbnail(id, pdf);
-        storePublicPdfThumbnail(id, pdf);
-        storePublicPdf(id, pdf);
+        storePublicAssets(id, pdf);
         ResumeArchive archive = new ResumeArchive(
                 id,
                 resolvedName,
@@ -250,8 +249,7 @@ public class ResumeDataService {
         String rawText = resumeTextExtractionService.extract(content, filename, resolvedContentType);
         if (isPdfFile(filename, resolvedContentType)) {
             storePdfThumbnail(id, content);
-            storePublicPdfThumbnail(id, content);
-            storePublicPdf(id, content);
+            storePublicAssets(id, content);
         }
         String resolvedPosition = clean(position);
         ResumeArchive archive = new ResumeArchive(
@@ -346,8 +344,7 @@ public class ResumeDataService {
         String fileName = safeFilename(name + "_" + position) + ".pdf";
         StorageResult storage = resumeStorageService.upload(id + "/" + fileName, pdf, "application/pdf");
         storePdfThumbnail(id, pdf);
-        storePublicPdfThumbnail(id, pdf);
-        storePublicPdf(id, pdf);
+        storePublicAssets(id, pdf);
         if (!current.storageKey().equals(storage.storageKey())) {
             resumeStorageService.delete(current.storageKey());
         }
@@ -415,7 +412,8 @@ public class ResumeDataService {
     public String getPublicResumeArchiveRawText(String id) {
         ResumeArchive archive = requirePublicArchive(id);
         String rawText = resumeDocumentRepository.findPublicRawTextById(id).orElse("");
-        return resumeContactAccessService.canViewContacts(id) ? rawText : maskPrivateResumeText(rawText);
+        return resumeContactAccessService.canViewContacts(id) ? rawText
+                : privacyService.maskResumeText(rawText, archive.resume() == null ? "" : archive.resume().name());
     }
 
     public ResumeContactAccess getPublicResumeContactAccess(String id) {
@@ -952,27 +950,6 @@ public class ResumeDataService {
         return archive != null && "uploaded".equalsIgnoreCase(clean(archive.sourceType()));
     }
 
-    private String maskPrivateResumeText(String value) {
-        String text = clean(value);
-        if (text.isBlank()) {
-            return "";
-        }
-        text = MOBILE_PHONE_PATTERN.matcher(text).replaceAll("$1****$2");
-        text = ID_CARD_PATTERN.matcher(text).replaceAll("$1********$2");
-        text = IM_ACCOUNT_PATTERN.matcher(text).replaceAll("$1：******");
-        return maskEmails(text);
-    }
-
-    private String maskEmails(String value) {
-        Matcher matcher = EMAIL_PATTERN.matcher(value);
-        StringBuffer masked = new StringBuffer();
-        while (matcher.find()) {
-            matcher.appendReplacement(masked, Matcher.quoteReplacement(matcher.group(1) + "***" + matcher.group(2)));
-        }
-        matcher.appendTail(masked);
-        return masked.toString();
-    }
-
     private boolean isPdfArchive(ResumeArchive archive) {
         if (archive == null) {
             return false;
@@ -991,14 +968,15 @@ public class ResumeDataService {
         resumeStorageService.upload(thumbnailObjectName(resumeId), thumbnail, "image/png");
     }
 
-    private void storePublicPdfThumbnail(String resumeId, byte[] pdf) {
-        byte[] thumbnail = resumeThumbnailService.renderMaskedPdfFirstPage(resumeId, pdf);
-        resumeStorageService.upload(publicThumbnailObjectName(resumeId), thumbnail, "image/png");
-    }
-
-    private void storePublicPdf(String resumeId, byte[] pdf) {
-        byte[] maskedPdf = resumeThumbnailService.renderMaskedPdf(pdf);
-        resumeStorageService.upload(publicPdfObjectName(resumeId), maskedPdf, "application/pdf");
+    private void storePublicAssets(String resumeId, byte[] pdf) {
+        try {
+            byte[] maskedPdf = resumeThumbnailService.renderMaskedPdf(pdf);
+            byte[] thumbnail = resumeThumbnailService.renderMaskedPdfFirstPage(resumeId, pdf);
+            resumeStorageService.upload(publicThumbnailObjectName(resumeId), thumbnail, "image/png");
+            resumeStorageService.upload(publicPdfObjectName(resumeId), maskedPdf, "application/pdf");
+        } catch (IllegalArgumentException unsupportedMasking) {
+            LOGGER.warn("Public preview unavailable for resume {}: {}", resumeId, unsupportedMasking.getMessage());
+        }
     }
 
     private byte[] readPublicMaskedPdf(String id, ResumeArchive archive, byte[] originalPdf) {
@@ -1029,11 +1007,11 @@ public class ResumeDataService {
     }
 
     private String publicThumbnailObjectName(String resumeId) {
-        return clean(resumeId) + "/public-thumbnail.png";
+        return clean(resumeId) + "/public-thumbnail-v2.png";
     }
 
     private String publicPdfObjectName(String resumeId) {
-        return clean(resumeId) + "/public-preview.pdf";
+        return clean(resumeId) + "/public-preview-v2.pdf";
     }
 
     private String thumbnailStorageKey(ResumeArchive archive) {
@@ -1049,7 +1027,7 @@ public class ResumeDataService {
         String storageKey = clean(archive == null ? "" : archive.storageKey()).replace("\\", "/");
         int slash = storageKey.lastIndexOf('/');
         if (slash >= 0) {
-            return storageKey.substring(0, slash + 1) + "public-thumbnail.png";
+            return storageKey.substring(0, slash + 1) + "public-thumbnail-v2.png";
         }
         return publicThumbnailObjectName(archive == null ? "" : archive.id());
     }
@@ -1058,45 +1036,30 @@ public class ResumeDataService {
         String storageKey = clean(archive == null ? "" : archive.storageKey()).replace("\\", "/");
         int slash = storageKey.lastIndexOf('/');
         if (slash >= 0) {
-            return storageKey.substring(0, slash + 1) + "public-preview.pdf";
+            return storageKey.substring(0, slash + 1) + "public-preview-v2.pdf";
         }
         return publicPdfObjectName(archive == null ? "" : archive.id());
     }
 
     private ResumeArchive redactPublicArchive(ResumeArchive archive) {
-        if (archive == null || resumeContactAccessService.canViewContacts(archive.id()) || archive.resume() == null) {
-            return archive;
-        }
-        ResumeDocumentData resume = archive.resume();
-        List<String> contacts = resume.contacts() == null
-                ? List.of()
-                : resume.contacts().stream().map(this::maskPrivateResumeText).toList();
-        ResumeDocumentData redacted = new ResumeDocumentData(
-                maskResumeName(resume.name()),
-                resume.title(),
-                contacts,
-                resume.summary(),
-                resume.skills(),
-                resume.projects(),
-                resume.work(),
-                resume.education(),
-                resume.educations(),
-                resume.photoUrl(),
-                resume.photoStorageKey()
-        );
+        if (archive == null) return null;
+        boolean granted = resumeContactAccessService.canViewContacts(archive.id());
+        String privateName = archive.resume() == null ? "" : archive.resume().name();
+        ResumeDocumentData redacted = granted ? archive.resume()
+                : privacyService.redact(archive.resume(), ResumeDocumentData.class, privateName);
         return new ResumeArchive(
                 archive.id(),
-                "公开简历",
+                granted ? archive.name() : "公开简历",
                 archive.position(),
                 archive.templateTitle(),
-                "公开简历.pdf",
-                archive.storageType(),
-                archive.storageKey(),
-                archive.fileUrl(),
+                granted ? archive.fileName() : "公开简历" + extensionOf(archive.fileName()),
+                "",
+                "",
+                "",
                 archive.publicVisible(),
                 archive.sourceType(),
                 archive.contentType(),
-                archive.review(),
+                granted ? archive.review() : privacyService.redact(archive.review(), ResumeReview.class, privateName),
                 archive.createdAt(),
                 archive.updatedAt(),
                 redacted,
@@ -1107,15 +1070,9 @@ public class ResumeDataService {
         );
     }
 
-    private String maskResumeName(String value) {
-        String text = clean(value);
-        if (text.isBlank()) {
-            return "匿名用户";
-        }
-        if (text.length() == 1) {
-            return "*";
-        }
-        return text.substring(0, 1) + "*".repeat(Math.max(1, text.length() - 1));
+    private String extensionOf(String filename) {
+        int dot = filename == null ? -1 : filename.lastIndexOf('.');
+        return dot < 0 ? "" : filename.substring(dot);
     }
 
     private String normalizeBaseUrl(String value) {

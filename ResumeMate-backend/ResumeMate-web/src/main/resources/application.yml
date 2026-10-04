@@ -18,6 +18,9 @@ spring:
     properties:
       mail:
         smtp:
+          connectiontimeout: ${RESUMEMATE_MAIL_CONNECTION_TIMEOUT_MS:10000}
+          timeout: ${RESUMEMATE_MAIL_READ_TIMEOUT_MS:20000}
+          writetimeout: ${RESUMEMATE_MAIL_WRITE_TIMEOUT_MS:20000}
           auth: ${RESUMEMATE_MAIL_SMTP_AUTH:true}
           ssl:
             enable: ${RESUMEMATE_MAIL_SMTP_SSL:false}

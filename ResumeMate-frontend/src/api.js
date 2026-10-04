@@ -1,20 +1,22 @@
-import { expireAuthSession, getAuthToken } from './auth'
+import { expireAuthSession, getAuthToken } from './auth.js'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
+const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? ''
+const DEFAULT_TIMEOUT_MS = 30_000
+const AI_TIMEOUT_MS = 660_000
+const FILE_TIMEOUT_MS = 120_000
 
 const apiUrl = (path) => `${API_BASE_URL}${path}`
 
-async function request(path, options = {}) {
+async function fetchAndRead(path, options, read) {
   const token = getAuthToken()
-  const { headers = {}, timeoutMs, ...fetchOptions } = options
-  const controller = timeoutMs ? new AbortController() : null
-  const timeoutId = timeoutMs ? window.setTimeout(() => controller.abort(), timeoutMs) : null
+  const { headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, ...fetchOptions } = options
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetch(apiUrl(path), {
       ...fetchOptions,
-      ...(controller ? { signal: controller.signal } : {}),
+      signal: controller.signal,
       headers: {
-        'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
@@ -24,17 +26,16 @@ async function request(path, options = {}) {
       if (response.status === 401) {
         expireAuthSession()
       }
-      throw new Error(await readErrorMessage(response))
+      const error = new Error(await readErrorMessage(response))
+      error.status = response.status
+      throw error
     }
-
-    const payload = await response.json()
-    if (!payload.success) {
-      throw new Error(payload.message || 'Request failed')
-    }
-    return payload.data
+    return await read(response)
   } catch (error) {
     if (error?.name === 'AbortError') {
-      throw new Error(`请求超过 ${Math.round(timeoutMs / 1000)} 秒仍未完成，请检查后端日志和 AI 服务连接。`)
+      const timeout = new Error(`请求超过 ${Math.round(timeoutMs / 1000)} 秒仍未完成，请检查服务连接后重试。`)
+      timeout.code = 'REQUEST_TIMEOUT'
+      throw timeout
     }
     throw error
   } finally {
@@ -42,6 +43,19 @@ async function request(path, options = {}) {
       window.clearTimeout(timeoutId)
     }
   }
+}
+
+async function readJson(response) {
+  const payload = await response.json()
+  if (!payload.success) throw new Error(payload.message || '请求处理失败。')
+  return payload.data
+}
+
+function request(path, options = {}) {
+  return fetchAndRead(path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+  }, readJson)
 }
 
 const post = (path, body, options = {}) =>
@@ -62,72 +76,35 @@ async function readErrorMessage(response) {
 }
 
 async function requestMultipart(path, formData) {
-  const token = getAuthToken()
-  const response = await fetch(apiUrl(path), {
+  return fetchAndRead(path, {
     method: 'POST',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
     body: formData,
-  })
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      expireAuthSession()
-    }
-    throw new Error(await readErrorMessage(response))
-  }
-
-  const payload = await response.json()
-  if (!payload.success) {
-    throw new Error(payload.message || 'Request failed')
-  }
-  return payload.data
+    timeoutMs: FILE_TIMEOUT_MS,
+  }, readJson)
 }
 
 async function requestBlob(path, body) {
-  const token = getAuthToken()
-  const response = await fetch(apiUrl(path), {
+  return fetchAndRead(path, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/pdf',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
-  })
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      expireAuthSession()
-    }
-    const message = await response.text()
-    throw new Error(message || `Request failed: ${response.status}`)
-  }
-
-  return {
-    blob: await response.blob(),
-    filename: parseFilename(response.headers.get('Content-Disposition')) || 'resume.pdf',
-  }
+    timeoutMs: FILE_TIMEOUT_MS,
+  }, readFile)
 }
 
 async function requestBlobGet(path) {
-  const token = getAuthToken()
-  const response = await fetch(apiUrl(path), {
+  return fetchAndRead(path, {
     headers: {
       Accept: 'application/pdf',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-  })
+    timeoutMs: FILE_TIMEOUT_MS,
+  }, readFile)
+}
 
-  if (!response.ok) {
-    if (response.status === 401) {
-      expireAuthSession()
-    }
-    const message = await response.text()
-    throw new Error(message || `Request failed: ${response.status}`)
-  }
-
+async function readFile(response) {
   return {
     blob: await response.blob(),
     filename: parseFilename(response.headers.get('Content-Disposition')) || 'resume.pdf',
@@ -140,7 +117,11 @@ function parseFilename(contentDisposition) {
   }
   const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i)
   if (utf8Match) {
-    return decodeURIComponent(utf8Match[1])
+    try {
+      return decodeURIComponent(utf8Match[1])
+    } catch {
+      // A malformed optional filename must not prevent downloading valid file bytes.
+    }
   }
   const asciiMatch = contentDisposition.match(/filename="?([^";]+)"?/i)
   return asciiMatch ? asciiMatch[1] : ''
@@ -171,14 +152,14 @@ export const api = {
   getPointSummary: () => request('/api/points'),
   getProjects: () => request('/api/projects'),
   saveProject: (payload) => post('/api/projects', payload),
-  optimizeProject: (id) => post(`/api/projects/${encodeURIComponent(id)}/optimize`, {}),
+  optimizeProject: (id) => post(`/api/projects/${encodeURIComponent(id)}/optimize`, {}, { timeoutMs: AI_TIMEOUT_MS }),
   deleteProject: (id) =>
     request(`/api/projects/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
   getSkills: () => request('/api/skills'),
   saveSkill: (payload) => post('/api/skills', payload),
-  extractSkills: (payload) => post('/api/skills/extract', payload),
+  extractSkills: (payload) => post('/api/skills/extract', payload, { timeoutMs: AI_TIMEOUT_MS }),
   getTemplates: () => request('/api/resumes/templates'),
   getGeneratedResume: () => request('/api/resumes/generated'),
   getPreviewResume: () => request('/api/resumes/preview'),
@@ -216,9 +197,9 @@ export const api = {
   getNotifications: () => request('/api/notifications'),
   getNotificationUnreadCount: () => request('/api/notifications/unread-count'),
   markNotificationsRead: () => post('/api/notifications/read-all', {}),
-  reviewResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/review`, {}),
+  reviewResumeDocument: (id) => post(`/api/resume-documents/${encodeURIComponent(id)}/review`, {}, { timeoutMs: AI_TIMEOUT_MS }),
   getRelatedJobs: (id, page = 1, size = 20) =>
-    request(`/api/resume-documents/${encodeURIComponent(id)}/related-jobs?page=${encodeURIComponent(page)}&size=${encodeURIComponent(size)}`),
+    request(`/api/resume-documents/${encodeURIComponent(id)}/related-jobs?page=${encodeURIComponent(page)}&size=${encodeURIComponent(size)}`, { timeoutMs: AI_TIMEOUT_MS }),
   updateResumeDocument: (id, payload) =>
     request(`/api/resume-documents/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -248,13 +229,13 @@ export const api = {
     formData.append('file', file)
     return requestMultipart('/api/profile/avatar', formData)
   },
-  analyzeJd: (payload) => post('/api/jd/analyze', payload),
-  analyzeMatch: (payload) => post('/api/match/analyze', payload),
-  optimizeResume: (payload) => post('/api/optimize', payload),
-  diagnoseProfile: (payload) => post('/api/profile/diagnose', payload),
-  writeProfileIntroduction: (payload) => post('/api/profile/introduction', payload),
-  askHelpAssistant: (payload) => post('/api/help/assistant', payload),
-  guideResumeGeneration: (payload) => post('/api/resumes/generation-guidance', payload),
+  analyzeJd: (payload) => post('/api/jd/analyze', payload, { timeoutMs: AI_TIMEOUT_MS }),
+  analyzeMatch: (payload) => post('/api/match/analyze', payload, { timeoutMs: AI_TIMEOUT_MS }),
+  optimizeResume: (payload) => post('/api/optimize', payload, { timeoutMs: AI_TIMEOUT_MS }),
+  diagnoseProfile: (payload) => post('/api/profile/diagnose', payload, { timeoutMs: AI_TIMEOUT_MS }),
+  writeProfileIntroduction: (payload) => post('/api/profile/introduction', payload, { timeoutMs: AI_TIMEOUT_MS }),
+  askHelpAssistant: (payload) => post('/api/help/assistant', payload, { timeoutMs: AI_TIMEOUT_MS }),
+  guideResumeGeneration: (payload) => post('/api/resumes/generation-guidance', payload, { timeoutMs: AI_TIMEOUT_MS }),
   generateResume: (payload) => post('/api/resumes/generate', payload, { timeoutMs: 15000 }),
   getResumeGenerationTask: (id) => request(`/api/resumes/generation-tasks/${encodeURIComponent(id)}`),
   getResumeGenerationTasks: () => request('/api/resumes/generation-tasks'),

@@ -50,6 +50,68 @@ class ResumeMateApiIntegrationTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private String authToken;
 
+    @Test
+    void invalidGenerationRequestDoesNotChargePointsOrCreateTask() throws Exception {
+        String initial = perform(get("/api/points")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        int balance = objectMapper.readTree(initial).path("data").path("account").path("balance").asInt();
+        perform(post("/api/resumes/generate").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetRole\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        perform(get("/api/points")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.account.balance").value(balance));
+        perform(get("/api/resumes/generation-tasks")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void generationTaskCanOnlyBeReadByItsOwner() throws Exception {
+        String response = perform(post("/api/resumes/generate").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"templateTitle\":\"技术岗模板\",\"targetRole\":\"Java工程师\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String id = objectMapper.readTree(response).path("data").path("id").asText();
+        perform(get("/api/resumes/generation-tasks/{id}", id))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("QUEUED"));
+        String otherToken = registerToken("other_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        mockMvc.perform(get("/api/resumes/generation-tasks/{id}", id).with(bearer(otherToken)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/resumes/generation-tasks").with(bearer(otherToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void scannedPdfCanBeUploadedPrivatelyButPublicPreviewFailsClosed() throws Exception {
+        byte[] pdf;
+        try (PDDocument document = new PDDocument(); var bytes = new java.io.ByteArrayOutputStream()) {
+            var page = new org.apache.pdfbox.pdmodel.PDPage();
+            document.addPage(page);
+            try (var content = new org.apache.pdfbox.pdmodel.PDPageContentStream(document, page)) {
+                content.addRect(50, 700, 180, 30);
+                content.fill();
+            }
+            document.save(bytes);
+            pdf = bytes.toByteArray();
+        }
+        String body = perform(multipart("/api/resume-documents/upload")
+                        .file(new MockMultipartFile("file", "scanned.pdf", "application/pdf", pdf))
+                        .param("position", "Java工程师"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String id = objectMapper.readTree(body).path("data").path("id").asText();
+        byte[] privatePreview = perform(get("/api/resume-documents/{id}/download", id).queryParam("inline", "true"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(privatePreview).isEqualTo(pdf);
+        perform(post("/api/resume-documents/{id}/share", id)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/public/resume-documents/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "private, no-store"));
+        mockMvc.perform(get("/api/public/resume-documents/{id}/download", id))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("文字层")));
+        mockMvc.perform(get("/api/public/resume-documents/{id}/thumbnail", id))
+                .andExpect(status().isBadRequest());
+    }
+
     private ResultActions perform(MockHttpServletRequestBuilder requestBuilder) throws Exception {
         return mockMvc.perform(requestBuilder.with(auth()));
     }
@@ -89,6 +151,35 @@ class ResumeMateApiIntegrationTest {
             request.addHeader("Authorization", "Bearer " + token);
             return request;
         };
+    }
+
+    @Test
+    void communityAndPublicMetadataDoNotBypassContactApproval() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String owner = registerToken("privacy_owner_" + suffix);
+        String viewer = registerToken("privacy_viewer_" + suffix);
+        String created = mockMvc.perform(post("/api/resume-documents").with(bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"李明的简历","templateTitle":"简洁模板","position":"Java后端开发",
+                                 "resume":{"name":"李明","title":"Java后端开发","contacts":["13843216789","li.ming@example.test"],
+                                 "summary":"李明，联系 li.ming@example.test，具备后端项目经验。","skills":["Java"]}}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String id = objectMapper.readTree(created).path("data").path("id").asText();
+        mockMvc.perform(post("/api/resume-documents/" + id + "/share").with(bearer(owner)))
+                .andExpect(status().isOk());
+
+        String community = mockMvc.perform(get("/api/community/resumes/" + id).with(bearer(viewer)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(community).doesNotContain("13843216789", "li.ming@example.test", "李明");
+        assertThat(objectMapper.readTree(community).path("data").path("fileUrl").asText()).isEmpty();
+
+        String publicMetadata = mockMvc.perform(get("/api/public/resume-documents/" + id))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(publicMetadata).doesNotContain("13843216789", "li.ming@example.test", "李明");
+        assertThat(objectMapper.readTree(publicMetadata).path("data").path("storageKey").asText()).isEmpty();
+        assertThat(objectMapper.readTree(publicMetadata).path("data").path("fileUrl").asText()).isEmpty();
     }
 
     @Test
@@ -989,6 +1080,14 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.review.score").value(org.hamcrest.Matchers.greaterThan(50)));
 
+        String pointsBefore = perform(get("/api/points")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        int balance = objectMapper.readTree(pointsBefore).path("data").path("account").path("balance").asInt();
+        perform(post("/api/resume-documents/{id}/review", id))
+                .andExpect(status().isOk());
+        perform(get("/api/points")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.account.balance").value(balance));
+
         perform(get("/api/resume-documents/{id}/text", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("13800000000")))
@@ -1010,6 +1109,7 @@ class ResumeMateApiIntegrationTest {
         assertThat(publicText).contains("zha***@example.com");
         assertThat(publicText).doesNotContain("13800000000");
         assertThat(publicText).doesNotContain("zhangsan@example.com");
+        assertThat(publicText).doesNotContain("张三");
 
         mockMvc.perform(get("/api/public/resume-documents/{id}/download", id))
                 .andExpect(status().isForbidden());
@@ -1081,7 +1181,7 @@ class ResumeMateApiIntegrationTest {
 
         String id = objectMapper.readTree(responseBody).path("data").path("id").asText();
         assertThat(Files.exists(Path.of("target/test-uploads", id, "thumbnail.png"))).isTrue();
-        assertThat(Files.exists(Path.of("target/test-uploads", id, "public-thumbnail.png"))).isTrue();
+        assertThat(Files.exists(Path.of("target/test-uploads", id, "public-thumbnail-v2.png"))).isTrue();
 
         perform(post("/api/resume-documents/{id}/share", id)
                         .header("Origin", "http://localhost:5173"))

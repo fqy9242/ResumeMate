@@ -6,7 +6,7 @@ set "BACKEND_DIR=%ROOT%ResumeMate-backend"
 set "FRONTEND_DIR=%ROOT%ResumeMate-frontend"
 set "BACKEND_PORT=8080"
 set "FRONTEND_PORT=5173"
-set "REDIS_PORT=6379"
+if not defined REDIS_PORT set "REDIS_PORT=6379"
 set "MYSQL_PORT=3306"
 
 if not exist "%BACKEND_DIR%\pom.xml" (
@@ -24,8 +24,9 @@ if not exist "%FRONTEND_DIR%\package.json" (
 echo Starting ResumeMate backend and frontend...
 echo Backend:  %BACKEND_DIR%
 echo Frontend: %FRONTEND_DIR%
-if "%OPENAI_API_KEY%"=="" (
-    echo OPENAI_API_KEY is not set in this command window. AI calls will fall back to local rules.
+if not defined OPENAI_API_KEY (
+    echo WARNING: OPENAI_API_KEY is not inherited by this command window. Real AI resume generation is unavailable.
+    echo Run powershell -NoProfile -File "%ROOT%scripts\check-demo.ps1" -EnvironmentOnly to check configuration sources without exposing secrets.
 ) else (
     echo OPENAI_API_KEY detected. Backend will try to call the configured AI model.
 )
@@ -79,6 +80,11 @@ if "%DB_URL%"=="" (
 )
 echo.
 
+if /i "%RESUMEMATE_REDIS_ENABLED%"=="false" goto after_redis
+if defined REDIS_HOST if /i not "%REDIS_HOST%"=="localhost" if not "%REDIS_HOST%"=="127.0.0.1" (
+    echo Custom REDIS_HOST configured. Skipping local Redis startup.
+    goto after_redis
+)
 netstat -ano | findstr /R /C:":%REDIS_PORT% .*LISTENING" >nul
 if not errorlevel 1 (
     echo Redis is already running on port %REDIS_PORT%.
@@ -87,28 +93,49 @@ if not errorlevel 1 (
     if errorlevel 1 (
         echo redis-server was not found in PATH. Redis cache and MQ will be unavailable until Redis is installed or started manually.
     ) else (
-        start "ResumeMate Redis" cmd /k "redis-server"
-        echo Redis server has been launched on port %REDIS_PORT%.
+        powershell -NoProfile -Command "Start-Process -FilePath redis-server -ArgumentList '--port', $env:REDIS_PORT, '--bind', '127.0.0.1' -WorkingDirectory $env:ROOT -WindowStyle Hidden"
+        for /L %%I in (1,1,10) do (
+            netstat -ano | findstr /R /C:":%REDIS_PORT% .*LISTENING" >nul
+            if not errorlevel 1 goto after_redis
+            timeout /t 1 /nobreak >nul
+        )
+        echo WARNING: Redis did not become available. Check redis-server installation before demonstrating background tasks.
     )
 )
+:after_redis
 echo.
 
-netstat -ano | findstr /R /C:":8080 .*LISTENING" >nul
+:find_backend_port
+netstat -ano | findstr /R /C:":%BACKEND_PORT% .*LISTENING" >nul
 if not errorlevel 1 (
-    set "BACKEND_PORT=8081"
-    echo Port 8080 is already in use. Backend will use port 8081.
-    echo.
+    set /a BACKEND_PORT+=1
+    if !BACKEND_PORT! gtr 8099 (
+        echo No free backend port in 8080-8099.
+        pause
+        exit /b 1
+    )
+    goto find_backend_port
 )
 
 :find_frontend_port
 netstat -ano | findstr /R /C:":%FRONTEND_PORT% .*LISTENING" >nul
 if not errorlevel 1 (
     set /a FRONTEND_PORT+=1
+    if !FRONTEND_PORT! gtr 5199 (
+        echo No free frontend port in 5173-5199.
+        pause
+        exit /b 1
+    )
     goto find_frontend_port
 )
 
+if not defined RESUMEMATE_SHARE_PUBLIC_BASE_URL set "RESUMEMATE_SHARE_PUBLIC_BASE_URL=http://127.0.0.1:%FRONTEND_PORT%"
 start "ResumeMate Backend" /D "%BACKEND_DIR%" cmd /k "mvn -pl ResumeMate-web -am spring-boot:run -Dspring-boot.run.arguments=--server.port=%BACKEND_PORT%"
-start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%&& npm install && npm run dev -- --host 127.0.0.1 --port %FRONTEND_PORT%"
+if exist "%FRONTEND_DIR%\node_modules\vite\bin\vite.js" (
+    start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%&& npm run dev -- --host 127.0.0.1 --port %FRONTEND_PORT% --strictPort"
+) else (
+    start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%&& npm ci && npm run dev -- --host 127.0.0.1 --port %FRONTEND_PORT% --strictPort"
+)
 
 echo Startup commands have been launched in separate windows.
 echo Frontend URL: http://127.0.0.1:%FRONTEND_PORT%/

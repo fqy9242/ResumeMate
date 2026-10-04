@@ -180,6 +180,7 @@ public class ResumeThumbnailService {
         private final int pageNumber;
         private final List<TextMaskRegion> regions = new ArrayList<>();
         private boolean nameMasked;
+        private boolean hasSelectableText;
 
         PrivacyTextCollector(int imageWidth, int imageHeight) throws IOException {
             this(imageWidth, imageHeight, 1);
@@ -196,11 +197,15 @@ public class ResumeThumbnailService {
 
         List<TextMaskRegion> collect(PDDocument document) throws IOException {
             getText(document);
+            if (!hasSelectableText) {
+                throw new IllegalArgumentException("PDF 第 " + pageNumber + " 页没有可识别的文字层，无法可靠脱敏；请上传可选择文字的 PDF 后再公开分享");
+            }
             return regions;
         }
 
         @Override
         protected void writeString(String text, List<TextPosition> textPositions) throws IOException {
+            hasSelectableText |= text != null && !text.isBlank() && textPositions != null && !textPositions.isEmpty();
             TextMaskRegion region = regionOf(textPositions);
             if (region != null && shouldMaskLine(text, region, imageHeight, nameMasked)) {
                 regions.add(region);

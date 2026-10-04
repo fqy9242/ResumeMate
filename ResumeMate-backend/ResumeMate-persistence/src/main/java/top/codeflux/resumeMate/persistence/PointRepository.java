@@ -2,6 +2,7 @@ package top.codeflux.resumeMate.persistence;
 
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import top.codeflux.resumeMate.domain.PointModels.PointAccount;
 import top.codeflux.resumeMate.domain.PointModels.PointTransaction;
 import top.codeflux.resumeMate.persistence.mybatis.MybatisPlusTemplate;
@@ -26,7 +27,12 @@ public class PointRepository {
         this.sql = sql;
     }
 
+    @Transactional
     public void ensureAccount(String userId, int initialBalance) {
+        if (!sql.query("SELECT id FROM point_account WHERE user_id = ? FOR UPDATE",
+                (row, index) -> row.getString("id"), userId).isEmpty()) {
+            return;
+        }
         int inserted = sql.update(
                 """
                         INSERT IGNORE INTO point_account
@@ -67,6 +73,7 @@ public class PointRepository {
         );
     }
 
+    @Transactional
     public boolean completeTask(
             String userId,
             String taskCode,
@@ -74,6 +81,7 @@ public class PointRepository {
             String description,
             int rewardPoints
     ) {
+        lockAccount(userId);
         int inserted = sql.update(
                 """
                         INSERT IGNORE INTO point_task
@@ -101,6 +109,7 @@ public class PointRepository {
         return true;
     }
 
+    @Transactional
     public void spendPoints(String userId, int points, String description, String referenceId) {
         int cost = Math.max(0, points);
         if (cost == 0) {
@@ -124,6 +133,7 @@ public class PointRepository {
         insertTransaction(userId, -cost, balance, "SPEND", description, "SPEND", referenceId);
     }
 
+    @Transactional
     public void addPoints(
             String userId,
             int points,
@@ -133,7 +143,11 @@ public class PointRepository {
             String referenceId
     ) {
         int amount = Math.max(0, points);
-        if (amount == 0 || transactionExists(userId, sourceCode, referenceId)) {
+        if (amount == 0) {
+            return;
+        }
+        lockAccount(userId);
+        if (transactionExists(userId, sourceCode, referenceId)) {
             return;
         }
         int updated = sql.update(
@@ -153,6 +167,7 @@ public class PointRepository {
         insertTransaction(userId, amount, balance, type, description, sourceCode, referenceId);
     }
 
+    @Transactional
     public int addCommunityPoints(
             String userId,
             int points,
@@ -163,26 +178,14 @@ public class PointRepository {
     ) {
         int amount = Math.max(0, points);
         int limit = Math.max(0, dailyLimit);
-        if (amount == 0 || limit == 0 || transactionExists(userId, sourceCode, referenceId)) {
+        if (amount == 0 || limit == 0) {
             return 0;
         }
-        PointAccount account = sql.queryForObject(
-                """
-                        SELECT balance, total_earned, total_spent
-                        FROM point_account
-                        WHERE user_id = ?
-                        FOR UPDATE
-                        """,
-                (rs, rowNum) -> new PointAccount(
-                        rs.getInt("balance"),
-                        rs.getInt("total_earned"),
-                        rs.getInt("total_spent")
-                ),
-                userId
-        );
-        if (account == null) {
-            throw new IllegalStateException("积分账户不存在");
+        PointAccount account = lockAccount(userId);
+        if (transactionExists(userId, sourceCode, referenceId)) {
+            return 0;
         }
+        // A locking read sees committed rewards even under an earlier REPEATABLE_READ snapshot.
         Integer earnedToday = sql.queryForObject(
                 """
                         SELECT COALESCE(SUM(amount), 0)
@@ -191,6 +194,7 @@ public class PointRepository {
                           AND source_code LIKE 'COMMUNITY_%_RECEIVED'
                           AND amount > 0
                           AND created_at >= CURRENT_DATE()
+                        FOR UPDATE
                         """,
                 Integer.class,
                 userId
@@ -252,18 +256,24 @@ public class PointRepository {
     }
 
     private boolean transactionExists(String userId, String sourceCode, String referenceId) {
-        Integer count = sql.queryForObject(
+        return !sql.query(
                 """
-                        SELECT COUNT(*)
+                        SELECT id
                         FROM point_transaction
                         WHERE user_id = ? AND source_code = ? AND reference_id = ?
+                        FOR UPDATE
                         """,
-                Integer.class,
+                (row, index) -> row.getString("id"),
                 userId,
                 sourceCode,
                 referenceId
-        );
-        return count != null && count > 0;
+        ).isEmpty();
+    }
+
+    private PointAccount lockAccount(String userId) {
+        return sql.query("SELECT balance, total_earned, total_spent FROM point_account WHERE user_id = ? FOR UPDATE",
+                (row, index) -> new PointAccount(row.getInt("balance"), row.getInt("total_earned"), row.getInt("total_spent")),
+                userId).stream().findFirst().orElseThrow(() -> new IllegalStateException("积分账户不存在"));
     }
 
     private void insertTransaction(

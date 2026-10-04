@@ -3,6 +3,7 @@ package top.codeflux.resumeMate.persistence;
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import top.codeflux.resumeMate.domain.ResumeModels.CommunityComment;
 import top.codeflux.resumeMate.domain.ResumeModels.CommunityResume;
 import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
@@ -59,6 +60,7 @@ public class CommunityRepository {
         return withComments(resume);
     }
 
+    @Transactional
     public CommunityReactionChange toggleReaction(String resumeId, String reactionType) {
         String type = normalizeReactionType(reactionType);
         String userId = CurrentUserContext.requiredUserId();
@@ -100,6 +102,7 @@ public class CommunityRepository {
         return new CommunityReactionChange(findPublicResumeById(resumeId), created);
     }
 
+    @Transactional
     public CommunityCommentChange addComment(String resumeId, String content) {
         String userId = CurrentUserContext.requiredUserId();
         ensurePublicResume(resumeId);
@@ -212,7 +215,7 @@ public class CommunityRepository {
 
     private void ensurePublicResume(String resumeId) {
         Integer count = sql.queryForObject(
-                "SELECT COUNT(*) FROM resume_document WHERE id = ? AND public_visible = 1",
+                "SELECT COUNT(*) FROM resume_document WHERE id = ? AND public_visible = 1 FOR UPDATE",
                 Integer.class,
                 resumeId
         );

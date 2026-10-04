@@ -50,16 +50,16 @@ public class NotificationEmailService {
         if (!emailConfigured) {
             return;
         }
-        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender == null) {
-            LOGGER.warn("Email notification is enabled, but no mail sender is available");
-            return;
-        }
-        NotificationEmailTarget target = notificationRepository.findEmailTarget(resumeId, actorUserId).orElse(null);
-        if (target == null || clean(target.ownerEmail()).isBlank()) {
-            return;
-        }
         try {
+            JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+            if (mailSender == null) {
+                LOGGER.warn("Email notification is enabled, but no mail sender is available");
+                return;
+            }
+            NotificationEmailTarget target = notificationRepository.findEmailTarget(resumeId, actorUserId).orElse(null);
+            if (target == null || clean(target.ownerEmail()).isBlank()) {
+                return;
+            }
             SimpleMailMessage message = new SimpleMailMessage();
             message.setTo(target.ownerEmail().trim());
             if (!from.isBlank()) {
@@ -78,16 +78,16 @@ public class NotificationEmailService {
         if (!emailConfigured) {
             return;
         }
-        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender == null) {
-            LOGGER.warn("Email notification is enabled, but no mail sender is available");
-            return;
-        }
-        ResumeGenerationEmailTarget target = notificationRepository.findResumeGenerationEmailTarget(userId, resumeId).orElse(null);
-        if (target == null || target.ownerEmail().isBlank()) {
-            return;
-        }
         try {
+            JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+            if (mailSender == null) {
+                LOGGER.warn("Email notification is enabled, but no mail sender is available");
+                return;
+            }
+            ResumeGenerationEmailTarget target = notificationRepository.findResumeGenerationEmailTarget(userId, resumeId).orElse(null);
+            if (target == null || clean(target.ownerEmail()).isBlank()) {
+                return;
+            }
             byte[] pdf = resumeStorageRouter.read(target.storageKey());
             if (pdf == null || pdf.length == 0) {
                 LOGGER.warn("Resume generation email skipped because PDF is empty: {}", resumeId);
@@ -95,7 +95,7 @@ public class NotificationEmailService {
             }
             var message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setTo(target.ownerEmail());
+            helper.setTo(target.ownerEmail().trim());
             if (!from.isBlank()) {
                 helper.setFrom(from);
             }

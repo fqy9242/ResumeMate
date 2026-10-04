@@ -70,7 +70,8 @@ public class ResumeGenerationTaskRepository {
                                template_title, target_role, answers_json, created_at, updated_at
                         FROM resume_generation_task
                         WHERE user_id = ?
-                        ORDER BY created_at DESC
+                        ORDER BY CASE WHEN status IN ('QUEUED', 'PROCESSING') THEN 0 ELSE 1 END,
+                                 created_at DESC
                         LIMIT """ + " " + safeLimit,
                 (rs, rowNum) -> map(rs),
                 CurrentUserContext.requiredUserId()
@@ -84,7 +85,6 @@ public class ResumeGenerationTaskRepository {
                         FROM resume_generation_task
                         WHERE status IN ('QUEUED', 'PROCESSING')
                         ORDER BY updated_at ASC
-                        LIMIT 50
                         """,
                 (rs, rowNum) -> new ResumeGenerationRecovery(
                         rs.getString("id"),
@@ -95,8 +95,10 @@ public class ResumeGenerationTaskRepository {
             sql.update(
                     """
                             UPDATE resume_generation_task
-                            SET status = 'QUEUED', stage = 'content', progress = 0,
-                                message = ?, error_message = '', resume_id = '', updated_at = CURRENT_TIMESTAMP
+                            SET status = 'QUEUED',
+                                stage = CASE WHEN resume_id <> '' THEN 'review' ELSE 'content' END,
+                                progress = CASE WHEN resume_id <> '' THEN 92 ELSE 0 END,
+                                message = ?, error_message = '', updated_at = CURRENT_TIMESTAMP
                             WHERE id = ? AND user_id = ? AND status IN ('QUEUED', 'PROCESSING')
                             """,
                     "服务重启后已自动恢复任务，等待后台继续处理。",
@@ -111,7 +113,9 @@ public class ResumeGenerationTaskRepository {
         return sql.update(
                 """
                         UPDATE resume_generation_task
-                        SET status = 'PROCESSING', stage = 'content', progress = 3,
+                        SET status = 'PROCESSING',
+                            stage = CASE WHEN resume_id <> '' THEN 'review' ELSE 'content' END,
+                            progress = CASE WHEN resume_id <> '' THEN 92 ELSE 3 END,
                             message = ?, error_message = '', updated_at = CURRENT_TIMESTAMP
                         WHERE id = ? AND user_id = ? AND status = 'QUEUED'
                         """,

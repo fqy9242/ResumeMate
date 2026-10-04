@@ -14,7 +14,6 @@ import top.codeflux.resumeMate.persistence.ResumeGenerationTaskRepository;
 import java.util.concurrent.CompletableFuture;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.UUID;
 
 @Service
 public class ResumeGenerationDispatcher {
@@ -68,17 +67,22 @@ public class ResumeGenerationDispatcher {
                 log.info("Resume generation task was already claimed: {}", event.taskId());
                 return;
             }
-            GenerateResumeRequest request = new GenerateResumeRequest(
-                    task.templateTitle(),
-                    task.targetRole(),
-                    task.answers()
-            );
-            ResumeGenerationResult result = resumeAiService.generateResume(
-                    request,
-                    progress -> taskRepository.updateProgress(
-                            task.id(), "PROCESSING", progress.stage(), progress.progress(), progress.message(), "", ""
-                    )
-            );
+            ResumeGenerationResult result;
+            if (task.resumeId() != null && !task.resumeId().isBlank()) {
+                var archive = resumeDataService.getResumeArchive(task.resumeId());
+                result = new ResumeGenerationResult(archive.resume(), archive.review(), archive.id());
+                log.info("Resuming generation task {} from saved resume {}", task.id(), archive.id());
+            } else {
+                GenerateResumeRequest request = new GenerateResumeRequest(
+                        task.templateTitle(), task.targetRole(), task.answers()
+                );
+                result = resumeAiService.generateResume(
+                        request,
+                        progress -> taskRepository.updateProgress(
+                                task.id(), "PROCESSING", progress.stage(), progress.progress(), progress.message(), "", ""
+                        )
+                );
+            }
             if (result == null || result.archiveId() == null || result.archiveId().isBlank()) {
                 throw new IllegalStateException("简历生成未返回保存记录");
             }
@@ -88,13 +92,13 @@ public class ResumeGenerationDispatcher {
             );
             ResumeReview review = null;
             try {
-                review = resumeAiService.reviewResume(result.archiveId());
+                review = resumeAiService.reviewResumeInBackground(result.archiveId());
             } catch (RuntimeException reviewError) {
                 log.warn("Resume generation review failed, generation remains completed: {}", result.archiveId(), reviewError);
             }
             try {
                 resumeDataService.saveHistoryRecord(new HistoryRecord(
-                        "history-" + UUID.randomUUID(),
+                        "history-" + task.id(),
                         result.resume() == null ? "" : result.resume().name(),
                         "V1.0 • AI生成版",
                         task.targetRole(),
@@ -112,15 +116,26 @@ public class ResumeGenerationDispatcher {
                     task.id(), "COMPLETED", "review", 100,
                     "简历已生成并保存，可以在“我的简历”中查看和下载。", "", result.archiveId()
             );
-            notificationEmailService.sendResumeGenerationEmail(
-                    event.userId(), result.archiveId(), task.targetRole()
-            );
+            try {
+                notificationEmailService.sendResumeGenerationEmail(
+                        event.userId(), result.archiveId(), task.targetRole()
+                );
+            } catch (RuntimeException mailError) {
+                log.warn("Resume is completed but email could not be scheduled: {}", result.archiveId(), mailError);
+            }
         } catch (RuntimeException error) {
-            if (event.attempts() < MAX_ATTEMPTS && queue.requeue(event.nextAttempt())) {
+            if (event.attempts() < MAX_ATTEMPTS) {
+                String savedResumeId = taskRepository.findById(event.taskId())
+                        .map(ResumeGenerationTask::resumeId).orElse("");
+                // Make the task claimable before a consumer can receive the retry event.
                 taskRepository.updateProgress(
                         event.taskId(), "QUEUED", "content", 0,
-                        "AI 服务暂时响应异常，任务将自动重试。", safeErrorMessage(error), ""
+                        "AI 服务暂时响应异常，任务将自动重试。", safeErrorMessage(error), savedResumeId
                 );
+                ResumeGenerationEvent retry = event.nextAttempt();
+                if (!queue.requeue(retry)) {
+                    submit(retry);
+                }
                 log.warn("Resume generation task failed and was requeued: {}", event.taskId(), error);
             } else {
                 taskRepository.updateProgress(

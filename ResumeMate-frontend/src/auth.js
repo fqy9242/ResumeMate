@@ -3,12 +3,9 @@ export const AUTH_EXPIRED_EVENT = 'resumemate:auth-expired'
 let authExpiryTimer = null
 
 function readStoredSession() {
-  const value = sessionStorage.getItem(AUTH_SESSION_KEY)
-  if (!value) {
-    return null
-  }
-
   try {
+    const value = sessionStorage.getItem(AUTH_SESSION_KEY)
+    if (!value) return null
     return JSON.parse(value)
   } catch {
     return null
@@ -28,13 +25,17 @@ function scheduleAuthExpiry(session) {
   authExpiryTimer = window.setTimeout(() => {
     const current = readStoredSession()
     if (current?.token === session.token && current?.expiresAt === session.expiresAt) {
-      expireAuthSession()
+      if (expiresAt <= Date.now()) {
+        expireAuthSession()
+      } else {
+        scheduleAuthExpiry(current)
+      }
       return
     }
     if (current) {
       scheduleAuthExpiry(current)
     }
-  }, delay)
+  }, Math.min(delay, 2_147_483_647))
 }
 
 export function getAuthSession() {
@@ -42,8 +43,9 @@ export function getAuthSession() {
   if (!session) {
     return null
   }
-  if (session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()) {
-    clearAuthSession()
+  const expiresAt = new Date(session.expiresAt || '').getTime()
+  if (!session.token || !session.userId || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    expireAuthSession()
     return null
   }
   return session

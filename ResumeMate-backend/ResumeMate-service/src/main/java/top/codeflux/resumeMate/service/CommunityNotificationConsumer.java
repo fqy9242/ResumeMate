@@ -1,9 +1,11 @@
 package top.codeflux.resumeMate.service;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
+@ConditionalOnProperty(name = "resumemate.background.enabled", havingValue = "true", matchIfMissing = true)
 public class CommunityNotificationConsumer {
 
     private final CommunityNotificationQueue queue;

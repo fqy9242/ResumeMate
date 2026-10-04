@@ -1,12 +1,14 @@
 package top.codeflux.resumeMate.service;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.persistence.ResumeGenerationTaskRepository;
 
 @Service
+@ConditionalOnProperty(name = "resumemate.background.enabled", havingValue = "true", matchIfMissing = true)
 public class ResumeGenerationConsumer {
 
     private final ResumeGenerationQueue queue;
