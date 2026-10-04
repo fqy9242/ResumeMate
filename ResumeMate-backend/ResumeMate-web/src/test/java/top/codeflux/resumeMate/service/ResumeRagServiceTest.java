@@ -11,7 +11,9 @@ import top.codeflux.resumeMate.persistence.ResumeRagRepository;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -41,7 +43,7 @@ class ResumeRagServiceTest {
                 false,
                 "rag-knowledge",
                 4,
-                160,
+                8000,
                 80,
                 false,
                 true,
@@ -80,7 +82,7 @@ class ResumeRagServiceTest {
                 false,
                 "rag-knowledge",
                 4,
-                160,
+                8000,
                 80,
                 false,
                 true,
@@ -101,5 +103,57 @@ class ResumeRagServiceTest {
                 .contains("甲公司")
                 .doesNotContain("乙公司")
                 .doesNotContain("Flask Pandas");
+    }
+
+    @Test
+    void keepsApplicationStartupAvailableWhenRemoteIndexRebuildFails() {
+        ResumeRagRepository repository = mock(ResumeRagRepository.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<EmbeddingModel> embeddingModelProvider = mock(ObjectProvider.class);
+        ResumeTextExtractionService textExtractionService = mock(ResumeTextExtractionService.class);
+        EmbeddingModel remoteModel = mock(EmbeddingModel.class);
+        when(embeddingModelProvider.getIfAvailable()).thenReturn(remoteModel);
+        when(repository.findWithoutEmbedding(anyInt())).thenReturn(List.of());
+        when(repository.findAll(anyInt())).thenReturn(List.of(
+                knowledgeChunk("chunk-one", "第一段资料"),
+                knowledgeChunk("chunk-two", "第二段资料")
+        ));
+        when(remoteModel.embed("第一段资料")).thenReturn(new float[]{1.0f, 0.0f, 0.0f});
+        when(remoteModel.embed("第二段资料")).thenThrow(new IllegalStateException("embedding service unavailable"));
+
+        ResumeRagService service = new ResumeRagService(
+                repository,
+                embeddingModelProvider,
+                textExtractionService,
+                true,
+                false,
+                false,
+                "rag-knowledge",
+                4,
+                8000,
+                80,
+                true,
+                true,
+                384,
+                1536,
+                0.0
+        );
+
+        assertThatCode(service::initializeKnowledgeBase).doesNotThrowAnyException();
+        verify(repository).findAll(8000);
+    }
+
+    private ResumeKnowledgeChunk knowledgeChunk(String id, String content) {
+        return new ResumeKnowledgeChunk(
+                id,
+                ResumeRagRepository.SYSTEM_USER_ID,
+                ResumeRagRepository.SYSTEM_SCOPE,
+                "system-example",
+                id,
+                id,
+                content,
+                List.of(),
+                "{}"
+        );
     }
 }

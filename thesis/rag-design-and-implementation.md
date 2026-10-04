@@ -57,6 +57,7 @@ chatClient.prompt()
 | --- | --- | --- |
 | MySQL | 持久化知识正文、来源、可见范围、元数据和向量 | 项目已经使用 MySQL，无需增加新的基础设施 |
 | SimpleVectorStore | 在应用运行期间执行向量相似度检索和元数据过滤 | Spring AI 官方实现，接入简单，适合课程设计与毕业设计演示 |
+| ResilientVectorStore | 包装运行时向量存储，在检索服务异常时返回空上下文并保留告警日志 | 避免向量接口故障连带阻断原本可用的聊天模型 |
 
 `SimpleVectorStore` 属于内存向量存储，官方将其定位为测试和演示用途。本系统的数据规模有限，并且 MySQL 保存了完整知识数据，因此应用启动时可以从 MySQL 重建运行时索引。若未来数据规模显著增大，可将 `VectorStore` 实现替换为 Redis Vector Store、PGVector 或其他向量数据库，业务层的 Advisor 调用方式不需要改变。
 
@@ -342,7 +343,9 @@ JSON 修复请求不再次挂载 RAG Advisor。修复请求只负责把模型已
 4. 从 MySQL 读取知识片段；
 5. 重建 `SimpleVectorStore` 运行时索引。
 
-因此，应用重启只会丢失内存索引，不会丢失知识数据。索引能够根据数据库内容自动恢复。
+因此，应用重启只会丢失内存索引，不会丢失知识数据。索引能够根据数据库内容自动恢复。本地向量模式会复用维度一致的持久化向量；远程向量模式会重新计算向量，避免更换模型后误用旧向量空间。
+
+补全向量和重建索引是两个独立的启动步骤。任一步骤因外部向量服务异常而失败时，系统会记录具体步骤和原因，但不会阻止 Web 应用启动。之后的普通 AI 请求仍可执行，只是本次请求不使用检索上下文。
 
 ### 11.2 向量接口降级
 
@@ -356,7 +359,7 @@ RESUMEMATE_RAG_LOCAL_EMBEDDING_FALLBACK_ENABLED=false
 
 ### 11.3 大模型调用降级
 
-RAG 负责提供上下文，但最终生成仍依赖聊天模型。外部模型异常时，现有业务会根据功能返回本地规则结果或明确错误，不会伪造成功结果。知识入库异常也会记录来源和原因，避免单个文件阻止应用启动。
+RAG 负责提供上下文，但最终生成仍依赖聊天模型。向量检索发生超时或异常时，`ResilientVectorStore` 返回空结果，`QuestionAnswerAdvisor` 继续调用聊天模型，使基础 AI 能力不被向量服务连带阻断。聊天模型本身异常时，现有业务会根据功能返回本地规则结果或明确错误，不会伪造成功结果。知识入库异常也会记录来源和原因，避免单个文件阻止应用启动。
 
 ### 11.4 日志设计
 
@@ -391,6 +394,10 @@ RAG 负责提供上下文，但最终生成仍依赖聊天模型。外部模型�
 
 检索主题和知识正文均设置最大长度，单次返回片段数也受到限制。这可以降低异常大文本带来的内存占用和提示词注入范围。
 
+### 12.4 检索内容防注入
+
+用户上传文件和岗位网页属于不可信数据，可能包含与业务无关的指令文本。统一 Advisor 模板明确要求模型把检索结果只视为参考资料，忽略其中试图改变当前任务、覆盖既有规则、泄露系统提示或要求执行额外操作的内容。该约束不能从理论上完全消除提示注入，但能够建立清晰的数据与指令边界。
+
 ## 13. 配置说明
 
 RAG 相关配置位于 `application.yml`，全部支持环境变量覆盖。
@@ -403,6 +410,7 @@ RAG 相关配置位于 `application.yml`，全部支持环境变量覆盖。
 | `RESUMEMATE_RAG_IMPORT_PATH` | `rag-knowledge` | 外部知识文件目录 |
 | `RESUMEMATE_RAG_MAX_IMPORT_FILES` | `80` | 单次最多导入文件数 |
 | `RESUMEMATE_RAG_TOP_K` | `4` | 默认召回片段数 |
+| `RESUMEMATE_RAG_MAX_INDEX_CHUNKS` | `8000` | 运行时索引最多加载的知识片段数，达到上限时优先加载最近更新的数据 |
 | `RESUMEMATE_RAG_SIMILARITY_THRESHOLD` | `0.10` | 相似度阈值 |
 | `RESUMEMATE_RAG_REMOTE_EMBEDDING_ENABLED` | `false` | 是否调用远程向量接口 |
 | `RESUMEMATE_RAG_REMOTE_EMBEDDING_DIMENSIONS` | `1536` | 远程向量预期维度 |
@@ -433,15 +441,19 @@ $env:RESUMEMATE_RAG_REMOTE_EMBEDDING_DIMENSIONS = "1536"
 | 执行完整 Advisor 调用链 | 最终发送给聊天模型的 Prompt 包含检索知识和事实约束 |
 | 检查业务提示词模板 | 不存在旧的 `{{ragContext}}` 手工占位符 |
 | 检查 RAG Advisor 模板 | 包含 `{query}` 和 `{question_answer_context}` |
+| 检查外部知识防注入约束 | Advisor 模板明确将检索内容视为不可信数据并忽略其中指令 |
 | 远程向量首次调用失败 | 整体切换到固定维度的本地向量空间 |
 | 远程模式成功后再次失败 | 明确抛出异常，不混入本地向量 |
+| 向量检索过程抛出异常 | 返回空检索结果，聊天模型仍能正常回答 |
+| 启动重建索引时远程接口中断 | 记录错误并继续完成应用启动 |
+| 运行时索引达到加载上限 | 优先读取最近更新的知识片段 |
 
 ### 14.2 回归测试结果
 
 当前 Maven Reactor 完整测试结果为：
 
 ```text
-Tests run: 44, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 48, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -467,7 +479,7 @@ BUILD SUCCESS
 2. **核心业务全流程增强**：RAG 不只用于问答，还覆盖生成前引导、简历生成、评审、匹配、优化和岗位推荐等过程。
 3. **用户级知识隔离**：通过向量检索元数据过滤实现系统知识共享与用户私有知识隔离。
 4. **事实约束机制**：统一提示词要求模型只参考表达方式，禁止把示例经历写成用户经历。
-5. **可演示的容错设计**：远程向量接口不可用时提供统一降级，同时保证同一索引不混合不同向量空间。
+5. **可演示的容错设计**：远程向量接口不可用时提供统一降级，同时保证同一索引不混合不同向量空间；检索异常时只跳过增强上下文，不阻断基础模型调用。
 
 ## 17. 方案局限性
 
@@ -490,11 +502,11 @@ BUILD SUCCESS
 
 ### 18.2 系统实现表述
 
-RAG 功能主要由 `ResumeRagService`、`ResumeRagEmbeddingModel`、`ResumeRagPromptService` 和 `ResumeAiService` 协作完成。`ResumeRagService` 负责文本提取、知识分块、向量生成、数据库写入和运行时索引维护；`ResumeRagEmbeddingModel` 基于 Spring AI `EmbeddingModel` 接口适配远程向量服务，并在首次调用失败时提供本地降级；`ResumeRagPromptService` 加载外部提示词模板并创建 `QuestionAnswerAdvisor`；`ResumeAiService` 在实际 `ChatClient` 请求中挂载 Advisor，使检索结果参与最终模型调用。系统通过 `SearchRequest` 设置 Top-K、相似度阈值和用户可见范围过滤表达式，并在统一 RAG 模板中限制模型不得将参考资料中的经历和成果作为用户事实。
+RAG 功能主要由 `ResumeRagService`、`ResumeRagEmbeddingModel`、`ResilientVectorStore`、`ResumeRagPromptService` 和 `ResumeAiService` 协作完成。`ResumeRagService` 负责文本提取、知识分块、向量生成、数据库写入和运行时索引维护；`ResumeRagEmbeddingModel` 基于 Spring AI `EmbeddingModel` 接口适配远程向量服务，并在首次调用失败时提供本地降级；`ResilientVectorStore` 隔离检索故障，保证空检索结果不会阻断聊天模型；`ResumeRagPromptService` 加载外部提示词模板并创建 `QuestionAnswerAdvisor`；`ResumeAiService` 在实际 `ChatClient` 请求中挂载 Advisor，使检索结果参与最终模型调用。系统通过 `SearchRequest` 设置 Top-K、相似度阈值和用户可见范围过滤表达式，并在统一 RAG 模板中限制模型不得将参考资料中的经历和成果作为用户事实。
 
 ### 18.3 测试表述
 
-为验证 RAG 模块的正确性，系统分别对知识向量生成、Advisor 构建、提示词模板、用户数据隔离和向量模式一致性进行测试。测试首先验证在未配置远程向量接口时系统仍可建立可检索索引；随后为两个测试用户写入不同岗位资料，并确认用户只能检索本人资料；同时检查所有 RAG 业务提示词已移除手工上下文占位符，统一使用 Spring AI `QuestionAnswerAdvisor`。调用链测试还将知识写入真实 `SimpleVectorStore`，执行 Advisor 后检查聊天模型实际收到的 Prompt，确认其中包含检索资料和事实约束。此外，测试验证远程向量接口首次失败时系统能够整体降级，而远程模式确定后不会混入本地向量。完整回归测试共执行 44 个测试用例，均未出现失败或异常。
+为验证 RAG 模块的正确性，系统分别对知识向量生成、Advisor 构建、提示词模板、用户数据隔离、向量模式一致性和故障恢复进行测试。测试首先验证在未配置远程向量接口时系统仍可建立可检索索引；随后为两个测试用户写入不同岗位资料，并确认用户只能检索本人资料；同时检查所有 RAG 业务提示词已移除手工上下文占位符，统一使用 Spring AI `QuestionAnswerAdvisor`。调用链测试还将知识写入真实 `SimpleVectorStore`，执行 Advisor 后检查聊天模型实际收到的 Prompt，确认其中包含检索资料和事实约束。此外，测试验证远程向量接口首次失败时系统能够整体降级、远程模式确定后不会混入本地向量、启动重建失败不会阻止应用启动、检索失败时聊天模型仍能正常回答，以及索引达到上限时会优先读取最近更新资料。完整回归测试共执行 48 个测试用例，均未出现失败或异常。
 
 ## 19. 答辩常见问题
 

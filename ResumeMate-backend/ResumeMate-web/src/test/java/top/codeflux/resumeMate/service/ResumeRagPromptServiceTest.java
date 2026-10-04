@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -94,5 +95,42 @@ class ResumeRagPromptServiceTest {
         assertThat(capturedPrompt.get().getContents())
                 .contains("Java后端岗位通常要求掌握Spring Boot、MySQL、Redis和消息队列")
                 .contains("必须以用户提供的事实为准");
+    }
+
+    @Test
+    void advisorStillCallsChatModelWhenVectorRetrievalIsUnavailable() {
+        VectorStore failingStore = mock(VectorStore.class);
+        when(failingStore.similaritySearch(any(SearchRequest.class)))
+                .thenThrow(new IllegalStateException("embedding service unavailable"));
+
+        ResumeRagService ragService = mock(ResumeRagService.class);
+        when(ragService.isEnabled()).thenReturn(true);
+        when(ragService.vectorStore()).thenReturn(new ResilientVectorStore(failingStore));
+        when(ragService.advisorSearchRequest(4)).thenReturn(SearchRequest.builder()
+                .topK(4)
+                .similarityThreshold(0.0)
+                .build());
+        ResumeRagPromptService service = new ResumeRagPromptService(ragService, new PromptTemplateService());
+        ResumeRagPromptService.RenderedRagPrompt rendered = service.render(
+                "help-assistant-user.txt",
+                Map.of("question", "如何优化简历？"),
+                "简历优化方法"
+        );
+
+        AtomicReference<Prompt> capturedPrompt = new AtomicReference<>();
+        ChatModel chatModel = prompt -> {
+            capturedPrompt.set(prompt);
+            return new ChatResponse(List.of(new Generation(new AssistantMessage("基础回答仍然可用"))));
+        };
+
+        String response = ChatClient.create(chatModel)
+                .prompt()
+                .user(rendered.content())
+                .advisors(rendered.advisor())
+                .call()
+                .content();
+
+        assertThat(response).isEqualTo("基础回答仍然可用");
+        assertThat(capturedPrompt.get()).isNotNull();
     }
 }

@@ -71,7 +71,7 @@ public class ResumeRagService {
             @Value("${resumemate.rag.auto-import:true}") boolean autoImport,
             @Value("${resumemate.rag.import-path:rag-knowledge}") String importPath,
             @Value("${resumemate.rag.top-k:4}") int topK,
-            @Value("${resumemate.rag.max-candidates:160}") int maxCandidates,
+            @Value("${resumemate.rag.max-index-chunks:8000}") int maxIndexChunks,
             @Value("${resumemate.rag.max-import-files:80}") int maxImportFiles,
             @Value("${resumemate.rag.remote-embedding-enabled:false}") boolean remoteEmbeddingEnabled,
             @Value("${resumemate.rag.local-embedding-fallback-enabled:true}") boolean localEmbeddingFallbackEnabled,
@@ -88,25 +88,28 @@ public class ResumeRagService {
         this.autoImport = autoImport;
         this.importPath = clean(importPath);
         this.topK = Math.max(1, Math.min(topK, 8));
-        this.maxIndexChunks = Math.min(MAX_INDEX_CHUNKS, Math.max(500, maxCandidates * 50));
+        this.maxIndexChunks = Math.min(MAX_INDEX_CHUNKS, Math.max(500, maxIndexChunks));
         this.maxImportFiles = Math.max(1, Math.min(maxImportFiles, 500));
         this.similarityThreshold = Math.max(0, Math.min(similarityThreshold, 1));
+        EmbeddingModel remoteEmbeddingModel = remoteEmbeddingEnabled
+                ? embeddingModelProvider.getIfAvailable()
+                : null;
         this.embeddingModel = new ResumeRagEmbeddingModel(
-                embeddingModelProvider.getIfAvailable(),
+                remoteEmbeddingModel,
                 remoteEmbeddingEnabled,
                 localEmbeddingFallbackEnabled,
                 Math.max(128, Math.min(localEmbeddingDimensions, 2048)),
                 Math.max(128, Math.min(remoteEmbeddingDimensions, 4096))
         );
-        this.vectorStore = SimpleVectorStore.builder(this.embeddingModel).build();
+        this.vectorStore = new ResilientVectorStore(SimpleVectorStore.builder(this.embeddingModel).build());
     }
 
     @PostConstruct
     public void initializeKnowledgeBase() {
         seedSystemExamples();
         importKnowledgeFolder();
-        backfillMissingEmbeddings();
-        rebuildVectorIndex();
+        runInitializationStep("embedding backfill", this::backfillMissingEmbeddings);
+        runInitializationStep("vector index rebuild", this::rebuildVectorIndex);
     }
 
     public void seedSystemExamples() {
@@ -400,6 +403,14 @@ public class ResumeRagService {
 
     boolean isEnabled() {
         return enabled;
+    }
+
+    private void runInitializationStep(String step, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException error) {
+            log.warn("RAG {} failed; application startup will continue: {}", step, clean(error.getMessage()));
+        }
     }
 
     private void upsertKnowledge(String userId, String scope, String sourceType, String sourceKey, String title, String content, Map<String, Object> metadata) {

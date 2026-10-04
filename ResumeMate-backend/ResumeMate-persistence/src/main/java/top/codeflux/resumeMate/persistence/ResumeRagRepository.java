@@ -113,7 +113,7 @@ public class ResumeRagRepository {
                 """
                         SELECT id, user_id, scope, source_type, source_key, title, content, embedding_json, metadata_json
                         FROM resume_rag_chunk
-                        ORDER BY updated_at ASC
+                        ORDER BY updated_at DESC
                         LIMIT ?
                         """,
                 rowMapper,

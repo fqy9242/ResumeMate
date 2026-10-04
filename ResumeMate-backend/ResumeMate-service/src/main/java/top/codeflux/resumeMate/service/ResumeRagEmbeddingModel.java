@@ -112,7 +112,7 @@ final class ResumeRagEmbeddingModel implements EmbeddingModel {
         if (!modeDecided) {
             return selectEmbeddingMode(source);
         }
-        return requireRemoteEmbedding(source);
+        return remoteAvailable ? requireRemoteEmbedding(source) : localEmbedding(source, dimensions);
     }
 
     private synchronized float[] selectEmbeddingMode(String source) {

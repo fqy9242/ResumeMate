@@ -14,7 +14,7 @@ public class ResumeRagPromptService {
 
     private static final Logger log = LoggerFactory.getLogger(ResumeRagPromptService.class);
     private static final int DEFAULT_CONTEXT_LIMIT = 4;
-    private static final int DEFAULT_MAX_CONTEXT_LENGTH = 5000;
+    private static final int DEFAULT_MAX_RETRIEVAL_QUERY_LENGTH = 5000;
 
     private final ResumeRagService resumeRagService;
     private final PromptTemplateService promptTemplateService;
@@ -34,7 +34,7 @@ public class ResumeRagPromptService {
             Map<String, String> variables,
             String retrievalQuery
     ) {
-        return render(templateName, variables, retrievalQuery, DEFAULT_CONTEXT_LIMIT, DEFAULT_MAX_CONTEXT_LENGTH);
+        return render(templateName, variables, retrievalQuery, DEFAULT_CONTEXT_LIMIT, DEFAULT_MAX_RETRIEVAL_QUERY_LENGTH);
     }
 
     public RenderedRagPrompt render(
@@ -42,10 +42,10 @@ public class ResumeRagPromptService {
             Map<String, String> variables,
             String retrievalQuery,
             int contextLimit,
-            int maxContextLength
+            int maxRetrievalQueryLength
     ) {
         String content = promptTemplateService.render(templateName, variables == null ? Map.of() : variables);
-        String retrievalHint = compact(retrievalQuery, Math.max(500, maxContextLength));
+        String retrievalHint = compact(retrievalQuery, Math.max(500, maxRetrievalQueryLength));
         if (!retrievalHint.isBlank()) {
             content = "知识检索主题：" + retrievalHint + "\n\n" + content;
         }
@@ -56,7 +56,7 @@ public class ResumeRagPromptService {
                     .promptTemplate(advisorPromptTemplate)
                     .build();
         }
-        log.info("Spring AI RAG advisor prepared: template={}, advisor={}, topK={}",
+        log.info("Spring AI RAG advisor prepared: template={}, advisor={}, requestedTopK={}",
                 templateName, advisor == null ? "disabled" : "QuestionAnswerAdvisor", contextLimit);
         return new RenderedRagPrompt(content, advisor, advisor != null);
     }
