@@ -16,6 +16,7 @@ class RagPromptTemplateCoverageTest {
                 "help-assistant-user.txt",
                 "jd-analysis-user.txt",
                 "job-keyword-recommendation-user.txt",
+                "match-analysis-user.txt",
                 "profile-diagnosis-user.txt",
                 "profile-introduction-user.txt",
                 "project-optimization-user.txt",

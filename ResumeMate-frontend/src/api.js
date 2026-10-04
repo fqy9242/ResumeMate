@@ -248,9 +248,6 @@ export const api = {
     formData.append('file', file)
     return requestMultipart('/api/profile/avatar', formData)
   },
-  getJdSample: () => request('/api/jd/sample'),
-  getMatchReport: () => request('/api/match/report'),
-  getOptimizeSuggestions: () => request('/api/optimize/suggestions'),
   analyzeJd: (payload) => post('/api/jd/analyze', payload),
   analyzeMatch: (payload) => post('/api/match/analyze', payload),
   optimizeResume: (payload) => post('/api/optimize', payload),

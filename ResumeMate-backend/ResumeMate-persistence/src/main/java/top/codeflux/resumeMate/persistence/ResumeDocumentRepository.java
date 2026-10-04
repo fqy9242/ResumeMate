@@ -19,6 +19,9 @@ import java.util.Optional;
 @DependsOn("databaseSchemaInitializer")
 public class ResumeDocumentRepository {
 
+    public record PendingReview(String resumeId, String userId) {
+    }
+
     private static final TypeReference<ResumeDocumentData> RESUME_TYPE = new TypeReference<>() {
     };
     private static final TypeReference<ResumeReview> REVIEW_TYPE = new TypeReference<>() {
@@ -250,6 +253,92 @@ public class ResumeDocumentRepository {
                 CurrentUserContext.requiredUserId()
         );
         return findById(id).orElseThrow(() -> new IllegalArgumentException("简历不存在: " + id));
+    }
+
+    public List<PendingReview> recoverPendingReviews(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 200));
+        sql.update(
+                """
+                        UPDATE resume_document
+                        SET review_json = JSON_SET(
+                                COALESCE(review_json, JSON_OBJECT()),
+                                '$.source', '评分排队中',
+                                '$.headline', '服务重启后已恢复评分任务，等待后台继续处理。'
+                            ),
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE JSON_UNQUOTE(JSON_EXTRACT(review_json, '$.source')) = '评分处理中'
+                        """
+        );
+        return sql.query(
+                """
+                        SELECT id, user_id
+                        FROM resume_document
+                        WHERE JSON_UNQUOTE(JSON_EXTRACT(review_json, '$.source')) = '评分排队中'
+                        ORDER BY updated_at ASC
+                        LIMIT """ + " " + safeLimit,
+                (rs, rowNum) -> new PendingReview(rs.getString("id"), rs.getString("user_id"))
+        );
+    }
+
+    public boolean claimPendingReview(String id, String userId) {
+        return updateReviewState(
+                id,
+                userId,
+                "评分排队中",
+                "评分处理中",
+                "正在根据对应岗位分析这份简历，请稍候。"
+        );
+    }
+
+    public boolean requeuePendingReview(String id, String userId) {
+        return updateReviewState(
+                id,
+                userId,
+                "评分处理中",
+                "评分排队中",
+                "上一次评分未完成，系统正在自动重试。"
+        );
+    }
+
+    public boolean failPendingReview(String id, String userId, ResumeReview review) {
+        return sql.update(
+                """
+                        UPDATE resume_document
+                        SET review_json = ?, updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ? AND user_id = ?
+                          AND JSON_UNQUOTE(JSON_EXTRACT(review_json, '$.source')) = '评分处理中'
+                        """,
+                JsonSupport.write(review),
+                id,
+                userId
+        ) > 0;
+    }
+
+    private boolean updateReviewState(
+            String id,
+            String userId,
+            String expectedSource,
+            String source,
+            String headline
+    ) {
+        return sql.update(
+                """
+                        UPDATE resume_document
+                        SET review_json = JSON_SET(
+                                COALESCE(review_json, JSON_OBJECT()),
+                                '$.source', ?,
+                                '$.headline', ?
+                            ),
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ? AND user_id = ?
+                          AND JSON_UNQUOTE(JSON_EXTRACT(review_json, '$.source')) = ?
+                        """,
+                source,
+                headline,
+                id,
+                userId,
+                expectedSource
+        ) > 0;
     }
 
     public void incrementPublicViewCount(String id) {

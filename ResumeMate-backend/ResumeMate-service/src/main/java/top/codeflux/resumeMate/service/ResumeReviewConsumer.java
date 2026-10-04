@@ -1,5 +1,7 @@
 package top.codeflux.resumeMate.service;
 
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -8,10 +10,22 @@ public class ResumeReviewConsumer {
 
     private final ResumeReviewQueue queue;
     private final ResumeReviewDispatcher dispatcher;
+    private final ResumeDataService resumeDataService;
 
-    public ResumeReviewConsumer(ResumeReviewQueue queue, ResumeReviewDispatcher dispatcher) {
+    public ResumeReviewConsumer(
+            ResumeReviewQueue queue,
+            ResumeReviewDispatcher dispatcher,
+            ResumeDataService resumeDataService
+    ) {
         this.queue = queue;
         this.dispatcher = dispatcher;
+        this.resumeDataService = resumeDataService;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void recoverAfterRestart() {
+        resumeDataService.recoverPendingResumeReviews()
+                .forEach(review -> dispatcher.dispatch(review.resumeId(), review.userId()));
     }
 
     @Scheduled(fixedDelayString = "${resumemate.redis.mq.poll-delay-ms:2000}")

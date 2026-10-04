@@ -16,10 +16,11 @@
 </template>
 
 <script setup>
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import { BarChart, LineChart, PieChart, RadarChart } from 'echarts/charts'
 import {
   GridComponent,
   LegendComponent,
+  RadarComponent,
   TooltipComponent,
 } from 'echarts/components'
 import * as echarts from 'echarts/core'
@@ -31,8 +32,10 @@ echarts.use([
   BarChart,
   LineChart,
   PieChart,
+  RadarChart,
   GridComponent,
   LegendComponent,
+  RadarComponent,
   TooltipComponent,
   CanvasRenderer,
 ])

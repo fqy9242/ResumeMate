@@ -1477,77 +1477,6 @@ a.soft-button {
   border-radius: 999px;
 }
 
-.radar-card .small-link .svg-icon {
-  transform: rotate(180deg);
-}
-
-.radar-visual {
-  position: relative;
-  height: 260px;
-  margin-top: 30px;
-  overflow: hidden;
-  border-radius: 10px;
-  background:
-    linear-gradient(90deg, rgba(0, 80, 203, 0.04) 50%, rgba(0, 204, 249, 0.18) 50%),
-    #edf4f7;
-}
-
-.radar-grid-shape,
-.radar-shape {
-  position: absolute;
-  inset: 30px 165px;
-  clip-path: polygon(50% 0, 84% 22%, 100% 62%, 67% 100%, 24% 86%, 0 45%);
-  border-radius: 30%;
-}
-
-.radar-grid-shape {
-  background:
-    repeating-radial-gradient(circle, transparent 0 32px, rgba(0, 80, 203, 0.08) 33px 34px),
-    rgba(255, 255, 255, 0.18);
-}
-
-.radar-shape.current {
-  inset: 42px 195px 44px 155px;
-  background: rgba(0, 80, 203, 0.42);
-}
-
-.radar-shape.target {
-  inset: 24px 135px 34px 215px;
-  background: rgba(0, 204, 249, 0.48);
-}
-
-.radar-legend {
-  position: absolute;
-  right: 22px;
-  bottom: 20px;
-  display: flex;
-  gap: 12px;
-}
-
-.radar-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid #dbe2ef;
-  border-radius: 6px;
-}
-
-.radar-legend i {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-}
-
-.legend-current {
-  background: #0758d8;
-}
-
-.legend-target {
-  background: #00bde5;
-}
-
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -3388,12 +3317,6 @@ a.soft-button {
   }
 }
 
-@keyframes radarPulse {
-  0% { scale: 1; opacity: 0.8; }
-  50% { scale: 1.05; opacity: 1; }
-  100% { scale: 1; opacity: 0.8; }
-}
-
 /* Page Transition */
 .page-container, .resume-stage {
   animation: slideUpFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -3514,10 +3437,6 @@ a.soft-button {
 .score-ring {
   animation: spinIn 1.2s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
 }
-.radar-shape.current {
-  animation: radarPulse 3s infinite ease-in-out;
-}
-
 /* Inputs & Form */
 input, textarea, select {
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);

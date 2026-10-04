@@ -84,6 +84,7 @@ resumemate:
   ai:
     request-timeout-seconds: ${RESUMEMATE_AI_REQUEST_TIMEOUT_SECONDS:300}
     resume-generation-timeout-seconds: ${RESUMEMATE_AI_RESUME_GENERATION_TIMEOUT_SECONDS:900}
+    json-response-format-enabled: ${RESUMEMATE_AI_JSON_RESPONSE_FORMAT_ENABLED:true}
   share:
     public-base-url: ${RESUMEMATE_SHARE_PUBLIC_BASE_URL:}
   redis:

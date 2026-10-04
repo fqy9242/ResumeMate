@@ -77,15 +77,11 @@
           <div class="card-line">
             <h2>能力维度对比评估</h2>
           </div>
-          <div class="radar-visual">
-            <div class="radar-grid-shape"></div>
-            <div class="radar-shape current"></div>
-            <div class="radar-shape target"></div>
-            <div class="radar-legend">
-              <span><i class="legend-current"></i>当前简历</span>
-              <span><i class="legend-target"></i>岗位基准</span>
-            </div>
-          </div>
+          <DashboardChart
+            :option="radarOption"
+            :height="260"
+            aria-label="当前简历与岗位基准能力雷达图"
+          />
         </article>
       </div>
 
@@ -136,6 +132,7 @@
 </template>
 
 <script setup>
+import DashboardChart from '../components/DashboardChart.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
 import { applyOptimizationSuggestions, getStoredJdText, storeJdText, storeResume } from '../resumeWorkflow'
@@ -160,6 +157,47 @@ const canAnalyze = computed(() => Boolean(selectedResumeId.value && jdText.value
 const scoreRingStyle = computed(() => {
   const score = Math.max(0, Math.min(100, Number(matchReport.value.totalScore) || 0))
   return { background: `conic-gradient(#0758d8 0 ${score}%, #edf1f5 ${score}% 100%)` }
+})
+const radarOption = computed(() => {
+  const metrics = matchReport.value.metrics.slice(0, 6)
+  return {
+    color: ['#0758d8', '#00a6c7'],
+    tooltip: { trigger: 'item' },
+    legend: {
+      bottom: 0,
+      itemWidth: 12,
+      itemHeight: 8,
+      textStyle: { color: '#475569' },
+      data: ['当前简历', '岗位基准'],
+    },
+    radar: {
+      center: ['50%', '45%'],
+      radius: '62%',
+      splitNumber: 4,
+      indicator: metrics.map((metric) => ({ name: metric.label, max: 100 })),
+      axisName: { color: '#475569', fontSize: 12 },
+      axisLine: { lineStyle: { color: '#cbd5e1' } },
+      splitLine: { lineStyle: { color: '#dbe4ef' } },
+      splitArea: { areaStyle: { color: ['#ffffff', '#f8fafc'] } },
+    },
+    series: [{
+      type: 'radar',
+      symbolSize: 5,
+      data: [
+        {
+          name: '当前简历',
+          value: metrics.map((metric) => Math.max(0, Math.min(100, Number(metric.value) || 0))),
+          areaStyle: { color: 'rgba(7, 88, 216, 0.18)' },
+        },
+        {
+          name: '岗位基准',
+          value: metrics.map(() => 100),
+          lineStyle: { type: 'dashed' },
+          areaStyle: { color: 'rgba(0, 166, 199, 0.06)' },
+        },
+      ],
+    }],
+  }
 })
 
 watch(selectedResume, (resume) => {

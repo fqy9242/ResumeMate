@@ -218,14 +218,6 @@ class ResumeMateApiIntegrationTest {
                 .andExpect(jsonPath("$.data.technologyClusters[?(@.core == 'Java 后端')].relatedStack[?(@ == 'Spring Boot')]").exists())
                 .andExpect(jsonPath("$.data.technologyClusters[?(@.core == 'Java 后端')].relatedStack[?(@ == 'Elasticsearch（场景扩展）')]").exists());
 
-        perform(get("/api/match/report"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalScore").value(0));
-
-        perform(get("/api/optimize/suggestions"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThan(0)));
-
         perform(put("/api/profile")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

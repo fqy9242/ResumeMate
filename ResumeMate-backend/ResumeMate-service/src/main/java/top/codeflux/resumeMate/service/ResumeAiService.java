@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import top.codeflux.resumeMate.domain.AiModels.AdviceStep;
@@ -101,6 +103,7 @@ public class ResumeAiService {
     private final int openAiMaxTokens;
     private final int aiRequestTimeoutSeconds;
     private final int resumeGenerationTimeoutSeconds;
+    private final boolean jsonResponseFormatEnabled;
 
     private record JobSearchAggregation(
             List<RelatedJob> jobs,
@@ -128,6 +131,7 @@ public class ResumeAiService {
             @Value("${spring.ai.openai.chat.options.max-tokens:8000}") int openAiMaxTokens,
             @Value("${resumemate.ai.request-timeout-seconds:300}") int aiRequestTimeoutSeconds,
             @Value("${resumemate.ai.resume-generation-timeout-seconds:900}") int resumeGenerationTimeoutSeconds,
+            @Value("${resumemate.ai.json-response-format-enabled:true}") boolean jsonResponseFormatEnabled,
             @Value("${resumemate.redis.related-jobs-ttl-seconds:600}") long relatedJobsTtlSeconds
     ) {
         this.resumeDataService = resumeDataService;
@@ -145,6 +149,7 @@ public class ResumeAiService {
         this.openAiMaxTokens = Math.max(512, openAiMaxTokens);
         this.aiRequestTimeoutSeconds = Math.max(60, aiRequestTimeoutSeconds);
         this.resumeGenerationTimeoutSeconds = Math.max(60, resumeGenerationTimeoutSeconds);
+        this.jsonResponseFormatEnabled = jsonResponseFormatEnabled;
     }
 
     public HelpAssistantAnswer answerHelpQuestion(HelpAssistantRequest request) {
@@ -204,14 +209,6 @@ public class ResumeAiService {
         return localJdAnalysis(request, "未配置OPENAI_API_KEY，当前为本地规则分析。");
     }
 
-    public JdAnalysis getSampleJdAnalysis() {
-        return emptyJdAnalysis();
-    }
-
-    public MatchReport getMatchReport() {
-        return analyzeMatch(new MatchAnalysisRequest("", "", ""));
-    }
-
     public MatchReport analyzeMatch(MatchAnalysisRequest request) {
         String jdText = clean(request == null ? "" : request.jdText());
         String resumeDocumentId = clean(request == null ? "" : request.resumeDocumentId());
@@ -233,6 +230,7 @@ public class ResumeAiService {
             );
         }
         spendPoints("MATCH_ANALYSIS", "岗位匹配分析");
+        resumeRagService.rememberJobDescription(targetRole, "", jdText);
 
         List<String> jdKeywords = extractKeywords(jdText + " " + targetRole);
         String resumeText = reviewTextOf(archive);
@@ -259,24 +257,47 @@ public class ResumeAiService {
         if (resume == null || safeList(resume.skills()).isEmpty()) {
             adviceSteps.add(new AdviceStep("补充技能信息", "当前未维护技能信息，技能匹配度只能按 0 分计算。"));
         }
-        String ragContext = resumeRagService.retrieveContext(targetRole + "\n" + jdText + "\n" + resumeText);
-        if (hasText(ragContext)) {
-            adviceSteps.add(new AdviceStep("参考优秀简历写法", "系统已检索到相近岗位的简历表达参考。建议按“职责 + 技术方案 + 量化结果”改写项目经历，但不要补充你没有真实做过的内容。"));
-        }
-
-        return new MatchReport(
+        MatchReport baseline = new MatchReport(
                 totalScore,
-                "基于所选简历与当前JD计算",
+                "本地匹配基线",
                 List.of(
                         new MatchMetric("技能匹配度", skillScore, "code", "cyan"),
                         new MatchMetric("项目匹配度", projectScore, "folder", "blue"),
                         new MatchMetric("关键词覆盖率", keywordScore, "file-search", "orange")
                 ),
                 missingSkills,
-                "已根据真实JD关键词与所选简历《" + choose(archive.name(), targetRole) + "》计算匹配度"
-                        + (hasText(ragContext) ? "，并参考相近岗位资料给出优化方向。" : "。"),
+                "已根据真实JD关键词与所选简历《" + choose(archive.name(), targetRole) + "》计算本地匹配基线。",
                 List.copyOf(adviceSteps)
         );
+        if (!hasText(openAiApiKey)) {
+            return baseline;
+        }
+        try {
+            return analyzeMatchWithAi(
+                    archive,
+                    targetRole,
+                    jdText,
+                    resumeText,
+                    skillScore,
+                    projectScore,
+                    keywordScore,
+                    missingSkills,
+                    adviceSteps
+            );
+        } catch (RuntimeException | IOException | InterruptedException error) {
+            if (error instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.warn("Spring AI match analysis failed; using deterministic baseline: {}", safeErrorMessage(error));
+            return new MatchReport(
+                    baseline.totalScore(),
+                    "本地匹配基线",
+                    baseline.metrics(),
+                    baseline.missingSkills(),
+                    baseline.diagnosis() + " AI 综合分析暂时不可用，当前结果未使用模型推断。",
+                    baseline.adviceSteps()
+            );
+        }
     }
 
     private MatchReport emptyMatchReport(String percentile, String diagnosis, AdviceStep adviceStep) {
@@ -294,8 +315,94 @@ public class ResumeAiService {
         );
     }
 
-    public List<OptimizeSuggestion> getOptimizeSuggestions() {
-        return optimizeResume(new OptimizationRequest(""));
+    private MatchReport analyzeMatchWithAi(
+            ResumeArchive archive,
+            String targetRole,
+            String jdText,
+            String resumeText,
+            int baselineSkillScore,
+            int baselineProjectScore,
+            int baselineKeywordScore,
+            List<String> baselineMissingSkills,
+            List<AdviceStep> baselineAdvice
+    ) throws IOException, InterruptedException {
+        String systemPrompt = promptTemplateService.load("match-analysis-system.txt");
+        String userPrompt = resumeRagPromptService.render(
+                "match-analysis-user.txt",
+                Map.of(
+                        "targetRole", safe(targetRole),
+                        "resumeName", safe(archive.name()),
+                        "jdText", compactForPrompt(jdText, 9000),
+                        "resumeText", compactForPrompt(resumeText, 9000),
+                        "baselineSkillScore", String.valueOf(baselineSkillScore),
+                        "baselineProjectScore", String.valueOf(baselineProjectScore),
+                        "baselineKeywordScore", String.valueOf(baselineKeywordScore),
+                        "baselineMissingSkills", String.join("、", safeList(baselineMissingSkills))
+                ),
+                "岗位匹配分析\n" + safe(targetRole) + "\n" + jdText + "\n" + resumeText,
+                4,
+                5000
+        ).content();
+        JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
+        int skillScore = scoreOrDefault(root.path("skillScore"), baselineSkillScore);
+        int projectScore = scoreOrDefault(root.path("projectScore"), baselineProjectScore);
+        int keywordScore = scoreOrDefault(root.path("keywordScore"), baselineKeywordScore);
+        int totalScore = Math.round((skillScore + projectScore + keywordScore) / 3.0f);
+        List<String> missingSkills = textList(root.path("missingSkills"), 12);
+        if (missingSkills.isEmpty()) {
+            missingSkills = List.copyOf(safeList(baselineMissingSkills));
+        }
+        List<AdviceStep> adviceSteps = matchAdviceSteps(root.path("adviceSteps"), 6);
+        if (adviceSteps.isEmpty()) {
+            adviceSteps = List.copyOf(safeList(baselineAdvice));
+        }
+        return new MatchReport(
+                totalScore,
+                choose(root.path("matchLevel").asText(), matchLevel(totalScore)),
+                List.of(
+                        new MatchMetric("技能匹配度", skillScore, "code", "cyan"),
+                        new MatchMetric("项目匹配度", projectScore, "folder", "blue"),
+                        new MatchMetric("关键词覆盖率", keywordScore, "file-search", "orange")
+                ),
+                missingSkills,
+                choose(root.path("diagnosis").asText(), "AI 已结合岗位语义、简历证据和知识库参考完成综合匹配分析。"),
+                adviceSteps
+        );
+    }
+
+    private int scoreOrDefault(JsonNode node, int fallback) {
+        return node != null && node.canConvertToInt() ? clamp(node.asInt(), 0, 100) : clamp(fallback, 0, 100);
+    }
+
+    private List<AdviceStep> matchAdviceSteps(JsonNode node, int limit) {
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        List<AdviceStep> values = new ArrayList<>();
+        for (JsonNode item : node) {
+            String title = compact(item.path("title").asText());
+            String detail = compact(item.path("detail").asText());
+            if (hasText(title) && hasText(detail)) {
+                values.add(new AdviceStep(title, detail));
+            }
+            if (values.size() >= Math.max(1, limit)) {
+                break;
+            }
+        }
+        return List.copyOf(values);
+    }
+
+    private String matchLevel(int score) {
+        if (score >= 85) {
+            return "AI + RAG 评估：高度匹配";
+        }
+        if (score >= 70) {
+            return "AI + RAG 评估：较为匹配";
+        }
+        if (score >= 55) {
+            return "AI + RAG 评估：部分匹配";
+        }
+        return "AI + RAG 评估：差距较大";
     }
 
     public List<OptimizeSuggestion> optimizeResume(OptimizationRequest request) {
@@ -568,6 +675,33 @@ public class ResumeAiService {
     public ResumeReview reviewResume(String resumeDocumentId) {
         String id = clean(resumeDocumentId);
         if (id.isBlank()) {
+            return reviewResume(id, true);
+        }
+        ResumeArchive archive = resumeDataService.getResumeArchive(id);
+        if (isCompletedReview(archive.review())) {
+            return archive.review();
+        }
+        String source = archive.review() == null ? "" : clean(archive.review().source());
+        if ("评分处理中".equals(source)) {
+            return archive.review();
+        }
+        if ("评分排队中".equals(source)) {
+            String userId = CurrentUserContext.requiredUserId();
+            if (!resumeDataService.claimResumeReview(id, userId)) {
+                return resumeDataService.getResumeArchive(id).review();
+            }
+            return reviewResume(id, false);
+        }
+        return reviewResume(id, true);
+    }
+
+    ResumeReview reviewResumeInBackground(String resumeDocumentId) {
+        return reviewResume(resumeDocumentId, false);
+    }
+
+    private ResumeReview reviewResume(String resumeDocumentId, boolean chargePoints) {
+        String id = clean(resumeDocumentId);
+        if (id.isBlank()) {
             return new ResumeReview(
                     "本地规则返回",
                     0,
@@ -577,9 +711,11 @@ public class ResumeAiService {
                     List.of("缺少可分析的简历内容。")
             );
         }
-        spendPoints("RESUME_REVIEW", "简历 AI 评分");
         ResumeArchive archive = resumeDataService.getResumeArchive(id);
         String resumeText = reviewTextOf(archive);
+        if (chargePoints) {
+            spendPoints("RESUME_REVIEW", "简历 AI 评分");
+        }
         ResumeReview review;
         if (hasText(openAiApiKey) && hasText(resumeText)) {
             try {
@@ -596,6 +732,16 @@ public class ResumeAiService {
             review = localResumeReview(resumeText, "已根据当前简历内容完成评分。");
         }
         return resumeDataService.saveResumeReview(id, review).review();
+    }
+
+    private boolean isCompletedReview(ResumeReview review) {
+        if (review == null || review.score() <= 0) {
+            return false;
+        }
+        String source = clean(review.source());
+        return !"评分排队中".equals(source)
+                && !"评分处理中".equals(source)
+                && !"异步评分失败".equals(source);
     }
 
     public RelatedJobResult findRelatedJobs(String resumeDocumentId) {
@@ -2219,6 +2365,14 @@ public class ResumeAiService {
             var request = chatClient.prompt()
                     .system(systemPrompt)
                     .user(userPrompt);
+            OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()
+                    .maxTokens(openAiMaxTokens);
+            if (jsonOutput && jsonResponseFormatEnabled) {
+                options.responseFormat(OpenAiChatModel.ResponseFormat.builder()
+                        .type(OpenAiChatModel.ResponseFormat.Type.JSON_OBJECT)
+                        .build());
+            }
+            request = request.options(options);
             return request.call().content();
         });
         try {

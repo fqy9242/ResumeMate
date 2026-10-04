@@ -61,34 +61,31 @@ public class ResumeReviewDispatcher {
     private void process(ResumeReviewEvent event) {
         CurrentUserContext.setUserId(event.userId());
         try {
-            markProcessing(event);
-            resumeAiService.reviewResume(event.resumeId());
-        } catch (RuntimeException error) {
-            if (event.attempts() < MAX_ATTEMPTS && queue.requeue(event.nextAttempt())) {
-                log.warn("Resume review task failed and was requeued: {}", event.resumeId());
-            } else {
-                saveFailure(event);
-                log.error("Resume review task failed permanently: {}", event.resumeId(), error);
+            if (!resumeDataService.claimResumeReview(event.resumeId(), event.userId())) {
+                log.debug("Skipped duplicate or stale resume review event: {}", event.resumeId());
+                return;
             }
+            resumeAiService.reviewResumeInBackground(event.resumeId());
+        } catch (RuntimeException error) {
+            if (event.attempts() < MAX_ATTEMPTS
+                    && resumeDataService.requeueResumeReview(event.resumeId(), event.userId())) {
+                ResumeReviewEvent retry = event.nextAttempt();
+                if (!queue.requeue(retry)) {
+                    submit(retry);
+                }
+                log.warn("Resume review task failed and was requeued: {}", event.resumeId());
+                return;
+            }
+            saveFailure(event);
+            log.error("Resume review task failed permanently: {}", event.resumeId(), error);
         } finally {
             CurrentUserContext.clear();
         }
     }
 
-    private void markProcessing(ResumeReviewEvent event) {
-        resumeDataService.saveResumeReview(event.resumeId(), new ResumeReview(
-                "评分处理中",
-                0,
-                "正在根据对应岗位分析这份简历，请稍候。",
-                List.of(),
-                List.of("系统正在结合简历内容和目标岗位生成评分建议。"),
-                List.of()
-        ));
-    }
-
     private void saveFailure(ResumeReviewEvent event) {
         try {
-            resumeDataService.saveResumeReview(event.resumeId(), new ResumeReview(
+            resumeDataService.failResumeReview(event.resumeId(), event.userId(), new ResumeReview(
                     "异步评分失败",
                     0,
                     "评分任务未完成，请稍后点击 AI 评分重试。",

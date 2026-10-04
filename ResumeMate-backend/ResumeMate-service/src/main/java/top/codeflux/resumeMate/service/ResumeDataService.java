@@ -32,6 +32,7 @@ import top.codeflux.resumeMate.service.storage.ResumeStorageService.StorageResul
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -311,6 +312,9 @@ public class ResumeDataService {
         boolean publicVisible = request == null || request.publicVisible() == null
                 ? Boolean.TRUE.equals(current.publicVisible())
                 : Boolean.TRUE.equals(request.publicVisible());
+        boolean reviewInputsChanged = !Objects.equals(clean(position), clean(current.position()))
+                || (!isUploadedArchive(current) && !Objects.equals(resume, current.resume()));
+        ResumeReview review = reviewInputsChanged ? null : current.review();
         if (isUploadedArchive(current)) {
             ResumeArchive updated = resumeDocumentRepository.save(new ResumeArchive(
                     id,
@@ -324,7 +328,7 @@ public class ResumeDataService {
                     publicVisible,
                     current.sourceType(),
                     current.contentType(),
-                    current.review(),
+                    review,
                     current.createdAt(),
                     current.updatedAt(),
                     current.resume(),
@@ -359,7 +363,7 @@ public class ResumeDataService {
                 publicVisible,
                 current.sourceType(),
                 current.contentType(),
-                current.review(),
+                review,
                 current.createdAt(),
                 current.updatedAt(),
                 resume,
@@ -480,6 +484,22 @@ public class ResumeDataService {
             invalidateCommunityCache();
         }
         return updated;
+    }
+
+    public List<ResumeDocumentRepository.PendingReview> recoverPendingResumeReviews() {
+        return resumeDocumentRepository.recoverPendingReviews(100);
+    }
+
+    public boolean claimResumeReview(String id, String userId) {
+        return resumeDocumentRepository.claimPendingReview(id, userId);
+    }
+
+    public boolean requeueResumeReview(String id, String userId) {
+        return resumeDocumentRepository.requeuePendingReview(id, userId);
+    }
+
+    public boolean failResumeReview(String id, String userId, ResumeReview review) {
+        return resumeDocumentRepository.failPendingReview(id, userId, review);
     }
 
     public void deleteResumeArchive(String id) {

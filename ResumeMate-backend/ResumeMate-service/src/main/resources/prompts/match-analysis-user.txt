@@ -1,0 +1,30 @@
+目标岗位：{{targetRole}}
+简历名称：{{resumeName}}
+
+目标岗位 JD：
+{{jdText}}
+
+用户简历：
+{{resumeText}}
+
+本地确定性基线：
+- 技能匹配度：{{baselineSkillScore}}
+- 项目匹配度：{{baselineProjectScore}}
+- 关键词覆盖率：{{baselineKeywordScore}}
+- 初步缺失项：{{baselineMissingSkills}}
+
+知识库检索参考（只用于岗位生态与评价方法，不得把参考经历、技能或成果算作用户证据）：
+{{ragContext}}
+
+请严格返回以下 JSON：
+{
+  "skillScore": 0到100的整数,
+  "projectScore": 0到100的整数,
+  "keywordScore": 0到100的整数,
+  "matchLevel": "一句简短的匹配等级，例如 AI + RAG 评估：较为匹配",
+  "missingSkills": ["JD需要但简历缺少真实证据的技能或能力，最多12项"],
+  "diagnosis": "说明主要匹配证据、关键差距及判断依据",
+  "adviceSteps": [
+    {"title": "可执行建议标题", "detail": "基于真实经历可完成的具体修改或补充动作"}
+  ]
+}

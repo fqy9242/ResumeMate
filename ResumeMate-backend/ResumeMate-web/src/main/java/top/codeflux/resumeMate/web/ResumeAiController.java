@@ -47,29 +47,14 @@ public class ResumeAiController {
         this.resumeGenerationService = resumeGenerationService;
     }
 
-    @GetMapping("/jd/sample")
-    public ApiResponse<JdAnalysis> getSampleJdAnalysis() {
-        return ApiResponse.ok(resumeAiService.getSampleJdAnalysis());
-    }
-
     @PostMapping("/jd/analyze")
     public ApiResponse<JdAnalysis> analyzeJd(@RequestBody JdAnalysisRequest request) {
         return ApiResponse.ok(resumeAiService.analyzeJd(request));
     }
 
-    @GetMapping("/match/report")
-    public ApiResponse<MatchReport> getMatchReport() {
-        return ApiResponse.ok(resumeAiService.getMatchReport());
-    }
-
     @PostMapping("/match/analyze")
     public ApiResponse<MatchReport> analyzeMatch(@RequestBody MatchAnalysisRequest request) {
         return ApiResponse.ok(resumeAiService.analyzeMatch(request));
-    }
-
-    @GetMapping("/optimize/suggestions")
-    public ApiResponse<List<OptimizeSuggestion>> getOptimizeSuggestions() {
-        return ApiResponse.ok(resumeAiService.getOptimizeSuggestions());
     }
 
     @PostMapping("/optimize")
