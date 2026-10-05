@@ -29,6 +29,16 @@ function writeDraft(key, value) {
   }
 }
 
+function removeDraft(key) {
+  const userKey = scopedKey(key)
+  if (!userKey) return
+  try {
+    sessionStorage.removeItem(userKey)
+  } catch {
+    console.warn('Outdated optimization suggestions could not be cleared')
+  }
+}
+
 export function getStoredResume() {
   const value = readDraft(GENERATED_RESUME_KEY)
   if (!value) {
@@ -43,7 +53,9 @@ export function getStoredResume() {
 }
 
 export function storeResume(resume) {
-  writeDraft(GENERATED_RESUME_KEY, JSON.stringify(resume))
+  const value = JSON.stringify(resume)
+  if (readDraft(GENERATED_RESUME_KEY) !== value) removeDraft(OPTIMIZE_SUGGESTIONS_KEY)
+  writeDraft(GENERATED_RESUME_KEY, value)
 }
 
 export function getSelectedTemplate() {
@@ -59,6 +71,7 @@ export function getStoredJdText() {
 }
 
 export function storeJdText(value) {
+  if (getStoredJdText() !== (value || '')) removeDraft(OPTIMIZE_SUGGESTIONS_KEY)
   writeDraft(JD_TEXT_KEY, value || '')
 }
 
@@ -100,33 +113,34 @@ export function buildHistoryRecord(resume, overrides = {}) {
 }
 
 export function applyOptimizationSuggestion(resume, suggestion) {
-  if (!resume || !suggestion?.optimized) {
-    return resume
-  }
+  const normalize = (value) => String(value || '').trim().replace(/\s+/g, ' ')
+  const original = normalize(suggestion?.original)
+  const optimized = String(suggestion?.optimized || '').trim()
+  if (!resume || suggestion?.autoApplicable === false || !original || !optimized || original === normalize(optimized)) return resume
 
-  if ((suggestion.tag || '').includes('逻辑')) {
-    return {
-      ...resume,
-      skills: prependUnique(resume.skills || [], suggestion.optimized),
-    }
+  const locations = []
+  if (normalize(resume.summary) === original) locations.push({ section: 'summary' })
+  ;(resume.skills || []).forEach((skill, index) => {
+    if (normalize(skill) === original) locations.push({ section: 'skills', index })
+  })
+  for (const section of ['projects', 'work']) {
+    ;(resume[section] || []).forEach((item, index) => {
+      ;(item.bullets || []).forEach((bullet, bulletIndex) => {
+        if (normalize(bullet) === original) locations.push({ section, index, bulletIndex })
+      })
+    })
   }
-
-  const projects = Array.isArray(resume.projects) ? [...resume.projects] : []
-  if (projects.length === 0) {
-    return {
-      ...resume,
-      summary: prependSentence(resume.summary, suggestion.optimized),
-    }
-  }
-
-  const firstProject = projects[0]
-  projects[0] = {
-    ...firstProject,
-    bullets: prependUnique(firstProject.bullets || [], suggestion.optimized),
-  }
+  // Reject missing or ambiguous originals instead of writing into another experience.
+  if (locations.length !== 1) return resume
+  const { section, index, bulletIndex } = locations[0]
+  if (section === 'summary') return { ...resume, summary: optimized }
+  if (section === 'skills') return { ...resume, skills: resume.skills.map((skill, i) => i === index ? optimized : skill) }
   return {
     ...resume,
-    projects,
+    [section]: resume[section].map((item, i) => i === index ? {
+      ...item,
+      bullets: item.bullets.map((bullet, j) => j === bulletIndex ? optimized : bullet),
+    } : item),
   }
 }
 
@@ -165,7 +179,8 @@ function renderResumeHtml(resume) {
     return ''
   }
 
-  const workItems = Array.isArray(resume.work) && resume.work.length > 0 ? resume.work : resume.projects || []
+  const workItems = Array.isArray(resume.work) ? resume.work : []
+  const projectItems = Array.isArray(resume.projects) ? resume.projects : []
   const educationItems = educationListOf(resume)
   return `
     ${resume.photoUrl ? `<img class="resume-photo" src="${escapeAttribute(resume.photoUrl)}" alt="个人照片" />` : ''}
@@ -176,8 +191,8 @@ function renderResumeHtml(resume) {
     <p>${escapeHtml(resume.summary)}</p>
     <h3>专业技能</h3>
     <p>${(resume.skills || []).map(escapeHtml).join('、')}</p>
-    <h3>${Array.isArray(resume.work) && resume.work.length > 0 ? '工作经历' : '项目经历'}</h3>
-    ${workItems.map(renderExperienceHtml).join('')}
+    ${workItems.length ? `<h3>工作经历</h3>${workItems.map(renderExperienceHtml).join('')}` : ''}
+    ${projectItems.length ? `<h3>项目经历</h3>${projectItems.map(renderExperienceHtml).join('')}` : ''}
     <h3>教育背景</h3>
     ${educationItems.map(renderEducationHtml).join('')}
   `
@@ -205,14 +220,6 @@ function renderExperienceHtml(item) {
     <p>${escapeHtml(item.role)}</p>
     <ul>${(item.bullets || []).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join('')}</ul>
   `
-}
-
-function prependUnique(items, value) {
-  return [value, ...items.filter((item) => item !== value)].slice(0, 8)
-}
-
-function prependSentence(summary = '', sentence) {
-  return summary.includes(sentence) ? summary : `${sentence}${summary ? ` ${summary}` : ''}`
 }
 
 function formatTime(date) {

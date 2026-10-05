@@ -209,7 +209,7 @@ public class ResumeAiService {
                 return localJdAnalysis(request, "AI调用失败：" + safeErrorMessage(error) + "。已使用本地规则分析。");
             }
         }
-        return localJdAnalysis(request, "未配置OPENAI_API_KEY，当前为本地规则分析。");
+        return localJdAnalysis(request, "未配置BIGO_AI_KEY，当前为本地规则分析。");
     }
 
     public MatchReport analyzeMatch(MatchAnalysisRequest request) {
@@ -410,19 +410,32 @@ public class ResumeAiService {
 
     public List<OptimizeSuggestion> optimizeResume(OptimizationRequest request) {
         String targetRole = clean(request == null ? "" : request.targetRole());
-        ResumeDocumentData resume = resumeDataService.getPreviewResume();
-        String resumeText = resumeText(resume);
-        if (!hasText(resumeText)) {
-            resume = resumeDataService.getGeneratedResume();
+        String resumeId = clean(request == null ? "" : request.resumeDocumentId());
+        String jdText = clean(request == null ? "" : request.jdText());
+        ResumeDocumentData resume;
+        String resumeText;
+        if (hasText(resumeId)) {
+            ResumeArchive archive = resumeDataService.getResumeArchive(resumeId);
+            resume = archive.resume();
+            resumeText = reviewTextOf(archive);
+            targetRole = choose(targetRole, archive.position());
+        } else {
+            resume = request != null && request.currentResume() != null
+                    ? request.currentResume() : resumeDataService.getPreviewResume();
             resumeText = resumeText(resume);
+            if (!hasText(resumeText)) {
+                resume = resumeDataService.getGeneratedResume();
+                resumeText = resumeText(resume);
+            }
         }
         String resolvedRole = choose(targetRole, resume == null ? "" : resume.title());
         if (hasText(resumeText)) {
             spendPoints("RESUME_OPTIMIZATION", "简历优化建议");
+            if (hasText(jdText)) resumeRagService.rememberJobDescription(resolvedRole, "", jdText);
         }
         if (hasText(openAiApiKey) && hasText(resumeText)) {
             try {
-                return optimizeResumeWithAi(resolvedRole, resumeText);
+                return optimizeResumeWithAi(resolvedRole, resumeText, resume, jdText);
             } catch (RuntimeException | IOException | InterruptedException error) {
                 if (error instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
@@ -471,28 +484,32 @@ public class ResumeAiService {
         return localOptimizeProject(project);
     }
 
-    private List<OptimizeSuggestion> optimizeResumeWithAi(String targetRole, String resumeText) throws IOException, InterruptedException {
+    private List<OptimizeSuggestion> optimizeResumeWithAi(
+            String targetRole, String resumeText, ResumeDocumentData resume, String jdText
+    ) throws IOException, InterruptedException {
         String systemPrompt = promptTemplateService.load("resume-optimization-system.txt");
         ResumeRagPromptService.RenderedRagPrompt userPrompt = resumeRagPromptService.render(
                 "resume-optimization-user.txt",
                 Map.of(
                         "targetRole", safe(targetRole),
-                        "resumeText", compactForPrompt(resumeText, 9000)
+                        "resumeText", compactForPrompt(resumeText, 9000),
+                        "resumeStructure", compactForPrompt(objectMapper.writeValueAsString(resume), 12000),
+                        "jdText", compactForPrompt(choose(jdText, "未提供具体 JD，请仅围绕目标岗位和已有事实优化。"), 9000)
                 ),
-                "简历优化\n" + safe(targetRole) + "\n" + resumeText
+                "简历优化\n" + safe(targetRole) + "\n" + jdText + "\n" + resumeText
         );
         JsonNode root = callJsonCompletion(systemPrompt, userPrompt, aiRequestTimeoutSeconds);
         List<OptimizeSuggestion> suggestions = new ArrayList<>();
         root.path("suggestions").forEach(item -> {
             String tag = choose(item.path("tag").asText(), "简历表达");
-            String optimized = compactForAnswer(item.path("optimized").asText(), 220);
+            String optimized = clean(item.path("optimized").asText());
             if (hasText(optimized)) {
                 suggestions.add(new OptimizeSuggestion(
                         tag,
                         choose(item.path("icon").asText(), "sparkle"),
                         choose(item.path("tone").asText(), "blue"),
                         compactForAnswer(item.path("desc").asText(), 180),
-                        compactForAnswer(item.path("original").asText(), 180),
+                        clean(item.path("original").asText()),
                         optimized
                 ));
             }
@@ -504,7 +521,9 @@ public class ResumeAiService {
     }
 
     private List<OptimizeSuggestion> localOptimizeSuggestions(ResumeDocumentData resume, String targetRole, String source) {
-        ResumeDocumentData value = resume == null ? resumeDataService.getGeneratedResume() : resume;
+        ResumeDocumentData value = resume == null
+                ? new ResumeDocumentData("", targetRole, List.of(), "", List.of(), List.of(), List.of(), null, List.of(), "", "")
+                : resume;
         String summary = clean(value.summary());
         List<OptimizeSuggestion> suggestions = new ArrayList<>();
         if (summary.length() < 40) {
@@ -557,7 +576,10 @@ public class ResumeAiService {
                     "将目标岗位最相关的技能和项目成果放在简历前半部分，并删减无关内容。"
             ));
         }
-        return List.copyOf(suggestions.stream().limit(6).toList());
+        return List.copyOf(suggestions.stream().limit(6).map(item -> new OptimizeSuggestion(
+                item.tag(), item.icon(), item.tone(), clean(source) + " " + item.desc(),
+                item.original(), item.optimized(), false
+        )).toList());
     }
 
     private List<SkillItem> extractSkillsWithAi(String targetRole, String resumeText) throws IOException, InterruptedException {
@@ -983,7 +1005,7 @@ public class ResumeAiService {
                 return localProfileDiagnosis(profile, "AI调用失败：" + safeErrorMessage(error) + "。请检查OPENAI_BASE_URL、网络代理或模型权限。已使用本地规则诊断。");
             }
         }
-        return localProfileDiagnosis(profile, "未配置OPENAI_API_KEY，当前为本地规则诊断。");
+        return localProfileDiagnosis(profile, "未配置BIGO_AI_KEY，当前为本地规则诊断。");
     }
 
     public ProfileIntroduction writeProfileIntroduction(ProfileIntroductionRequest request) {
@@ -1246,7 +1268,7 @@ public class ResumeAiService {
             List<ResumeGenerationAnswer> answers
     ) throws IOException, InterruptedException {
         if (!hasText(openAiApiKey)) {
-            throw new IOException("未配置OPENAI_API_KEY，无法进行AI内容优化");
+            throw new IOException("未配置BIGO_AI_KEY，无法进行AI内容优化");
         }
         String systemPrompt = promptTemplateService.load("resume-generation-enhancement-system.txt");
         String currentResumeText = resumeText(current);
@@ -1574,9 +1596,9 @@ public class ResumeAiService {
         if (containsAny(question, List.of("实习", "普通院校", "双非", "秋招", "校招", "offer", "就业", "求职成功"))) {
             answer = "有可能。实习和学校背景会影响起点，但不是拿到 offer 的唯一条件。建议围绕目标岗位补足 1 到 2 个能讲清个人贡献的项目，准备技术基础、项目追问和笔试，并用简历突出技术选择、问题解决过程与结果。";
         } else if (containsAny(question, List.of("上传", "用户添加", "原始", "隐私", "打码", "脱敏", "泄露", "手机号", "邮箱"))) {
-            answer = "用户上传的原始简历在公开分享页只显示脱敏文本预览，手机号、邮箱等会打码，原文件仅作者本人可在“我的简历”下载。";
+            answer = "上传或生成的简历在公开分享页默认展示脱敏 PDF 和首页缩略图，姓名、手机号、邮箱等会打码。查看者申请联系方式并由作者批准后可查看授权内容；作者本人可在“我的简历”下载完整原文件。扫描版 PDF 需先转换为可选择文字的文件。";
         } else if (containsAny(question, List.of("生成", "HR", "hr", "分享", "下载", "二维码"))) {
-            answer = "系统生成的简历分享会保留完整内容和下载能力，适合直接发给 HR 查看，也会生成链接和二维码图片。";
+            answer = "简历生成在后台进行，进度和结果可在“我的简历”查看，作者可以下载完整 PDF。分享链接和二维码默认提供脱敏预览，完整联系方式需由查看者申请并获得作者批准后查看。";
         } else if (containsAny(question, List.of("社区", "点赞", "收藏", "评论", "公开"))) {
             answer = "简历设为公开后会出现在其他用户的简历社区中，支持点赞、收藏和评论；自己的公开简历数据在“我的简历”查看。";
         } else if (containsAny(question, List.of("通知", "提醒", "铃铛"))) {
@@ -1584,7 +1606,7 @@ public class ResumeAiService {
         } else if (containsAny(question, List.of("RAG", "rag", "知识库", "学习", "向量", "资料", "参考"))) {
             answer = "系统会参考简历样例、历史简历、复制过的JD、相关岗位和导入文件，用来提升评分、匹配和问答质量。";
         } else if (containsAny(question, List.of("AI", "ai", "失败", "超时", "key", "Key", "配置"))) {
-            answer = "AI能力依赖 OPENAI_API_KEY、OPENAI_BASE_URL 和模型配置；调用失败时系统会返回原因并尽量使用本地规则兜底。";
+            answer = "AI能力依赖 BIGO_AI_KEY、OPENAI_BASE_URL 和模型配置；调用失败时系统会返回原因并尽量使用本地规则兜底。";
         } else if (hasText(ragContext)) {
             answer = "我查到了相关说明。建议先定位对应模块，或补充更具体的问题，例如“如何分享简历”或“系统会参考哪些资料”。";
         } else {
@@ -2474,18 +2496,26 @@ public class ResumeAiService {
     private JsonNode readJsonResponse(String value) throws IOException {
         String json = stripJsonFence(value);
         try {
-            return objectMapper.readTree(json);
+            return requireJsonObject(json);
         } catch (IOException originalError) {
             String repaired = escapeJsonControlCharacters(json);
             if (repaired.equals(json)) {
                 throw originalError;
             }
             try {
-                return objectMapper.readTree(repaired);
+                return requireJsonObject(repaired);
             } catch (IOException repairedError) {
                 throw new IOException("AI返回JSON无法解析：" + compact(repairedError.getMessage()), repairedError);
             }
         }
+    }
+
+    private JsonNode requireJsonObject(String json) throws IOException {
+        JsonNode root = objectMapper.readTree(json);
+        if (root == null || !root.isObject() || root.isEmpty()) {
+            throw new IOException("AI structured response must be a non-empty JSON object");
+        }
+        return root;
     }
 
     private String escapeJsonControlCharacters(String json) {

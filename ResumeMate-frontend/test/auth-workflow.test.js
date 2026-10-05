@@ -76,3 +76,15 @@ test('Malformed expiry values cannot create an unlimited login session', () => {
   auth.setAuthSession({ ...session('alice'), expiresAt: 'invalid-date' })
   assert.equal(auth.isAuthenticated(), false)
 })
+
+test('Changing the resume or JD invalidates stale optimization suggestions', () => {
+  auth.setAuthSession(session('alice'))
+  workflow.storeResume({ name: 'Alice', summary: 'Original resume' })
+  workflow.storeOptimizeSuggestions([{ optimized: 'Old advice' }])
+  workflow.storeResume({ name: 'Alice', summary: 'Changed resume' })
+  assert.equal(workflow.getStoredOptimizeSuggestions(), null)
+
+  workflow.storeOptimizeSuggestions([{ optimized: 'Advice for the current JD' }])
+  workflow.storeJdText('A different JD')
+  assert.equal(workflow.getStoredOptimizeSuggestions(), null)
+})

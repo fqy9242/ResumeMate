@@ -37,7 +37,7 @@ spring:
   ai:
     openai:
       base-url: ${OPENAI_BASE_URL:https://api.deepseek.com}
-      api-key: ${OPENAI_API_KEY:}
+      api-key: ${BIGO_AI_KEY:}
       chat:
         timeout: ${OPENAI_CHAT_HTTP_TIMEOUT:960s}
         max-retries: ${OPENAI_CHAT_MAX_RETRIES:0}
@@ -47,7 +47,7 @@ spring:
           temperature: ${OPENAI_CHAT_TEMPERATURE:0.7}
       embedding:
         base-url: ${OPENAI_EMBEDDING_BASE_URL:${OPENAI_BASE_URL:https://api.deepseek.com}}
-        api-key: ${OPENAI_EMBEDDING_API_KEY:${OPENAI_API_KEY:}}
+        api-key: ${OPENAI_EMBEDDING_API_KEY:${BIGO_AI_KEY:}}
         timeout: ${OPENAI_EMBEDDING_HTTP_TIMEOUT:120s}
         max-retries: ${OPENAI_EMBEDDING_MAX_RETRIES:1}
         options:
@@ -89,6 +89,8 @@ resumemate:
     request-timeout-seconds: ${RESUMEMATE_AI_REQUEST_TIMEOUT_SECONDS:300}
     resume-generation-timeout-seconds: ${RESUMEMATE_AI_RESUME_GENERATION_TIMEOUT_SECONDS:900}
     json-response-format-enabled: ${RESUMEMATE_AI_JSON_RESPONSE_FORMAT_ENABLED:true}
+  jobs:
+    search-timeout-seconds: ${RESUMEMATE_JOB_SEARCH_TIMEOUT_SECONDS:45}
   share:
     public-base-url: ${RESUMEMATE_SHARE_PUBLIC_BASE_URL:}
   redis:

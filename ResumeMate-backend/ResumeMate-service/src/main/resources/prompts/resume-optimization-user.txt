@@ -1,6 +1,12 @@
 目标岗位：{{targetRole}}
 
+目标岗位 JD：
+{{jdText}}
+
 简历内容：
 {{resumeText}}
+
+当前简历结构（用于准确定位原文，不可将其他用户或示例内容写入）：
+{{resumeStructure}}
 
 请返回结构化 JSON 优化建议。

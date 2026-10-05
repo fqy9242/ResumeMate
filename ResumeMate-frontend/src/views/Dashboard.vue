@@ -556,7 +556,7 @@ const analyzeCurrentResume = async () => {
     if (!generationTask?.id) throw new Error('后台生成任务创建失败。')
     const generatedResume = await waitForGenerationTask(generationTask.id)
     if (!generatedResume) throw new Error('后台任务完成，但没有读取到简历内容。')
-    const suggestions = await api.optimizeResume({ targetRole: generatedResume?.title || targetRole })
+    const suggestions = await api.optimizeResume({ targetRole: generatedResume?.title || targetRole, currentResume: generatedResume })
     storeResume(generatedResume)
     storeOptimizeSuggestions(suggestions)
     analysisMessage.value = '分析完成，正在打开优化建议...'

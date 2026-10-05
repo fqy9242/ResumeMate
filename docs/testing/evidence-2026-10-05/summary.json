@@ -1,0 +1,58 @@
+{
+  "GeneratedAt": "2026-10-05T11:19:44.7333024+08:00",
+  "TimeZone": "Asia/Shanghai",
+  "Groups": [
+    {
+      "Group": "Backend regression",
+      "Total": 88,
+      "Passed": 88,
+      "Failed": 0,
+      "Errors": 0,
+      "Skipped": 0
+    },
+    {
+      "Group": "Frontend regression",
+      "Total": 22,
+      "Passed": 22,
+      "Failed": 0,
+      "Errors": 0,
+      "Skipped": 0
+    },
+    {
+      "Group": "Live AI",
+      "Total": 6,
+      "Passed": 6,
+      "Failed": 0,
+      "Errors": 0,
+      "Skipped": 0
+    },
+    {
+      "Group": "Live jobs",
+      "Total": 1,
+      "Passed": 1,
+      "Failed": 0,
+      "Errors": 0,
+      "Skipped": 0
+    }
+  ],
+  "Total": 117,
+  "Passed": 117,
+  "Failed": 0,
+  "Skipped": 0,
+  "AiRequests": 13,
+  "JobProbe": [
+    {
+      "Source": "网页搜索",
+      "DetailCount": 5,
+      "SearchEntryCount": 0,
+      "ElapsedMs": 3962,
+      "ReportTime": "2026-10-05T11:19:38.6095201+08:00"
+    }
+  ],
+  "Limitations": [
+    "JUnit and Node results are automated checks, not browser interaction or visual validation.",
+    "AI timing is a single-run observation, not a throughput benchmark or provider SLA.",
+    "Live tests isolate business queues and email; SMTP delivery was not verified.",
+    "HTTP request bodies, credentials, JVM properties and raw logs are deliberately excluded."
+  ]
+}

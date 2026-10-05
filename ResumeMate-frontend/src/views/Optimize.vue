@@ -9,7 +9,7 @@
       <span>正在分析简历并整理优化建议</span>
     </div>
     <div v-else class="suggestion-list">
-      <article v-for="item in optimizeSuggestions" :key="item.tag" class="suggestion-card">
+      <article v-for="item in optimizeSuggestions" :key="suggestionKey(item)" class="suggestion-card">
         <div class="suggestion-main">
           <div class="suggestion-tag" :class="`tone-${item.tone}`">
             <Icon :name="item.icon" :size="18" />{{ item.tag }}
@@ -21,14 +21,14 @@
               <p>{{ item.original }}</p>
             </div>
             <div class="compare-box optimized">
-              <h3><Icon name="sparkle" :size="18" />优化后内容</h3>
+              <h3><Icon name="sparkle" :size="18" />{{ item.autoApplicable === false ? '完善方向' : '优化后内容' }}</h3>
               <p>{{ item.optimized }}</p>
             </div>
           </div>
         </div>
         <div class="suggestion-action">
-          <button type="button" class="primary-button" :disabled="isApplied(item)" @click="applySuggestion(item)">
-            <Icon name="check" :size="24" />{{ isApplied(item) ? '已应用' : '一键应用' }}
+          <button type="button" class="primary-button" :disabled="isApplied(item) || item.autoApplicable === false" @click="applySuggestion(item)">
+            <Icon name="check" :size="24" />{{ item.autoApplicable === false ? '需补充' : isApplied(item) ? '已应用' : '一键应用' }}
           </button>
         </div>
       </article>
@@ -39,7 +39,7 @@
     </div>
     <p v-if="notice" class="save-feedback left">{{ notice }}</p>
     <div v-if="optimizeSuggestions.length > 0" class="floating-footer">
-      <button type="button" class="outline-button" @click="applyAllAndPreview"><Icon name="check" :size="20" />全部应用并预览</button>
+      <button type="button" class="outline-button" @click="applyAllAndPreview"><Icon name="check" :size="20" />应用可用建议并预览</button>
     </div>
   </section>
 </template>
@@ -51,6 +51,7 @@ import {
   applyOptimizationSuggestions,
   getStoredOptimizeSuggestions,
   getStoredResume,
+  getStoredJdText,
   storeResume,
 } from '../resumeWorkflow'
 import { onMounted, ref } from 'vue'
@@ -62,25 +63,44 @@ const loading = ref(false)
 const notice = ref('')
 const router = useRouter()
 
-const isApplied = (item) => appliedSuggestionTags.value.has(item.tag)
+const suggestionKey = (item) => JSON.stringify([item.tag, item.original, item.optimized])
+const isApplied = (item) => appliedSuggestionTags.value.has(suggestionKey(item))
 
 const markApplied = (item) => {
-  appliedSuggestionTags.value = new Set([...appliedSuggestionTags.value, item.tag])
+  appliedSuggestionTags.value = new Set([...appliedSuggestionTags.value, suggestionKey(item)])
 }
 
 const loadWorkingResume = async () => getStoredResume() || api.getGeneratedResume()
 
 const applySuggestion = async (item) => {
-  const updatedResume = applyOptimizationSuggestion(await loadWorkingResume(), item)
-  storeResume(updatedResume)
-  markApplied(item)
+  try {
+    const original = await loadWorkingResume()
+    const updatedResume = applyOptimizationSuggestion(original, item)
+    if (updatedResume === original) {
+      notice.value = '该建议需要补充真实信息或确认原文，未自动修改简历。'
+      return
+    }
+    storeResume(updatedResume)
+    markApplied(item)
+    notice.value = '已应用到对应的简历内容。'
+  } catch (error) {
+    notice.value = error.message || '应用建议失败，原简历未被修改。'
+  }
 }
 
 const applyAllAndPreview = async () => {
-  const updatedResume = applyOptimizationSuggestions(await loadWorkingResume(), optimizeSuggestions.value)
-  storeResume(updatedResume)
-  appliedSuggestionTags.value = new Set(optimizeSuggestions.value.map((item) => item.tag))
-  router.push('/preview')
+  try {
+    const original = await loadWorkingResume()
+    const updatedResume = applyOptimizationSuggestions(original, optimizeSuggestions.value)
+    if (updatedResume === original) {
+      notice.value = '当前建议需要补充真实信息或手动确认，未自动修改简历。'
+      return
+    }
+    storeResume(updatedResume)
+    router.push('/preview')
+  } catch (error) {
+    notice.value = error.message || '应用建议失败，原简历未被修改。'
+  }
 }
 
 onMounted(async () => {
@@ -92,8 +112,11 @@ onMounted(async () => {
       return
     }
 
+    const currentResume = await loadWorkingResume()
     optimizeSuggestions.value = await api.optimizeResume({
-      targetRole: (await loadWorkingResume())?.title,
+      targetRole: currentResume?.title,
+      currentResume,
+      jdText: getStoredJdText(),
     })
     notice.value = optimizeSuggestions.value.length ? '已根据当前简历生成优化建议。' : '当前没有可展示的优化建议。'
   } catch (error) {

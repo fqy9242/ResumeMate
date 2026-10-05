@@ -1,16 +1,102 @@
 package top.codeflux.resumeMate.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJob;
 import top.codeflux.resumeMate.domain.ResumeModels.RelatedJobResult;
 
 import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.time.Duration;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class BossJobCrawlerServiceTest {
+
+    @Test
+    void unavailableBossApiStillTriesPublicSearchProviders() throws Exception {
+        BossJobCrawlerService service = new BossJobCrawlerService(true, "100010000", false, "");
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("""
+                <ol><li class="b_algo">
+                <h2><a href="https://www.liepin.com/job/123.shtml">Java后端开发工程师招聘 - 测试科技</a></h2>
+                <p>上海 · 本科 · 20-35K，负责 Spring Boot、MySQL 后端系统开发。</p>
+                </li></ol>
+                """);
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenAnswer(invocation -> {
+            HttpRequest request = invocation.getArgument(0);
+            if (request.uri().getHost().equals("www.bing.com")) return response;
+            throw new IOException("Provider unavailable");
+        });
+        ReflectionTestUtils.setField(service, "httpClient", client);
+
+        RelatedJobResult result = service.findRelatedJobs("Java后端开发工程师", 1);
+
+        assertThat(result.source()).isEqualTo("网页搜索");
+        assertThat(result.jobs()).hasSize(1);
+        assertThat(result.jobs().get(0).url()).isEqualTo("https://www.liepin.com/job/123.shtml");
+        assertThat(result.jobs().get(0).tags()).doesNotContain("搜索入口");
+    }
+
+    @Test
+    void expiredOverallBudgetStopsFurtherNetworkRequests() throws Exception {
+        BossJobCrawlerService service = new BossJobCrawlerService(true, "100010000", false, "");
+        HttpClient client = mock(HttpClient.class);
+        AtomicLong elapsed = new AtomicLong();
+        AtomicInteger requests = new AtomicInteger();
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenAnswer(invocation -> {
+            elapsed.addAndGet(Duration.ofSeconds(10).toNanos());
+            requests.incrementAndGet();
+            throw new IOException("Provider timed out");
+        });
+        ReflectionTestUtils.setField(service, "httpClient", client);
+        var budget = new BossJobCrawlerService.SearchBudget(Duration.ofSeconds(45).toNanos(), elapsed::get);
+
+        RelatedJobResult result = service.findRelatedJobs("Java开发工程师", 20, budget);
+
+        assertThat(requests.get()).isEqualTo(5);
+        assertThat(result.source()).isEqualTo("岗位搜索入口");
+        assertThat(result.message()).contains("time budget");
+    }
+
+    @Test
+    void budgetExhaustionPreservesAlreadyFoundDetailJobs() throws Exception {
+        BossJobCrawlerService service = new BossJobCrawlerService(true, "100010000", false, "");
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("""
+                <ol><li class="b_algo"><h2><a href="https://www.liepin.com/job/123.shtml">Java工程师招聘 - 测试科技</a></h2>
+                <p>上海 · 本科 · 20-35K，使用 Java 和 Spring Boot。</p></li></ol>
+                """);
+        AtomicLong elapsed = new AtomicLong();
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenAnswer(invocation -> {
+            elapsed.addAndGet(Duration.ofSeconds(10).toNanos());
+            HttpRequest request = invocation.getArgument(0);
+            if (request.uri().getHost().equals("www.bing.com")) return response;
+            throw new IOException("Provider timed out");
+        });
+        ReflectionTestUtils.setField(service, "httpClient", client);
+        var budget = new BossJobCrawlerService.SearchBudget(Duration.ofSeconds(45).toNanos(), elapsed::get);
+
+        RelatedJobResult result = service.findRelatedJobs("Java工程师", 20, budget);
+
+        assertThat(result.source()).isEqualTo("网页搜索");
+        assertThat(result.jobs()).hasSize(1);
+        assertThat(result.jobs().get(0).url()).isEqualTo("https://www.liepin.com/job/123.shtml");
+    }
 
     @Test
     void parseApiBodyConvertsBossJobListToRelatedJobs() throws Exception {

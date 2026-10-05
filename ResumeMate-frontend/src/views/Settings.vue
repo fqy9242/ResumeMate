@@ -110,7 +110,7 @@
           </div>
           <div class="settings-config-item">
             <strong>AI 服务</strong>
-            <span>通过 OPENAI_BASE_URL、OPENAI_API_KEY、OPENAI_CHAT_MODEL 控制。</span>
+            <span>通过 OPENAI_BASE_URL、BIGO_AI_KEY、OPENAI_CHAT_MODEL 控制。</span>
             <em>后端配置</em>
           </div>
         </div>

@@ -19,7 +19,7 @@
       <div class="match-form-grid">
         <label class="field">
           <span>选择简历 <b>*</b></span>
-          <select v-model="selectedResumeId">
+          <select v-model="selectedResumeId" :disabled="analyzing || applying">
             <option value="">请选择要分析的简历</option>
             <option v-for="resume in resumeDocuments" :key="resume.id" :value="resume.id">
               {{ resume.name || '未命名简历' }} - {{ resume.position || resume.resume?.title || '未填写岗位' }}
@@ -28,11 +28,11 @@
         </label>
         <label class="field">
           <span>目标岗位</span>
-          <input v-model.trim="targetRole" placeholder="例如：Java 后端开发工程师" />
+          <input v-model.trim="targetRole" :disabled="analyzing || applying" placeholder="例如：Java 后端开发工程师" />
         </label>
         <label class="field full">
           <span>目标岗位 JD <b>*</b></span>
-          <textarea v-model="jdText" placeholder="粘贴岗位职责、任职要求、加分项等完整 JD 内容..."></textarea>
+          <textarea v-model="jdText" :disabled="analyzing || applying" placeholder="粘贴岗位职责、任职要求、加分项等完整 JD 内容..."></textarea>
         </label>
       </div>
 
@@ -122,7 +122,7 @@
               <p>{{ step.detail }}</p>
             </div>
           </div>
-          <button type="button" class="primary-button pale" :disabled="applying || !selectedResume" @click="applyAdvice">
+          <button type="button" class="primary-button pale" :disabled="analyzing || applying || !selectedResume?.resume" @click="applyAdvice">
             <Icon name="sparkle" :size="20" />{{ applying ? '正在应用...' : '一键应用建议到简历' }}
           </button>
         </article>
@@ -153,7 +153,7 @@ const feedbackError = ref(false)
 const matchReport = ref(emptyReport())
 
 const selectedResume = computed(() => resumeDocuments.value.find((resume) => resume.id === selectedResumeId.value) || null)
-const canAnalyze = computed(() => Boolean(selectedResumeId.value && jdText.value.trim() && !analyzing.value))
+const canAnalyze = computed(() => Boolean(selectedResumeId.value && jdText.value.trim() && !analyzing.value && !applying.value))
 const scoreRingStyle = computed(() => {
   const score = Math.max(0, Math.min(100, Number(matchReport.value.totalScore) || 0))
   return { background: `conic-gradient(#0758d8 0 ${score}%, #edf1f5 ${score}% 100%)` }
@@ -204,9 +204,12 @@ watch(selectedResume, (resume) => {
   if (!resume) {
     return
   }
-  if (!targetRole.value) {
-    targetRole.value = resume.position || resume.resume?.title || ''
-  }
+  targetRole.value = resume.position || resume.resume?.title || ''
+})
+
+watch([selectedResumeId, targetRole, jdText], () => {
+  hasAnalyzed.value = false
+  matchReport.value = emptyReport()
 })
 
 const progressStyle = (value = 0) => {
@@ -237,7 +240,7 @@ const analyze = async () => {
   } catch (error) {
     console.warn('Failed to analyze match', error)
     hasAnalyzed.value = false
-    setFeedback('岗位匹配分析失败，请确认后端服务正常且所选简历存在。', true)
+    setFeedback(error.message || '岗位匹配分析失败，请稍后重试。', true)
   } finally {
     analyzing.value = false
   }
@@ -251,19 +254,25 @@ const applyAdvice = async () => {
   try {
     applying.value = true
     setFeedback('正在根据当前 JD 生成并保存定向优化建议...', false)
-    const suggestions = await api.optimizeResume({ targetRole: targetRole.value || selectedResume.value.position })
-    const updatedResume = applyOptimizationSuggestions(selectedResume.value.resume, suggestions)
-    await api.updateResumeDocument(selectedResume.value.id, {
-      ...selectedResume.value,
+    const archive = selectedResume.value
+    const role = targetRole.value || archive.position
+    const suggestions = await api.optimizeResume({ targetRole: role, resumeDocumentId: archive.id, jdText: jdText.value })
+    const updatedResume = applyOptimizationSuggestions(archive.resume, suggestions)
+    if (updatedResume === archive.resume) {
+      setFeedback('当前建议需要补充真实信息或手动确认，未自动修改简历。', false)
+      return
+    }
+    await api.updateResumeDocument(archive.id, {
+      ...archive,
       resume: updatedResume,
-      position: targetRole.value || selectedResume.value.position,
+      position: role,
     })
     storeResume(updatedResume)
     setFeedback('已将定向优化内容保存到所选简历，正在打开预览。', false)
     router.push('/preview')
   } catch (error) {
     console.warn('Failed to apply match advice', error)
-    setFeedback('应用建议失败，原简历未被修改，请稍后重试。', true)
+    setFeedback(error.message || '应用建议失败，原简历未被修改，请稍后重试。', true)
   } finally {
     applying.value = false
   }

@@ -93,7 +93,15 @@ public final class AiModels {
     public record MatchAnalysisRequest(String targetRole, String jdText, String resumeDocumentId) {
     }
 
-    public record OptimizationRequest(String targetRole) {
+    public record OptimizationRequest(
+            String targetRole,
+            String resumeDocumentId,
+            ResumeDocumentData currentResume,
+            String jdText
+    ) {
+        public OptimizationRequest(String targetRole) {
+            this(targetRole, null, null, null);
+        }
     }
 
     public record ProfileDiagnosisRequest(PersonalProfile profile) {
@@ -181,7 +189,11 @@ public final class AiModels {
             String tone,
             String desc,
             String original,
-            String optimized
+            String optimized,
+            boolean autoApplicable
     ) {
+        public OptimizeSuggestion(String tag, String icon, String tone, String desc, String original, String optimized) {
+            this(tag, icon, tone, desc, original, optimized, true);
+        }
     }
 }

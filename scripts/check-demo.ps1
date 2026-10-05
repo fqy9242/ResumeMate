@@ -14,7 +14,7 @@ function Report([string]$Level, [string]$Message) {
     if ($Level -eq 'WARN') { $script:Warnings++ }
 }
 
-function Check-Variable([string]$Name, [bool]$Required) {
+function Check-Variable([string]$Name, [bool]$Required, [string]$DefaultValue = '') {
     $present = @()
     foreach ($scope in @('Process', 'User', 'Machine')) {
         if (-not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($Name, $scope))) {
@@ -24,9 +24,12 @@ function Check-Variable([string]$Name, [bool]$Required) {
     if ($present -contains 'Process') {
         Report 'OK' "$Name configured (source: $($present -join ', '); value hidden)"
     } elseif ($present.Count -gt 0) {
-        Report 'WARN' "$Name exists in $($present -join ', '), but is not inherited by this terminal. Reopen the terminal before starting services."
+        $hint = if ($Name -eq 'BIGO_AI_KEY') { 'run.bat loads this key automatically; direct Maven launches must inherit it.' } else { 'Reopen the terminal before starting services.' }
+        Report 'WARN' "$Name exists in $($present -join ', '), but is not inherited by this terminal. $hint"
     } elseif ($Required) {
         Report 'FAIL' "$Name missing; real AI generation cannot be verified."
+    } elseif ($DefaultValue) {
+        Report 'OK' "$Name not overridden; using application.yml default: $DefaultValue"
     } else {
         Report 'WARN' "$Name missing; configure it if this feature is included in the demonstration."
     }
@@ -65,8 +68,10 @@ foreach ($name in @('java', 'mvn', 'node', 'npm')) {
     if (Get-Command $name -ErrorAction SilentlyContinue) { Report 'OK' "$name available" }
     else { Report 'FAIL' "$name missing from PATH" }
 }
-Check-Variable 'OPENAI_API_KEY' $true
-foreach ($name in @('OPENAI_BASE_URL', 'OPENAI_CHAT_MODEL', 'RESUMEMATE_MAIL_HOST', 'RESUMEMATE_MAIL_USERNAME', 'RESUMEMATE_MAIL_PASSWORD')) {
+Check-Variable 'BIGO_AI_KEY' $true
+Check-Variable 'OPENAI_BASE_URL' $false 'https://api.deepseek.com'
+Check-Variable 'OPENAI_CHAT_MODEL' $false 'deepseek-v4-pro'
+foreach ($name in @('RESUMEMATE_MAIL_HOST', 'RESUMEMATE_MAIL_USERNAME', 'RESUMEMATE_MAIL_PASSWORD')) {
     Check-Variable $name $false
 }
 if (-not $EnvironmentOnly) {

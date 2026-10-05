@@ -143,6 +143,22 @@ class ResumeRagServiceTest {
         verify(repository).findAll(8000);
     }
 
+    @Test
+    void seededHelpDescribesMaskedPdfAndContactApprovalInsteadOfObsoletePolicy() {
+        ResumeRagRepository repository = mock(ResumeRagRepository.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<EmbeddingModel> provider = mock(ObjectProvider.class);
+        ResumeRagService service = new ResumeRagService(repository, provider, mock(ResumeTextExtractionService.class),
+                true, true, false, "rag-knowledge", 4, 8000, 80, false, true, 384, 1536, 0.0);
+        service.seedSystemExamples();
+        var captor = org.mockito.ArgumentCaptor.forClass(ResumeKnowledgeChunk.class);
+        verify(repository, atLeastOnce()).upsert(captor.capture());
+        String help = captor.getAllValues().stream().filter(chunk -> "system-help".equals(chunk.sourceType()))
+                .map(ResumeKnowledgeChunk::content).collect(java.util.stream.Collectors.joining("\n"));
+        assertThat(help).contains("脱敏 PDF", "批准", "BIGO_AI_KEY");
+        assertThat(help).doesNotContain("默认不打码", "只展示脱敏文本预览", "分享不使用该隐私打码策略");
+    }
+
     private ResumeKnowledgeChunk knowledgeChunk(String id, String content) {
         return new ResumeKnowledgeChunk(
                 id,

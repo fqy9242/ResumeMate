@@ -37,7 +37,9 @@ class ResumeRagPromptServiceTest {
                 "resume-optimization-user.txt",
                 Map.of(
                         "targetRole", "Java后端开发工程师",
-                        "resumeText", "负责订单接口开发"
+                        "resumeText", "负责订单接口开发",
+                        "jdText", "使用 Spring Boot 开发订单服务",
+                        "resumeStructure", "{\"summary\":\"负责订单接口开发\"}"
                 ),
                 "Java后端简历优化"
         );
@@ -47,6 +49,7 @@ class ResumeRagPromptServiceTest {
         assertThat(prompt.content())
                 .contains("知识检索主题：Java后端简历优化")
                 .contains("负责订单接口开发")
+                .contains("使用 Spring Boot 开发订单服务")
                 .doesNotContain("{{ragContext}}");
     }
 

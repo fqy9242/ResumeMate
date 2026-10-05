@@ -24,11 +24,11 @@ if not exist "%FRONTEND_DIR%\package.json" (
 echo Starting ResumeMate backend and frontend...
 echo Backend:  %BACKEND_DIR%
 echo Frontend: %FRONTEND_DIR%
-if not defined OPENAI_API_KEY (
-    echo WARNING: OPENAI_API_KEY is not inherited by this command window. Real AI resume generation is unavailable.
+if not defined BIGO_AI_KEY (
+    echo BIGO_AI_KEY is not inherited. The backend launcher will check Windows user and system variables.
     echo Run powershell -NoProfile -File "%ROOT%scripts\check-demo.ps1" -EnvironmentOnly to check configuration sources without exposing secrets.
 ) else (
-    echo OPENAI_API_KEY detected. Backend will try to call the configured AI model.
+    echo BIGO_AI_KEY detected. Backend will try to call the configured AI model.
 )
 echo.
 
@@ -130,7 +130,7 @@ if not errorlevel 1 (
 )
 
 if not defined RESUMEMATE_SHARE_PUBLIC_BASE_URL set "RESUMEMATE_SHARE_PUBLIC_BASE_URL=http://127.0.0.1:%FRONTEND_PORT%"
-start "ResumeMate Backend" /D "%BACKEND_DIR%" cmd /k "mvn -pl ResumeMate-web -am spring-boot:run -Dspring-boot.run.arguments=--server.port=%BACKEND_PORT%"
+start "ResumeMate Backend" /D "%BACKEND_DIR%" powershell -NoProfile -ExecutionPolicy Bypass -NoExit -File "%ROOT%scripts\start-backend.ps1" -Port %BACKEND_PORT%
 if exist "%FRONTEND_DIR%\node_modules\vite\bin\vite.js" (
     start "ResumeMate Frontend" /D "%FRONTEND_DIR%" cmd /k "set VITE_BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%&& npm run dev -- --host 127.0.0.1 --port %FRONTEND_PORT% --strictPort"
 ) else (

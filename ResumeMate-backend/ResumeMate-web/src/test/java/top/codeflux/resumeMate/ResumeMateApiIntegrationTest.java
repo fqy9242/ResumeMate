@@ -80,6 +80,29 @@ class ResumeMateApiIntegrationTest {
     }
 
     @Test
+    void optimizationCannotReadAnotherUsersArchiveOrChargeForTheDeniedRequest() throws Exception {
+        String created = perform(post("/api/resume-documents").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Owner resume","position":"Java developer","templateTitle":"技术岗模板",
+                                 "resume":{"name":"Owner","summary":"Private project experience","skills":["Java"]}}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String id = objectMapper.readTree(created).path("data").path("id").asText();
+        String otherToken = registerToken("opt_other_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        String points = mockMvc.perform(get("/api/points").with(bearer(otherToken)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        int balance = objectMapper.readTree(points).path("data").path("account").path("balance").asInt();
+
+        mockMvc.perform(post("/api/optimize").with(bearer(otherToken)).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "targetRole", "Java developer", "resumeDocumentId", id, "jdText", "Java service development"
+                        ))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/points").with(bearer(otherToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.account.balance").value(balance));
+    }
+
+    @Test
     void scannedPdfCanBeUploadedPrivatelyButPublicPreviewFailsClosed() throws Exception {
         byte[] pdf;
         try (PDDocument document = new PDDocument(); var bytes = new java.io.ByteArrayOutputStream()) {

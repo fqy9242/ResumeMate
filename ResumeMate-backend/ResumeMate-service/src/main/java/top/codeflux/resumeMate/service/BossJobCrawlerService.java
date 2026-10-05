@@ -19,6 +19,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -65,6 +67,7 @@ public class BossJobCrawlerService {
     private final String cityCode;
     private final boolean jinaEnabled;
     private final String jinaApiKey;
+    private final int searchTimeoutSeconds;
 
     record SearchCandidate(String title, String snippet, String url) {
     }
@@ -74,12 +77,14 @@ public class BossJobCrawlerService {
             @Value("${resumemate.jobs.boss.enabled:true}") boolean enabled,
             @Value("${resumemate.jobs.boss.city-code:100010000}") String cityCode,
             @Value("${resumemate.jobs.jina.enabled:true}") boolean jinaEnabled,
-            @Value("${resumemate.jobs.jina.api-key:${JINA_API_KEY:}}") String jinaApiKey
+            @Value("${resumemate.jobs.jina.api-key:${JINA_API_KEY:}}") String jinaApiKey,
+            @Value("${resumemate.jobs.search-timeout-seconds:45}") int searchTimeoutSeconds
     ) {
         this.enabled = enabled;
         this.cityCode = clean(cityCode).isBlank() ? "100010000" : clean(cityCode);
         this.jinaEnabled = jinaEnabled;
         this.jinaApiKey = clean(jinaApiKey);
+        this.searchTimeoutSeconds = Math.max(5, Math.min(searchTimeoutSeconds, 60));
         this.objectMapper = new ObjectMapper();
         CookieManager cookieManager = new CookieManager();
         cookieManager.setCookiePolicy(CookiePolicy.ACCEPT_ALL);
@@ -95,30 +100,54 @@ public class BossJobCrawlerService {
         this(enabled, cityCode, true, "");
     }
 
+    public BossJobCrawlerService(boolean enabled, String cityCode, boolean jinaEnabled, String jinaApiKey) {
+        this(enabled, cityCode, jinaEnabled, jinaApiKey, 45);
+    }
+
+    record SearchBudget(long deadlineNanos, LongSupplier nanoTime) {
+        static SearchBudget start(int seconds) {
+            return new SearchBudget(System.nanoTime() + Duration.ofSeconds(seconds).toNanos(), System::nanoTime);
+        }
+
+        boolean expired() {
+            return deadlineNanos - nanoTime.getAsLong() <= 0;
+        }
+
+        Duration requestTimeout(int maxSeconds) throws HttpTimeoutException {
+            long remaining = deadlineNanos - nanoTime.getAsLong();
+            if (remaining <= 0) throw new HttpTimeoutException("Job search time budget exhausted");
+            return Duration.ofNanos(Math.min(remaining, Duration.ofSeconds(maxSeconds).toNanos()));
+        }
+    }
+
     public RelatedJobResult findRelatedJobs(String keyword, int limit) {
+        return findRelatedJobs(keyword, limit, SearchBudget.start(searchTimeoutSeconds));
+    }
+
+    RelatedJobResult findRelatedJobs(String keyword, int limit, SearchBudget budget) {
         String resolvedKeyword = choose(clean(keyword), "软件开发工程师");
         String searchUrl = searchUrl(resolvedKeyword);
         if (!enabled) {
             return fallback(resolvedKeyword, searchUrl, "岗位抓取服务已关闭，已提供 Boss 直聘搜索入口。");
         }
         try {
-            primeSession(searchUrl);
-            List<RelatedJob> apiJobs = fetchPcApiJobs(resolvedKeyword, searchUrl, limit);
+            primeSession(searchUrl, budget);
+            List<RelatedJob> apiJobs = safeFetchProvider(() -> fetchPcApiJobs(resolvedKeyword, searchUrl, limit, budget));
             if (!apiJobs.isEmpty()) {
                 return new RelatedJobResult(SOURCE, resolvedKeyword, searchUrl, "已从 Boss 直聘岗位接口读取到相关岗位。", apiJobs);
             }
-            List<RelatedJob> mobileJobs = fetchMobileApiJobs(resolvedKeyword, limit);
+            List<RelatedJob> mobileJobs = safeFetchProvider(() -> fetchMobileApiJobs(resolvedKeyword, limit, budget));
             if (!mobileJobs.isEmpty()) {
                 return new RelatedJobResult(SOURCE, resolvedKeyword, searchUrl, "已从 Boss 直聘移动端岗位接口读取到相关岗位。", mobileJobs);
             }
             String webSearchUrl = webSearchUrl(resolvedKeyword);
-            List<RelatedJob> webJobs = fetchWebSearchJobs(resolvedKeyword, limit);
+            List<RelatedJob> webJobs = fetchWebSearchJobs(resolvedKeyword, limit, budget);
             if (!webJobs.isEmpty()) {
                 return new RelatedJobResult(WEB_SOURCE, resolvedKeyword, webSearchUrl, "Boss 直聘未返回岗位，已改用公开网页搜索聚合岗位链接。", webJobs);
             }
 
             HttpResponse<String> response = httpClient.send(
-                    htmlRequest(searchUrl, BASE_URL + "/"),
+                    htmlRequest(searchUrl, BASE_URL + "/", budget),
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
             );
             if (!isSuccess(response.statusCode())) {
@@ -141,9 +170,11 @@ public class BossJobCrawlerService {
         }
     }
 
-    private void primeSession(String searchUrl) {
+    private void primeSession(String searchUrl, SearchBudget budget) {
         try {
-            httpClient.send(htmlRequest(searchUrl, BASE_URL + "/"), HttpResponse.BodyHandlers.discarding());
+            HttpRequest request = HttpRequest.newBuilder(htmlRequest(searchUrl, BASE_URL + "/", budget), (name, value) -> true)
+                    .timeout(budget.requestTimeout(3)).build();
+            httpClient.send(request, HttpResponse.BodyHandlers.discarding());
         } catch (IOException | InterruptedException ignored) {
             if (ignored instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -151,51 +182,51 @@ public class BossJobCrawlerService {
         }
     }
 
-    private List<RelatedJob> fetchPcApiJobs(String keyword, String referer, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> fetchPcApiJobs(String keyword, String referer, int limit, SearchBudget budget) throws IOException, InterruptedException {
         String url = BASE_URL + "/wapi/zpgeek/search/joblist.json?scene=1&query="
                 + URLEncoder.encode(keyword, StandardCharsets.UTF_8)
                 + "&city=" + cityCode
                 + "&page=1&pageSize=" + Math.max(1, Math.min(limit, 30));
         HttpResponse<String> response = httpClient.send(
-                jsonRequest(url, referer, desktopUserAgent()),
+                jsonRequest(url, referer, desktopUserAgent(), budget),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
         );
         return parseApiResponse(response, limit);
     }
 
-    private List<RelatedJob> fetchMobileApiJobs(String keyword, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> fetchMobileApiJobs(String keyword, int limit, SearchBudget budget) throws IOException, InterruptedException {
         String url = MOBILE_BASE_URL + "/wapi/zpgeek/mobile/search/joblist.json?query="
                 + URLEncoder.encode(keyword, StandardCharsets.UTF_8)
                 + "&city=" + cityCode
                 + "&page=1";
         HttpResponse<String> response = httpClient.send(
-                jsonRequest(url, MOBILE_BASE_URL + "/", mobileUserAgent()),
+                jsonRequest(url, MOBILE_BASE_URL + "/", mobileUserAgent(), budget),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
         );
         return parseApiResponse(response, limit);
     }
 
-    private List<RelatedJob> fetchWebSearchJobs(String keyword, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> fetchWebSearchJobs(String keyword, int limit, SearchBudget budget) throws IOException, InterruptedException {
         int resolvedLimit = Math.max(1, Math.min(limit, 20));
         List<RelatedJob> jobs = new ArrayList<>();
         Set<String> seenUrls = new LinkedHashSet<>();
         for (String query : webSearchQueries(keyword)) {
-            if (jobs.size() >= resolvedLimit) {
+            if (jobs.size() >= resolvedLimit || budget.expired()) {
                 break;
             }
-            addUniqueJobs(jobs, seenUrls, safeFetchProvider(() -> fetchJinaReaderJobs(query, resolvedLimit - jobs.size())), resolvedLimit);
-            if (jobs.size() >= resolvedLimit) {
+            addUniqueJobs(jobs, seenUrls, safeFetchProvider(() -> fetchJinaReaderJobs(query, resolvedLimit - jobs.size(), budget)), resolvedLimit);
+            if (jobs.size() >= resolvedLimit || budget.expired()) {
                 break;
             }
-            addUniqueJobs(jobs, seenUrls, safeFetchProvider(() -> fetchJinaSearchJobs(query, resolvedLimit - jobs.size())), resolvedLimit);
-            if (jobs.size() >= resolvedLimit) {
+            addUniqueJobs(jobs, seenUrls, safeFetchProvider(() -> fetchJinaSearchJobs(query, resolvedLimit - jobs.size(), budget)), resolvedLimit);
+            if (jobs.size() >= resolvedLimit || budget.expired()) {
                 break;
             }
-            addUniqueJobs(jobs, seenUrls, safeFetchProvider(() -> fetchBingJobs(query, resolvedLimit - jobs.size())), resolvedLimit);
-            if (jobs.size() >= resolvedLimit) {
+            addUniqueJobs(jobs, seenUrls, safeFetchProvider(() -> fetchBingJobs(query, resolvedLimit - jobs.size(), budget)), resolvedLimit);
+            if (jobs.size() >= resolvedLimit || budget.expired()) {
                 break;
             }
-            addUniqueJobs(jobs, seenUrls, safeFetchProvider(() -> fetchDuckDuckGoJobs(query, resolvedLimit - jobs.size())), resolvedLimit);
+            addUniqueJobs(jobs, seenUrls, safeFetchProvider(() -> fetchDuckDuckGoJobs(query, resolvedLimit - jobs.size(), budget)), resolvedLimit);
         }
         return List.copyOf(jobs);
     }
@@ -216,13 +247,13 @@ public class BossJobCrawlerService {
         List<RelatedJob> fetch() throws IOException, InterruptedException;
     }
 
-    private List<RelatedJob> fetchJinaReaderJobs(String query, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> fetchJinaReaderJobs(String query, int limit, SearchBudget budget) throws IOException, InterruptedException {
         if (!jinaEnabled) {
             return List.of();
         }
         String url = jinaReaderDuckDuckGoUrl(query);
         HttpResponse<String> response = httpClient.send(
-                textRequest(url, "https://r.jina.ai/"),
+                textRequest(url, "https://r.jina.ai/", budget),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
         );
         if (!isSuccess(response.statusCode())) {
@@ -231,13 +262,13 @@ public class BossJobCrawlerService {
         return parseJinaResults(response.body(), limit);
     }
 
-    private List<RelatedJob> fetchJinaSearchJobs(String query, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> fetchJinaSearchJobs(String query, int limit, SearchBudget budget) throws IOException, InterruptedException {
         if (!jinaEnabled) {
             return List.of();
         }
         String url = "https://s.jina.ai/" + URLEncoder.encode(query, StandardCharsets.UTF_8);
         HttpResponse<String> response = httpClient.send(
-                textRequest(url, "https://s.jina.ai/"),
+                textRequest(url, "https://s.jina.ai/", budget),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
         );
         if (!isSuccess(response.statusCode())) {
@@ -251,28 +282,28 @@ public class BossJobCrawlerService {
                 + URLEncoder.encode(query, StandardCharsets.UTF_8);
     }
 
-    private List<RelatedJob> fetchBingJobs(String query, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> fetchBingJobs(String query, int limit, SearchBudget budget) throws IOException, InterruptedException {
         String url = "https://www.bing.com/search?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
         HttpResponse<String> response = httpClient.send(
-                htmlRequest(url, "https://www.bing.com/"),
+                htmlRequest(url, "https://www.bing.com/", budget),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
         );
         if (!isSuccess(response.statusCode())) {
             return List.of();
         }
-        return jobsFromSearchCandidates(parseBingCandidates(response.body()), limit);
+        return jobsFromSearchCandidates(parseBingCandidates(response.body()), limit, budget);
     }
 
-    private List<RelatedJob> fetchDuckDuckGoJobs(String query, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> fetchDuckDuckGoJobs(String query, int limit, SearchBudget budget) throws IOException, InterruptedException {
         String url = "https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
         HttpResponse<String> response = httpClient.send(
-                htmlRequest(url, "https://duckduckgo.com/"),
+                htmlRequest(url, "https://duckduckgo.com/", budget),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
         );
         if (!isSuccess(response.statusCode())) {
             return List.of();
         }
-        return jobsFromSearchCandidates(parseDuckDuckGoCandidates(response.body()), limit);
+        return jobsFromSearchCandidates(parseDuckDuckGoCandidates(response.body()), limit, budget);
     }
 
     List<RelatedJob> parseBingResults(String html, int limit) {
@@ -655,7 +686,7 @@ public class BossJobCrawlerService {
         }
     }
 
-    private List<RelatedJob> jobsFromSearchCandidates(List<SearchCandidate> candidates, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> jobsFromSearchCandidates(List<SearchCandidate> candidates, int limit, SearchBudget budget) throws IOException, InterruptedException {
         int resolvedLimit = Math.max(1, Math.min(limit, 20));
         List<RelatedJob> jobs = new ArrayList<>();
         Set<String> seenUrls = new LinkedHashSet<>();
@@ -669,12 +700,12 @@ public class BossJobCrawlerService {
                 addUniqueJobs(jobs, seenUrls, List.of(directJob), resolvedLimit);
                 continue;
             }
-            if (landingAttempts >= 4 || !isLikelyJobLandingPage(candidate.title(), candidate.snippet(), candidate.url())) {
+            if (budget.expired() || landingAttempts >= 4 || !isLikelyJobLandingPage(candidate.title(), candidate.snippet(), candidate.url())) {
                 continue;
             }
             landingAttempts++;
             try {
-                List<RelatedJob> landingJobs = fetchJobsFromLandingPage(candidate, resolvedLimit - jobs.size());
+                List<RelatedJob> landingJobs = fetchJobsFromLandingPage(candidate, resolvedLimit - jobs.size(), budget);
                 addUniqueJobs(jobs, seenUrls, landingJobs, resolvedLimit);
             } catch (IOException | IllegalArgumentException ignored) {
                 // A single blocked search result page should not fail the whole aggregation.
@@ -699,9 +730,9 @@ public class BossJobCrawlerService {
         return List.copyOf(jobs);
     }
 
-    private List<RelatedJob> fetchJobsFromLandingPage(SearchCandidate candidate, int limit) throws IOException, InterruptedException {
+    private List<RelatedJob> fetchJobsFromLandingPage(SearchCandidate candidate, int limit, SearchBudget budget) throws IOException, InterruptedException {
         HttpResponse<String> response = httpClient.send(
-                htmlRequest(candidate.url(), choose(originOf(candidate.url()), "https://www.bing.com/")),
+                htmlRequest(candidate.url(), choose(originOf(candidate.url()), "https://www.bing.com/"), budget),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
         );
         if (!isSuccess(response.statusCode()) || isSecurityPage(response.body())) {
@@ -1049,9 +1080,9 @@ public class BossJobCrawlerService {
         return html == null ? "" : html;
     }
 
-    private HttpRequest htmlRequest(String url, String referer) {
+    private HttpRequest htmlRequest(String url, String referer, SearchBudget budget) throws HttpTimeoutException {
         return HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(18))
+                .timeout(budget.requestTimeout(18))
                 .header("User-Agent", desktopUserAgent())
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
@@ -1060,9 +1091,9 @@ public class BossJobCrawlerService {
                 .build();
     }
 
-    private HttpRequest textRequest(String url, String referer) {
+    private HttpRequest textRequest(String url, String referer, SearchBudget budget) throws HttpTimeoutException {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(22))
+                .timeout(budget.requestTimeout(8))
                 .header("User-Agent", desktopUserAgent())
                 .header("Accept", "text/plain, text/markdown, */*")
                 .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
@@ -1074,9 +1105,9 @@ public class BossJobCrawlerService {
         return builder.build();
     }
 
-    private HttpRequest jsonRequest(String url, String referer, String userAgent) {
+    private HttpRequest jsonRequest(String url, String referer, String userAgent, SearchBudget budget) throws HttpTimeoutException {
         return HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(18))
+                .timeout(budget.requestTimeout(5))
                 .header("User-Agent", userAgent)
                 .header("Accept", "application/json, text/plain, */*")
                 .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")

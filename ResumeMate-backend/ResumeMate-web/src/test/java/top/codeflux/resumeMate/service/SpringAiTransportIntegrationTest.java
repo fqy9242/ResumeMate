@@ -12,7 +12,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
+import top.codeflux.resumeMate.domain.AiModels.OptimizationRequest;
+import top.codeflux.resumeMate.domain.AiModels.HelpAssistantAnswer;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeArchive;
+import top.codeflux.resumeMate.domain.ResumeModels.ResumeDocumentData;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -24,9 +29,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = {
-        "spring.ai.openai.api-key=local-test-key",
+        "BIGO_AI_KEY=local-test-key",
+        "spring.ai.openai.api-key=${BIGO_AI_KEY:}",
         "spring.ai.openai.chat.options.model=test-model",
         "spring.ai.openai.chat.timeout=5s",
         "spring.ai.openai.chat.max-retries=0",
@@ -44,6 +51,10 @@ class SpringAiTransportIntegrationTest {
 
     @Autowired
     private ResumeAiService service;
+    @MockitoBean
+    private ResumeDataService data;
+    @MockitoBean
+    private PointService points;
 
     @DynamicPropertySource
     static void localEndpoint(DynamicPropertyRegistry registry) {
@@ -100,6 +111,88 @@ class SpringAiTransportIntegrationTest {
         REPLIES.add("{\"choices\":[");
         assertThatThrownBy(this::call).isInstanceOf(RuntimeException.class);
         assertThat(REQUESTS).hasSize(1);
+    }
+
+    @Test
+    void selectedArchiveAndJdAreIncludedInsteadOfAnotherWorkingResume() throws Exception {
+        ResumeArchive selected = JSON.readValue("""
+                {"id":"selected-archive","position":"Backend developer",
+                 "resume":{"name":"Selected","summary":"SELECTED-RESUME-ONLY","skills":["Java"]}}
+                """, ResumeArchive.class);
+        when(data.getResumeArchive("selected-archive")).thenReturn(selected);
+        when(data.getPreviewResume()).thenReturn(JSON.readValue("""
+                {"name":"Other","summary":"OTHER-RESUME-ONLY","skills":["Python"]}
+                """, ResumeDocumentData.class));
+        enqueueContent("""
+                {"suggestions":[{"tag":"Summary","original":"SELECTED-RESUME-ONLY","optimized":"Improved selected resume"}]}
+                """);
+        ObjectMapper requestJson = JSON.copy().disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        service.optimizeResume(requestJson.readValue("""
+                {"targetRole":"Backend developer","resumeDocumentId":"selected-archive","jdText":"JD-TRANSACTION-EVIDENCE"}
+                """, OptimizationRequest.class));
+
+        String request = REQUESTS.element().toString();
+        assertThat(request).contains("SELECTED-RESUME-ONLY", "JD-TRANSACTION-EVIDENCE");
+        assertThat(request).doesNotContain("OTHER-RESUME-ONLY");
+    }
+
+    @Test
+    void nullModelJsonIsRepairedInsteadOfAcceptedAsAiResult() throws Exception {
+        enqueueContent("null");
+        enqueueContent("{\"score\":82}");
+        assertThat(call().path("score").asInt()).isEqualTo(82);
+        assertThat(REQUESTS).hasSize(2);
+    }
+
+    @Test
+    void optimizationKeepsTheCompleteOriginalForExactReplacement() throws Exception {
+        String original = "Original project evidence with a long explanation. ".repeat(6);
+        String optimized = "Improved project explanation that retains all supplied evidence. ".repeat(6);
+        ResumeDocumentData draft = JSON.readValue(JSON.writeValueAsString(Map.of(
+                "name", "Selected", "summary", original, "skills", List.of("Java")
+        )), ResumeDocumentData.class);
+        enqueueContent(JSON.writeValueAsString(Map.of("suggestions", List.of(Map.of(
+                "tag", "Summary", "original", original, "optimized", optimized
+        )))));
+
+        var suggestions = service.optimizeResume(new OptimizationRequest("Backend developer", "", draft, ""));
+
+        assertThat(suggestions).hasSize(1);
+        assertThat(suggestions.get(0).original()).isEqualTo(original.trim());
+        assertThat(suggestions.get(0).optimized()).isEqualTo(optimized.trim());
+    }
+
+    @Test
+    void emptyModelObjectIsRepairedInsteadOfAcceptedAsAiResult() throws Exception {
+        enqueueContent("{}");
+        enqueueContent("{\"score\":82}");
+        assertThat(call().path("score").asInt()).isEqualTo(82);
+        assertThat(REQUESTS).hasSize(2);
+    }
+
+    @Test
+    void offlineHelpDoesNotPromiseUnmaskedGeneratedResumeSharing() {
+        HelpAssistantAnswer answer = ReflectionTestUtils.invokeMethod(service, "localHelpAnswer",
+                "How to 分享生成的简历?", "", List.of(), "offline");
+        assertThat(answer.answer()).contains("脱敏", "批准");
+        assertThat(answer.answer()).doesNotContain("保留完整内容");
+    }
+
+    @Test
+    void localOptimizationDirectionsAreNotAutomaticallyApplicable() throws Exception {
+        ResumeDocumentData draft = JSON.readValue("""
+                {"name":"Student","summary":"Short profile","skills":["Java"],"projects":[],"work":[]}
+                """, ResumeDocumentData.class);
+        List<?> suggestions = ReflectionTestUtils.invokeMethod(service, "localOptimizeSuggestions", draft,
+                "Backend developer", "AI unavailable");
+
+        assertThat(suggestions).isNotEmpty();
+        suggestions.forEach(item -> {
+            JsonNode value = JSON.valueToTree(item);
+            assertThat(value.has("autoApplicable")).isTrue();
+            assertThat(value.path("autoApplicable").asBoolean()).isFalse();
+            assertThat(value.path("desc").asText()).contains("AI unavailable");
+        });
     }
 
     private JsonNode call() {
