@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="Authenticated PDF preview preserves binary bytes and survives a malformed filename" time="0.023922" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="File API errors are readable and immediately expire unauthorized sessions" time="0.003122" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Upload sends FormData with a generated multipart boundary and intact file content" time="0.006036" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="AI, status, generation submission and file calls retain their separate timeouts" time="0.006332" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Stalled requests end with a retryable timeout rather than waiting forever" time="0.076022" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="JSON POST and PUT requests preserve the backend payload and HTTP methods" time="0.006924" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Business failures returned with HTTP 200 are not treated as successful results" time="0.001288" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="JSON authorization failures preserve their status and clear the session" time="0.001236" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Server errors preserve status for background polling retries" time="0.001073" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="File exports serialize JSON and decode UTF-8 attachment filenames" time="0.001348" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Public file downloads work without a token and preserve a fallback filename" time="0.001717" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Avatar and ID photo uploads retain separate endpoints" time="0.002255" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Dashboard filters exclude empty values and preserve encoded query text" time="0.001172" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="JSON file failures returned with HTTP 200 are not downloaded as a fake PDF" time="0.000974" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Unauthorized HTML responses still expire sessions without exposing markup" time="0.001109" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\api.test.js"/>
+	<testcase name="Resume, JD, template and suggestions are isolated between accounts" time="0.002585" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\auth-workflow.test.js"/>
+	<testcase name="Logged-out viewers cannot read an earlier resume draft" time="0.000243" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\auth-workflow.test.js"/>
+	<testcase name="Legacy unscoped drafts are not reused by a new account" time="0.000240" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\auth-workflow.test.js"/>
+	<testcase name="Reading an expired session immediately notifies the application" time="0.000344" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\auth-workflow.test.js"/>
+	<testcase name="Malformed expiry values cannot create an unlimited login session" time="0.000168" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\auth-workflow.test.js"/>
+	<testcase name="Changing the resume or JD invalidates stale optimization suggestions" time="0.000224" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\auth-workflow.test.js"/>
+	<testcase name="Temporary network and server errors are retried without creating another task" time="0.001924" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\generation-tasks.test.js"/>
+	<testcase name="Unauthorized status is not hidden by retrying" time="0.000610" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\generation-tasks.test.js"/>
+	<testcase name="A polling deadline means unknown progress, not a failed background generation" time="0.000984" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\generation-tasks.test.js"/>
+	<testcase name="Leaving the page stops polling and completion callbacks" time="0.000239" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\generation-tasks.test.js"/>
+	<testcase name="A failed background task exposes its actual failure reason" time="0.000187" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\generation-tasks.test.js"/>
+	<testcase name="API requests use Axios over HTTP without falling back to native fetch" time="0.017273" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\http.test.js"/>
+	<testcase name="The authorization interceptor reads the current session for each request" time="0.004140" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\http.test.js"/>
+	<testcase name="A total request deadline also bounds a continuously streaming response" time="0.143722" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\http.test.js"/>
+	<testcase name="An explicit caller cancellation is not mislabeled as a timeout" time="0.000789" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\http.test.js"/>
+	<testcase name="Malformed JSON is reported as an invalid response rather than successful data" time="0.003325" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\http.test.js"/>
+	<testcase name="Connection errors have a readable message without clearing the session" time="0.003581" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\http.test.js"/>
+	<testcase name="Invalid timeouts are rejected instead of creating requests with no deadline" time="0.000246" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\http.test.js"/>
+	<testcase name="A project suggestion replaces its original in the correct project" time="0.001114" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\resume-optimization.test.js"/>
+	<testcase name="Summary and skill suggestions update their own fields" time="0.000942" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\resume-optimization.test.js"/>
+	<testcase name="Work experience is rewritten without modifying project experience" time="0.000147" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\resume-optimization.test.js"/>
+	<testcase name="Unmatched and ambiguous advice is not pasted into an unrelated field" time="0.000108" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\resume-optimization.test.js"/>
+	<testcase name="Instruction-only fallback advice never overwrites resume content" time="0.000093" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\resume-optimization.test.js"/>
+	<testcase name="Word export includes both work and projects when both exist" time="0.000473" classname="test" file="D:\Documents\GradeDesig\ResumeMate\ResumeMate-frontend\test\resume-optimization.test.js"/>
+	<!-- tests 39 -->
+	<!-- suites 0 -->
+	<!-- pass 39 -->
+	<!-- fail 0 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 746.8315 -->
+</testsuites>

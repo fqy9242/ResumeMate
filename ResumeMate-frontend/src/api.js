@@ -1,112 +1,79 @@
-import { expireAuthSession, getAuthToken } from './auth.js'
+import { apiUrl, requestHttp } from './http.js'
 
-const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? ''
-const DEFAULT_TIMEOUT_MS = 30_000
 const AI_TIMEOUT_MS = 660_000
 const FILE_TIMEOUT_MS = 120_000
 
-const apiUrl = (path) => `${API_BASE_URL}${path}`
-
-async function fetchAndRead(path, options, read) {
-  const token = getAuthToken()
-  const { headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, ...fetchOptions } = options
-  const controller = new AbortController()
-  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    const response = await fetch(apiUrl(path), {
-      ...fetchOptions,
-      signal: controller.signal,
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
-    })
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        expireAuthSession()
-      }
-      const error = new Error(await readErrorMessage(response))
-      error.status = response.status
-      throw error
-    }
-    return await read(response)
-  } catch (error) {
-    if (error?.name === 'AbortError') {
-      const timeout = new Error(`请求超过 ${Math.round(timeoutMs / 1000)} 秒仍未完成，请检查服务连接后重试。`)
-      timeout.code = 'REQUEST_TIMEOUT'
-      throw timeout
-    }
-    throw error
-  } finally {
-    if (timeoutId) {
-      window.clearTimeout(timeoutId)
-    }
-  }
-}
-
-async function readJson(response) {
-  const payload = await response.json()
-  if (!payload.success) throw new Error(payload.message || '请求处理失败。')
-  return payload.data
-}
-
-function request(path, options = {}) {
-  return fetchAndRead(path, {
+async function request(path, options = {}) {
+  return readData(await requestHttp({
     ...options,
+    url: path,
+    responseType: 'json',
     headers: { 'Content-Type': 'application/json', ...options.headers },
-  }, readJson)
+  }))
+}
+
+function readData(response) {
+  const payload = response.data
+  if (!payload?.success) throw new Error(payload?.message || '请求处理失败。')
+  return payload.data
 }
 
 const post = (path, body, options = {}) =>
   request(path, {
     ...options,
     method: 'POST',
-    body: JSON.stringify(body),
+    data: body,
   })
 
-async function readErrorMessage(response) {
-  try {
-    const payload = await response.clone().json()
-    return payload.message || `Request failed: ${response.status}`
-  } catch {
-    const message = await response.text()
-    return message || `Request failed: ${response.status}`
-  }
-}
-
 async function requestMultipart(path, formData) {
-  return fetchAndRead(path, {
+  return readData(await requestHttp({
+    url: path,
     method: 'POST',
-    body: formData,
+    data: formData,
+    responseType: 'json',
     timeoutMs: FILE_TIMEOUT_MS,
-  }, readJson)
+  }))
 }
 
 async function requestBlob(path, body) {
-  return fetchAndRead(path, {
+  return readFile(await requestHttp({
+    url: path,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/pdf',
     },
-    body: JSON.stringify(body),
+    data: body,
+    responseType: 'arraybuffer',
     timeoutMs: FILE_TIMEOUT_MS,
-  }, readFile)
+  }))
 }
 
 async function requestBlobGet(path) {
-  return fetchAndRead(path, {
+  return readFile(await requestHttp({
+    url: path,
     headers: {
       Accept: 'application/pdf',
     },
+    responseType: 'arraybuffer',
     timeoutMs: FILE_TIMEOUT_MS,
-  }, readFile)
+  }))
 }
 
 async function readFile(response) {
+  const contentType = response.headers.get('Content-Type') || 'application/pdf'
+  const blob = new Blob([response.data], { type: contentType })
+  if (/\bapplication\/(?:[\w.-]+\+)?json\b/i.test(contentType)) {
+    let payload
+    try {
+      payload = JSON.parse(await blob.text())
+    } catch {
+      // A JSON response from a file endpoint is not a downloadable document.
+    }
+    throw new Error(payload?.message || '服务未返回文件，请稍后重试。')
+  }
   return {
-    blob: await response.blob(),
+    blob,
     filename: parseFilename(response.headers.get('Content-Disposition')) || 'resume.pdf',
   }
 }
@@ -203,7 +170,7 @@ export const api = {
   updateResumeDocument: (id, payload) =>
     request(`/api/resume-documents/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      data: payload,
     }),
   deleteResumeDocument: (id) =>
     request(`/api/resume-documents/${encodeURIComponent(id)}`, {
@@ -243,11 +210,11 @@ export const api = {
   saveProfile: (payload) =>
     request('/api/profile', {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      data: payload,
     }),
   saveEducation: (payload) =>
     request('/api/profile/education', {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      data: payload,
     }),
 }
