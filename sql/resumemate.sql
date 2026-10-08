@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS skill_item (
     sort_order INT NOT NULL DEFAULT 0 COMMENT '展示排序值',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    CONSTRAINT fk_skill_item_group FOREIGN KEY (group_id) REFERENCES skill_group (id)
+    KEY idx_skill_item_group (group_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户技能明细表';
 
 CREATE TABLE IF NOT EXISTS resume_history (

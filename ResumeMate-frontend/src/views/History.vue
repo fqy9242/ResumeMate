@@ -3,7 +3,7 @@
     <div class="history-head">
       <div class="page-heading compact-heading">
         <h1>历史记录</h1>
-        <p>管理您过去生成的所有简历版本和岗位匹配分析报告。</p>
+        <p>管理已生成简历的历史版本。</p>
       </div>
       <div class="history-search">
         <Icon name="search" :size="24" />
@@ -14,7 +14,7 @@
     <div class="history-table-head">
       <span>简历名称</span>
       <span>目标岗位</span>
-      <span>匹配分数</span>
+      <span>简历评分</span>
       <span>状态 & 时间</span>
       <span>操作</span>
     </div>
@@ -28,7 +28,7 @@
           </div>
         </div>
         <div class="history-target"><span><Icon name="work" :size="18" /></span>{{ record.target }}</div>
-        <div><span class="score-pill" :class="{ low: record.score < 60 }">{{ record.score }}%</span></div>
+        <div><span class="score-pill" :class="{ low: record.score < 60 }">{{ record.score }}分</span></div>
         <div class="history-status">
           <span class="status-pill">{{ record.status }}</span>
           <p>{{ record.time }}</p>
